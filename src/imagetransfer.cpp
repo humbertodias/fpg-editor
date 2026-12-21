@@ -6,7 +6,7 @@ static bool valid(QSize size) {
   return !size.isEmpty() && size.width() <= 8192 && size.height() <= 8192 &&
          size.width() * size.height() <= 16777216;
 }
-static QImage decode(QByteArray bytes) {
+QImage decode(QByteArray bytes) {
   if (bytes.isEmpty() || bytes.size() > Archive::maxBytes)
     return {};
   QBuffer buffer(&bytes);

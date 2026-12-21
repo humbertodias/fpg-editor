@@ -3,6 +3,7 @@
 #include <QtWidgets>
 
 namespace Images {
+QImage decode(QByteArray bytes);
 enum Naming { Code, Name, CodeName, File, CodeFile };
 bool append(Archive &doc, const QString &path, QByteArray bytes);
 bool append(Archive &doc, const QString &path, QImage image);

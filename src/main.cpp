@@ -239,7 +239,7 @@ class Editor : public QWidget {
     auto dialog = new PaletteDialog(doc.rgb6(), this);
     connect(dialog, &QDialog::accepted, this, [this, dialog] {
       auto before = doc.data();
-      if (doc.setPalette(dialog->colors)) {
+      if (doc.setPalette(dialog->colors, dialog->remap.isChecked())) {
         remember(std::move(before));
         refresh(list.currentRow());
       }

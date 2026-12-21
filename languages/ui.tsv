@@ -323,3 +323,8 @@ Exported: %1    Failed: %2	Exportados: %1    Falhas: %2	Exportados: %1    Errore
 No control points selected.	Nenhum ponto de controle selecionado.	Ningún punto de control seleccionado.	Cap punt de control seleccionat.	Keine Kontrollpunkte ausgewählt.	Ez da kontrol-punturik hautatu.	Nessun punto di controllo selezionato.	Geen controlepunten geselecteerd.
 ZIP export failed.	Falha ao exportar ZIP.	Error al exportar ZIP.	Error en exportar ZIP.	ZIP-Export fehlgeschlagen.	Ezin izan da ZIPa esportatu.	Esportazione ZIP fallita.	ZIP-export mislukt.
 Export failed.	Falha ao exportar.	Error al exportar.	Error en exportar.	Export fehlgeschlagen.	Ezin izan da esportatu.	Esportazione fallita.	Export mislukt.
+Import PAL	Importar PAL	Importar PAL	Importa PAL	PAL importieren	Inportatu PAL	Importa PAL	PAL importeren
+Export PAL	Exportar PAL	Exportar PAL	Exporta PAL	PAL exportieren	Esportatu PAL	Esporta PAL	PAL exporteren
+Extract from image	Extrair da imagem	Extraer de imagen	Extreu de la imatge	Aus Bild extrahieren	Erauzi iruditik	Estrai da immagine	Uit afbeelding halen
+Remap pixels to nearest colors	Remapear pixels para as cores mais próximas	Reasignar píxeles a los colores más cercanos	Reassigna els píxels als colors més propers	Pixel ähnlichen Farben zuordnen	Esleitu pixelak kolore hurbilenei	Rimappa i pixel sui colori più vicini	Pixels naar dichtstbijzijnde kleuren omzetten
+Invalid palette or image.	Paleta ou imagem inválida.	Paleta o imagen no válida.	Paleta o imatge no vàlida.	Ungültige Palette oder ungültiges Bild.	Paleta edo irudi baliogabea.	Tavolozza o immagine non valida.	Ongeldig palet of ongeldige afbeelding.

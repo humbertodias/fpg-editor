@@ -1,6 +1,6 @@
 #include "language.h"
 #pragma once
-#include "fpg.h"
+#include "paletteio.h"
 #include <QtWidgets>
 
 class PaletteDialog : public QDialog {
@@ -35,7 +35,39 @@ class PaletteDialog : public QDialog {
     paintColor(n);
   }
 
+  QComboBox format;
+  void load(bool extract) {
+    auto filter =
+        extract
+            ? loc("Images") +
+                  " (*.png *.bmp *.jpg *.jpeg *.gif *.ico *.pcx *.fpg *.map "
+                  "*.PNG *.BMP *.JPG *.JPEG *.GIF *.ICO *.PCX *.FPG *.MAP)"
+            : QString("PAL (*.pal *.PAL)");
+    QFileDialog::getOpenFileContent(
+        filter,
+        [self = QPointer<PaletteDialog>(this),
+         extract](const QString &path, const QByteArray &data) {
+          if (!self || path.isEmpty())
+            return;
+          auto rgb = extract ? Pal::extract(data) : Pal::read(data);
+          if (rgb.empty()) {
+            auto error = new QMessageBox(
+                QMessageBox::Warning, self->windowTitle(),
+                loc("Invalid palette or image."), QMessageBox::Ok, self);
+            error->setAttribute(Qt::WA_DeleteOnClose);
+            error->open();
+            return;
+          }
+          self->colors = std::move(rgb);
+          for (int i = 0; i < 256; ++i)
+            self->paintColor(i);
+          self->select(self->index.value());
+        },
+        this);
+  }
+
 public:
+  QCheckBox remap;
   Bytes colors;
   PaletteDialog(Bytes rgb, QWidget *parent)
       : QDialog(parent), colors(std::move(rgb)) {
@@ -77,7 +109,28 @@ public:
     auto buttons = new QDialogButtonBox;
     buttons->addButton(loc("Apply"), QDialogButtonBox::AcceptRole);
     buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
-    layout->addWidget(buttons, 8, 0, 1, 2);
+    auto tools = new QHBoxLayout;
+    auto openPal = new QPushButton(loc("Import PAL"));
+    auto image = new QPushButton(loc("Extract from image"));
+    auto savePal = new QPushButton(loc("Export PAL"));
+    for (auto button : {openPal, image, savePal})
+      button->setAutoDefault(false);
+    tools->addWidget(openPal);
+    tools->addWidget(image);
+    format.addItems({"DIV2", "JASC", "MS (Lazarus)"});
+    tools->addWidget(&format);
+    tools->addWidget(savePal);
+    layout->addLayout(tools, 8, 0, 1, 2);
+    connect(openPal, &QPushButton::clicked, this, [this] { load(false); });
+    connect(image, &QPushButton::clicked, this, [this] { load(true); });
+    connect(savePal, &QPushButton::clicked, this, [this] {
+      auto bytes =
+          Pal::encode(colors, static_cast<Pal::Format>(format.currentIndex()));
+      QFileDialog::saveFileContent(bytes, "palette.pal", this);
+    });
+    remap.setText(loc("Remap pixels to nearest colors"));
+    layout->addWidget(&remap, 9, 0);
+    layout->addWidget(buttons, 9, 1);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     for (int n = 0; n < 256; ++n) {

@@ -459,11 +459,27 @@ Bytes Archive::rgb6() const {
   return Bytes(raw.begin() + 8, raw.begin() + 776);
 }
 
-bool Archive::setPalette(const Bytes &colors) {
+bool Archive::setPalette(const Bytes &colors, bool remap) {
   if (depth != 8 || colors.size() != 768 ||
       *std::max_element(colors.begin(), colors.end()) > 63)
     return false;
+  const auto old = remap ? palette() : Bytes{};
   std::copy(colors.begin(), colors.end(), raw.begin() + 8);
+  if (remap) {
+    const auto target = palette();
+    uint8_t lookup[256] = {};
+    for (int i = 1; i < 256; ++i) {
+      // Prefer the original index when duplicate colors exist.
+      const auto rgb = old.data() + 4 * i;
+      lookup[i] = std::equal(rgb, rgb + 3, target.data() + 4 * i)
+                      ? i : nearest(target, rgb);
+    }
+    for (const auto &sprite : entries) {
+      auto pixels = raw.data() + sprite.pixels;
+      for (size_t n = 0; n < size_t(sprite.width) * sprite.height; ++n)
+        pixels[n] = lookup[pixels[n]];
+    }
+  }
   return true;
 }
 

@@ -37,7 +37,7 @@ public:
   Bytes palette() const;
   std::string fileName(size_t index) const;
   bool reorder(const std::vector<size_t> &order);
-  bool setPalette(const Bytes &rgb6);
+  bool setPalette(const Bytes &rgb6, bool remap = false);
   Bytes rgb6() const;
   int bits() const { return depth; }
   bool remove(size_t index);

@@ -127,10 +127,31 @@ For imported images, the internal filename uses up to eight characters plus
 a three-character extension. Sorting changes the animation order and the saved
 archive while preserving image codes.
 
+## Palette editor
+
 For an 8-bit FPG, choose **Edit → Edit palette** or click the palette.
 Select a color in the grid or by index. RGB channels range from 0 to 63,
 matching the file format. **Apply** updates all images that use the edited
 indices. Index 0 remains transparent. **Cancel** discards the changes.
+
+- **Import PAL** recognizes DIV2, JASC-PAL 0100 and Microsoft RIFF palettes
+  with 256 colors. **Export PAL** saves the current grid, including pending
+  changes. DIV2 writes six-bit RGB and 576 zero bytes. JASC writes text.
+  MS (Lazarus) uses the original editor’s BGR layout and trailing marker.
+  Standard RGB RIFF files can also be read.
+- **Extract from image** accepts PNG, BMP, JPEG, GIF, ICO, indexed PCX and
+  8-bit FPG or MAP. Indexed images retain their color table when available.
+  Other images use weighted median cut on pixels with alpha of at least 128,
+  producing up to 255 visible colors. Unused entries are black.
+- Leave **Remap pixels to nearest colors** unchecked to recolor sprites
+  without changing pixel indices. Enable it to match the original colors
+  to the closest visible RGB entries in the new palette across all sprites.
+  Exact matches keep their index when possible. Index zero stays transparent.
+  Colors missing from the target palette can only be approximated.
+
+**Apply** records the palette and any pixel changes as a single undo step.
+
+## History
 
 **Edit → Undo** and **Redo** cover depth conversion, sorting, palette edits, code and name
 changes, control points, image removal and batch imports. Opening or
