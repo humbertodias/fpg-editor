@@ -16,7 +16,7 @@ static QImage image(const Bytes &bytes, int w, int h) {
 
 class Editor : public QWidget {
   Archive doc;
-  ProjectWriter projectWriter;
+  AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
   QAction *mapEdit, *mapSave;
@@ -107,10 +107,12 @@ class Editor : public QWidget {
       pair.first->setEnabled(pair.second->isEnabled());
   }
   void remember(Bytes before) {
+    if (projectWriter) projectWriter->changed();
     history.record(std::move(before), list.currentRow(), doc);
     syncActions();
   }
   void restore(bool redo) {
+    if (projectWriter) projectWriter->changed();
     int row = history.restore(doc, list.currentRow(), redo);
     refresh(std::max(0, row));
     status.setText(redo ? loc("Change redone.") : loc("Change undone."));
@@ -287,7 +289,7 @@ class Editor : public QWidget {
     };
     bind(file, files, "New", "New", &create, QKeySequence::New);
     bind(file, files, "Open", "Open", &browse, QKeySequence::Open);
-    bind(file, files, "Save", "Save", &save, QKeySequence::Save);
+    bind(file, files, "Save", "Save", &save, projectWriter ? QKeySequence() : QKeySequence::Save);
     files->addSeparator();
     undoAction = edit->addAction("Undo");
     redoAction = edit->addAction("Redo");
@@ -596,7 +598,12 @@ public:
     browse.setEnabled(false);
     refresh(0);
   }
-  explicit Editor(ProjectWriter writer = {}) : projectWriter(std::move(writer)) {
+  explicit Editor(AssetTab *writer = nullptr) : projectWriter(writer) {
+    if (writer)
+      writer->serialize = [this] {
+        return QByteArray(reinterpret_cast<const char *>(doc.data().data()),
+                          doc.data().size());
+      };
     setWindowTitle("FPG Editor");
     auto root = new QVBoxLayout(this);
     root->setContentsMargins(6, 4, 6, 4);
@@ -776,8 +783,7 @@ public:
     });
     connect(&save, &QPushButton::clicked, this, [this] {
       if (projectWriter) {
-        projectWriter(QByteArray(reinterpret_cast<const char *>(doc.data().data()),
-                                 doc.data().size()));
+        projectWriter->onSave();
         return;
       }
       if (standalone) {
@@ -815,56 +821,45 @@ public:
     resize(950, 720);
   }
 };
-bool editProjectAsset(QWidget *parent, const QString &path,
-                      const QByteArray &data, ProjectWriter write) {
+bool AssetTab::load(const QByteArray &data) {
   if (data.size() > Archive::maxBytes)
     return false;
-  auto ext = QFileInfo(path).suffix().toLower();
+  const auto ext = QFileInfo(path).suffix().toLower();
   Bytes bytes(data.begin(), data.end());
+  setWidgetResizable(true);
+  setFrameShape(QFrame::NoFrame);
   if (ext == "fnt" || ext == "fnx") {
     BitmapFont font;
     if (!font.open(bytes))
       return false;
-    showFontEditor(parent, std::move(font), path, write);
-    return true;
-  }
-  if (ext == "map") {
+    setWidget(fontTab(this, std::move(font)));
+  } else if (ext == "map") {
     auto doc = std::make_shared<Archive>();
     if (!doc->openMap(bytes) || doc->sprites().empty())
       return false;
     const auto sprite = doc->sprites().front();
-    auto dialog = new MapEditor(
-        image(doc->rgba(0), sprite.width, sprite.height), doc->bits(), parent);
-    dialog->setWindowTitle(loc("MAP editor") + " • " + path);
-    QObject::connect(dialog, &QDialog::accepted, dialog, [doc, dialog, write] {
-      const auto img = dialog->resultImage();
+    auto editor =
+        new MapEditor(image(doc->rgba(0), sprite.width, sprite.height),
+                      doc->bits(), this, this);
+    editor->projectChanged = [this] { changed(); };
+    serialize = [doc, editor]() -> QByteArray {
+      auto img = editor->resultImage();
       if (!doc->replacePixels(
               0, Bytes(img.constBits(), img.constBits() + img.sizeInBytes())))
-        return;
+        return {};
       auto result = doc->exportMap(0);
-      if (!result.empty())
-        write(QByteArray(reinterpret_cast<const char *>(result.data()),
-                         result.size()));
-    });
-    dialog->open();
-    return true;
+      return QByteArray(reinterpret_cast<const char *>(result.data()),
+                        result.size());
+    };
+    setWidget(editor);
+  } else {
+    Archive doc;
+    if (ext != "fpg" || !doc.open(std::move(bytes)))
+      return false;
+    auto editor = new Editor(this);
+    editor->openArchive(std::move(doc), path);
+    setWidget(editor);
   }
-  Archive doc;
-  if (ext != "fpg" || !doc.open(std::move(bytes)))
-    return false;
-  auto dialog = new QDialog(parent);
-  dialog->setAttribute(Qt::WA_DeleteOnClose);
-  dialog->setWindowTitle(loc("Save to project") + " • " + path);
-  auto layout = new QVBoxLayout(dialog);
-  layout->setContentsMargins(0, 0, 0, 0);
-  auto editor = new Editor([write, dialog](const QByteArray &result) {
-    write(result);
-    dialog->accept();
-  });
-  layout->addWidget(editor);
-  editor->openArchive(std::move(doc), path);
-  dialog->resize(parent->size());
-  dialog->open();
   return true;
 }
 

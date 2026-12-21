@@ -1,4 +1,5 @@
 #pragma once
+#include "projectasset.h"
 #include "language.h"
 #include <QtWidgets>
 
@@ -193,8 +194,11 @@ class MapEditor : public QDialog {
   MapCanvas *canvas;
 
 public:
+  std::function<void()> projectChanged;
   QImage resultImage() const { return canvas->pixels; }
-  MapEditor(const QImage &image, int bits, QWidget *parent) : QDialog(parent) {
+  MapEditor(const QImage &image, int bits, QWidget *parent,
+            AssetTab *tab = nullptr)
+      : QDialog(parent) {
     setWindowTitle(loc("MAP editor") + QString(" • %1 × %2 • %3 bits")
                                            .arg(image.width())
                                            .arg(image.height())
@@ -241,10 +245,18 @@ public:
     auto position = new QLabel("X 0   Y 0");
     controls->addWidget(position);
     auto buttons = new QDialogButtonBox;
-    buttons->addButton(loc("Apply"), QDialogButtonBox::AcceptRole);
-    buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
+    buttons->addButton(loc(tab ? "Save to project" : "Apply"),
+                       QDialogButtonBox::AcceptRole);
+    if (!tab)
+      buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
     root->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    if (tab) {
+      setAttribute(Qt::WA_DeleteOnClose, false);
+      setWindowFlags(Qt::Widget);
+      connect(buttons, &QDialogButtonBox::accepted, this,
+              [tab] { tab->onSave(); });
+    } else
+      connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     for (auto spin : channels)
       connect(spin, &QSpinBox::valueChanged, this, [this, channels, swatch] {
@@ -264,6 +276,7 @@ public:
       position->setText(QString("X %1   Y %2").arg(p.x()).arg(p.y()));
     };
     canvas->changed = [this, undo, redo] {
+      if (projectChanged) projectChanged();
       undo->setEnabled(!canvas->past.empty());
       redo->setEnabled(!canvas->future.empty());
     };

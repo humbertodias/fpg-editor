@@ -45,8 +45,10 @@ EM_JS(void, webBennuStop, (), {
 void BennuPanel::start(bool runAfter) {
   if (active)
     return;
-  source = static_cast<PrgPage *>(tabs->currentWidget());
-  if (!source)
+  source = dynamic_cast<PrgPage *>(tabs->currentWidget());
+  if (!entry.isEmpty() && !saveProject())
+    return;
+  if (!source && entry.isEmpty())
     return;
   show();
   console->clear();
@@ -60,7 +62,9 @@ void BennuPanel::start(bool runAfter) {
   runRequested = runAfter;
   QJsonObject files;
   for (int i = 0; i < tabs->count(); ++i) {
-    auto p = static_cast<PrgPage *>(tabs->widget(i));
+    auto p = dynamic_cast<PrgPage *>(tabs->widget(i));
+    if (!p)
+      continue;
     const auto path = entry.isEmpty() ? p->filename : p->path;
     if (path.isEmpty())
       continue;

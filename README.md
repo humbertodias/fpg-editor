@@ -324,8 +324,8 @@ Run `build-tools/env/bin/python tests/bennu.py` against port 8175.
    Use **Stop** to return to editing.
 4. Use **Project → Projects** to import another copy or reopen a saved project.
    **Close project** returns to compiling the active tab and sibling tabs by
-   filename. Switching or closing projects leaves existing tabs open and
-   detaches them from the project.
+   filename. Switching or closing projects detaches the source tabs and
+   closes the resource tabs.
 
 The selected folder is the working directory. Paths are case-sensitive.
 The editor preserves nested directories, skips dot-prefixed entries on folder import and
@@ -352,19 +352,41 @@ data removes these copies. Keep ZIP backups of important work.
 - **New folder** and **New file** accept paths relative to the project root.
   Selecting a directory supplies its prefix. Supported new files are PRG,
   INC, FPG, MAP, FNT and FNX. New MAPs start at 64 × 64 pixels.
-- **Save project** stores the main program selection and all edited project
-  source tabs. **Save** from a project source tab does the same. Wait for
-  the console confirmation. **Save as** downloads a separate source copy.
-- Double-click a resource in the tree. Use **Save** in the FPG editor,
-  **Apply** in the MAP editor or **Save to project** in the font editor.
-  Font saves retain the original format. **Export font** can convert a copy.
-  The next run sees the new resource. The imported disk folder stays unchanged.
+- **Save project** or **Save** on a project tab writes the project to
+  IndexedDB. **Save as** downloads a separate source copy. The imported
+  disk folder stays unchanged.
+- Font saves preserve the original format. **Export font** converts a copy.
 - **Export ZIP** includes current project sources, resources and empty
   directories. The archive comment records the main program. Exporting
   leaves unsaved tabs marked. Imports support up to 256 MiB of uncompressed
   data and 10,000 ZIP entries. Encrypted archives are unsupported.
 - Runtime writes last for one run. Changes in unsaved tabs are lost on reload.
 
+### Explorer, editor tabs and session recovery
+
+In the Qt WebAssembly build the explorer stays beside the open project.
+Drag the divider to change its width. Double-click an editable file or select
+it and press Enter. PRG, INC, FPG, MAP, FNT and FNX share one tab strip.
+Opening the same file again selects its tab. Drag tabs to reorder them.
+
+Use the buttons below the tree or right-click a file or directory.
+**Rename** keeps the extension of editable files. **Move** offers project
+directories, including the root. Both operations update the paths of open
+tabs and the main program. Update any paths written inside your source code
+manually. **Delete** asks for confirmation and removes the selected item
+and its contents from the project copy. Select another main program before
+deleting the current one or a folder containing it.
+
+After 650 ms of inactivity, the editor saves project edits and session state
+to IndexedDB. Finish pending actions such as **Rename** for an image name
+or **Apply** for glyph metrics. Wait for **Project saved.** in the status
+bar before reloading. Reopen the saved project from **Project** to restore
+the main program, tab order, active tab, source encodings and cursor positions.
+Standalone tabs, undo history, running programs and console output are
+outside the saved session. ZIP backups contain the files and entry point.
+
+Run `node tests/workspace.mjs` to check directory moves and collisions.
 With the web server on port 8175, run `build-tools/env/bin/python tests/project.py`
 to check folder import, compilation, graphics and audio. Run
 `build-tools/env/bin/python tests/library.py` for IndexedDB, ZIP and resource editors.
+Run `build-tools/env/bin/python tests/explorer.py` for file operations and cursor recovery.

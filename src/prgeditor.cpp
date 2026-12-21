@@ -1,6 +1,7 @@
 #include "prgeditor.h"
 #include "bennupanel.h"
 #include "language.h"
+#include "projectasset.h"
 
 namespace {
 class PrgEditor final : public QDialog {
@@ -14,7 +15,7 @@ class PrgEditor final : public QDialog {
   QWidget *search = new QWidget;
   int serial = 0;
   PrgPage *page() const {
-    return static_cast<PrgPage *>(tabs->currentWidget());
+    return dynamic_cast<PrgPage *>(tabs->currentWidget());
   }
   void error(QString text) {
     auto box = new QMessageBox(QMessageBox::Warning, loc("PRG editor"), text,
@@ -40,7 +41,12 @@ class PrgEditor final : public QDialog {
   }
   void add(QString name = {}, QByteArray bytes = {}, QString path = {}) {
     auto p = new PrgPage;
-    if (!name.isEmpty() && !p->loadBytes(bytes, input->currentIndex() - 1)) {
+    int encoding = input->currentIndex() - 1;
+#ifdef Q_OS_WASM
+    if (bennu && !path.isEmpty() && bennu->restoredEncoding() >= 0)
+      encoding = bennu->restoredEncoding();
+#endif
+    if (!name.isEmpty() && !p->loadBytes(bytes, encoding)) {
       delete p;
       error(loc("Cannot open file. Check encoding and size."));
       return;
@@ -57,6 +63,10 @@ class PrgEditor final : public QDialog {
             [this] { updateStatus(); });
     connect(p, &QPlainTextEdit::modificationChanged, this,
             [this] { updateStatus(); });
+#ifdef Q_OS_WASM
+    if (bennu && !path.isEmpty())
+      bennu->track(p);
+#endif
     tabs->addTab(p, p->filename);
     tabs->setCurrentWidget(p);
     p->setFocus();
@@ -84,6 +94,12 @@ class PrgEditor final : public QDialog {
 #endif
   }
   void save(bool as) {
+#ifdef Q_OS_WASM
+    if (!page() && bennu) {
+      bennu->saveProject();
+      return;
+    }
+#endif
     auto p = page();
     if (!p)
       return;
@@ -103,7 +119,8 @@ class PrgEditor final : public QDialog {
         return;
       if (QFileInfo(name).suffix().isEmpty())
         name += ".prg";
-      if (p->path.isEmpty()) p->filename = name;
+      if (p->path.isEmpty())
+        p->filename = name;
       updateStatus();
       QFileDialog::saveFileContent(bytes, name, this);
       // Qt cannot confirm a browser download. Retain the dirty marker.
@@ -170,12 +187,29 @@ class PrgEditor final : public QDialog {
     box->open();
   }
   void closeTab(int i) {
-    auto p = static_cast<PrgPage *>(tabs->widget(i));
+    auto p = dynamic_cast<PrgPage *>(tabs->widget(i));
+    if (auto asset = dynamic_cast<AssetTab *>(tabs->widget(i))) {
+      confirm(asset->dirty ? asset->path : QString(), [this, asset] {
+        tabs->removeTab(tabs->indexOf(asset));
+        asset->deleteLater();
+#ifdef Q_OS_WASM
+        if (bennu)
+          bennu->scheduleSave();
+#endif
+        if (!tabs->count())
+          add();
+      });
+      return;
+    }
     if (!p)
       return;
     confirm(p->document()->isModified() ? p->filename : QString(), [this, p] {
       tabs->removeTab(tabs->indexOf(p));
       p->deleteLater();
+#ifdef Q_OS_WASM
+      if (bennu)
+        bennu->scheduleSave();
+#endif
       if (!tabs->count())
         add();
     });
@@ -189,9 +223,12 @@ class PrgEditor final : public QDialog {
     }
     QStringList names;
     for (int i = 0; i < tabs->count(); ++i) {
-      auto p = static_cast<PrgPage *>(tabs->widget(i));
-      if (p->document()->isModified())
+      auto p = dynamic_cast<PrgPage *>(tabs->widget(i));
+      if (p && p->document()->isModified())
         names << p->filename;
+      if (auto asset = dynamic_cast<AssetTab *>(tabs->widget(i));
+          asset && asset->dirty)
+        names << asset->path;
     }
     confirm(names.join("\n"), [this] { QDialog::reject(); });
   }
@@ -204,6 +241,8 @@ class PrgEditor final : public QDialog {
     return result;
   }
   void showSearch(bool replace) {
+    if (!page())
+      return;
     auto selection = page()->textCursor().selectedText();
     if (!selection.isEmpty() && !selection.contains(QChar::ParagraphSeparator))
       query->setText(selection);
@@ -213,6 +252,8 @@ class PrgEditor final : public QDialog {
     focus->selectAll();
   }
   void find(bool back) {
+    if (!page())
+      return;
     if (query->text().isEmpty()) {
       showSearch(false);
       return;
@@ -241,6 +282,8 @@ public:
     action("New", QKeySequence::New, [this] { add(); });
     action("Open", QKeySequence::Open, [this] { openFiles(); });
     action("Save", QKeySequence::Save, [this] { save(false); });
+    QList<QAction *> textActions;
+    const int firstText = tools->actions().size();
     action("Save as", QKeySequence::SaveAs, [this] { save(true); });
     tools->addSeparator();
     action("Undo", {}, [this] { page()->undo(); });
@@ -252,6 +295,7 @@ public:
     tools->addSeparator();
     action("Find", QKeySequence::Find, [this] { showSearch(false); });
     action("Replace", QKeySequence("Ctrl+H"), [this] { showSearch(true); });
+    textActions = tools->actions().mid(firstText);
     auto key = [this](QKeySequence seq, auto fn) {
       connect(new QShortcut(seq, this), &QShortcut::activated, this, fn);
     };
@@ -260,18 +304,37 @@ public:
     key(QKeySequence::Close, [this] { closeTab(tabs->currentIndex()); });
     tabs->setTabsClosable(true);
     tabs->setMovable(true);
+    tabs->setElideMode(Qt::ElideNone);
+    tabs->setUsesScrollButtons(true);
     tabs->setDocumentMode(true);
-    layout->addWidget(tabs, 1);
+    auto workspace = new QSplitter;
+    workspace->setChildrenCollapsible(false);
+    workspace->addWidget(tabs);
+    layout->addWidget(workspace, 1);
 #ifndef NO_BENNU_WEB
     bennu = new BennuPanel(tabs, this);
     layout->addWidget(bennu);
 #ifdef Q_OS_WASM
-    bennu->openSource = [this](QString path, QByteArray bytes) { add(path, bytes, path); };
-    action("Project", QKeySequence("Ctrl+Shift+O"), [this] { bennu->projectDialog(); });
+    workspace->insertWidget(0, bennu->explorer());
+    workspace->setStretchFactor(1, 1);
+    workspace->setSizes({210, 730});
+
+    bennu->openSource = [this](QString path, QByteArray bytes) {
+      add(path, bytes, path);
+    };
+    action("Project", QKeySequence("Ctrl+Shift+O"),
+           [this] { bennu->projectDialog(); });
 #endif
 #endif
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
-    connect(tabs, &QTabWidget::currentChanged, this, [this] {
+    connect(tabs, &QTabWidget::currentChanged, this, [this, textActions] {
+      for (auto a : textActions)
+        a->setEnabled(page() != nullptr);
+      if (!page()) {
+        search->hide();
+        position->clear();
+      }
+      output->setEnabled(page() != nullptr);
       feedback->clear();
       updateStatus();
     });
@@ -319,6 +382,10 @@ public:
     input->addItems(encodings);
     output->addItems(encodings);
     footer->addWidget(position);
+#ifdef Q_OS_WASM
+    if (bennu)
+      footer->addWidget(bennu->saveStatus);
+#endif
     feedback->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     footer->addWidget(feedback, 1);
     footer->addWidget(new QLabel(loc("Open as")));
@@ -326,7 +393,7 @@ public:
     footer->addWidget(new QLabel(loc("Encoding")));
     footer->addWidget(output);
     connect(output, &QComboBox::activated, this, [this](int index) {
-      if (page()->encoding != index) {
+      if (page() && page()->encoding != index) {
         page()->encoding = PrgPage::Encoding(index);
         page()->document()->setModified(true);
       }

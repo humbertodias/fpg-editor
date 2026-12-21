@@ -124,10 +124,13 @@ void BennuPanel::jump(QString text) {
   const auto name = QFileInfo(match.captured(1).trimmed()).fileName();
 #ifdef Q_OS_WASM
   auto path = QDir::cleanPath(match.captured(1).trimmed());
-  while (path.startsWith('/')) path.remove(0, 1);
+  while (path.startsWith('/'))
+    path.remove(0, 1);
 #endif
   for (int i = 0; i < tabs->count(); ++i) {
-    auto p = static_cast<PrgPage *>(tabs->widget(i));
+    auto p = dynamic_cast<PrgPage *>(tabs->widget(i));
+    if (!p)
+      continue;
 #ifdef Q_OS_WASM
     if (!entry.isEmpty() ? p->path != path : p->filename != name)
 #else
@@ -161,7 +164,8 @@ void BennuPanel::log(QString text) {
   QTextCharFormat f;
   if (m.hasMatch()) {
     f.setForeground(QColor("#ff9683"));
-    if (firstError && m.captured(3).compare("warning", Qt::CaseInsensitive) != 0) {
+    if (firstError &&
+        m.captured(3).compare("warning", Qt::CaseInsensitive) != 0) {
       firstError = false;
       jump(text);
     }
@@ -186,7 +190,7 @@ void BennuPanel::compiled(QByteArray result) {
   }
   dcb = std::move(result);
 #ifdef Q_OS_WASM
-  running=runRequested;
+  running = runRequested;
 #endif
   save->setEnabled(true);
   log(loc("Compilation succeeded."));

@@ -1,5 +1,17 @@
 #pragma once
 #include <QtWidgets>
-using ProjectWriter = std::function<void(const QByteArray &)>;
-bool editProjectAsset(QWidget *parent, const QString &path,
-                      const QByteArray &data, ProjectWriter write);
+class AssetTab final : public QScrollArea {
+public:
+  QString path;
+  int revision = 0;
+  bool dirty = false;
+  std::function<QByteArray()> serialize;
+  std::function<void()> onChange, onSave;
+  void changed() {
+    ++revision;
+    dirty = true;
+    if (onChange)
+      onChange();
+  }
+  bool load(const QByteArray &data);
+};

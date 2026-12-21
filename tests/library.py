@@ -43,29 +43,29 @@ with sync_playwright() as pw:
     page.wait_for_function("window.bennuFiles?.size===5")
     def export():
         with page.expect_download() as downloaded:
-            click(700,507)
+            click(174,644)
         return ZipFile(downloaded.value.path())
     with export() as z:
         for name in assets:
             assert z.read("assets/"+name)==(Path("samples")/name).read_bytes()
         assert "empty/" in z.namelist()
         assert z.comment==b"BennuGD:main.prg"
-    click(412,507)
-    click(463,305)
+    click(173,583)
+    click(463,332)
     page.keyboard.type("scripts")
     page.wait_for_timeout(300)
     shot("typed")
     page.keyboard.press("Enter")
     page.wait_for_timeout(600)
     shot("folder")
-    click(270,507)
-    click(463,305)
+    click(70,583)
+    click(463,332)
     page.keyboard.type("scripts/game.inc")
     page.keyboard.press("Enter")
     page.wait_for_timeout(700)
     shot("new")
     page.keyboard.type("// persisted")
-    click(184,52)
+    # Wait for autosave without clicking Save.
     page.wait_for_timeout(700)
     shot("saved")
     library()
@@ -75,44 +75,50 @@ with sync_playwright() as pw:
     page.wait_for_timeout(700)
     shot("restored")
     assert page.evaluate("bennuFiles.get('scripts/game.inc')?.text()")=="// persisted"
-    click(310,229)
-    click(556,542)
-    page.wait_for_timeout(600)
+    def activate(y):
+        click(115,y)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(550)
+        assert not errors,errors
+    activate(178)
     shot("fpg")
-    click(515,603)
+    click(545,623)
     page.keyboard.press("End")
     page.keyboard.type("2")
-    click(902,605)
-    click(228,72)
-    click(909,51)
-    click(310,251)
-    click(556,542)
-    page.wait_for_timeout(650)
+    click(889,624)
+    activate(199)
     shot("map")
-    click(311,143)
-    click(729,608)
-    page.wait_for_timeout(500)
-    click(909,51)
-    click(310,270)
-    click(556,542)
-    page.wait_for_timeout(650)
-    shot("font")
-    assert not errors, errors
-    click(914,472)
-    click(710,510)
-    click(850,49)
-    click(909,51)
-    click(310,291)
-    click(556,542)
-    click(914,472)
-    click(710,510)
-    click(850,49)
-    click(909,51)
+    click(422,205)
+    for y in (220,241):
+        activate(y)
+        shot("font")
+        click(927,477)
+        click(750,515)
+    page.wait_for_timeout(1000)
+    state=page.evaluate("""async () => {
+        const request = r=>new Promise((ok,fail)=>{
+            r.onsuccess=()=>ok(r.result);
+            r.onerror=()=>fail(r.error);
+        });
+        const db=await request(indexedDB.open("fpg-editor-projects"));
+        const [project]=await request(db.transaction("projects").objectStore("projects").getAll());
+        db.close();
+        return project.session;
+    }""")
+    assert state["active"]=="assets/letters32.fnx",state
+    assert [item["path"] for item in state["tabs"]]==[
+        "main.prg","scripts/game.inc",*["assets/"+name for name in assets]
+    ],state
     with export() as z:
         assert b"Ruby2" in z.read("assets/demo32.fpg")
         for name in assets[1:]:
             assert z.read("assets/"+name)!=(Path("samples")/name).read_bytes(), name
         assert z.read("scripts/game.inc")==b"// persisted"
+    assert not errors, errors
+    library()
+    page.get_by_role("button",name="library",exact=False).first.click()
+    page.wait_for_timeout(1500)
+    shot("session")
     assert not errors, errors
     library()
     page.once("dialog",lambda d: d.accept("Blank"))

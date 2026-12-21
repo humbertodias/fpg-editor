@@ -31,7 +31,7 @@ async function read(store,id) {
 function persist(project) {
   const {id,root,entry} = project;
   const meta = {id,root,entry,updated:Date.now()};
-  const snapshot = {...meta,files:new Map(project.files),dirs:new Set(project.dirs)};
+  const snapshot = {...meta,session:project.session,files:new Map(project.files),dirs:new Set(project.dirs)};
   const job = writes.then(async () => {
     const connection = await db();
     await new Promise((resolve,reject) => {
@@ -146,11 +146,12 @@ export function closeProject() {
   globalThis.bennuDirs=null;
 }
 
-export function update(files,entry,download=false) {
+export function update(files,entry,download=false,session) {
   if (!current) return Promise.reject(Error('Project closed'));
   const project = download ? {...current,files:new Map(current.files),dirs:new Set(current.dirs)} : current;
   for (const [path,blob] of files) project.files.set(path,blob);
   project.entry=entry;
+  if(session) project.session=session;
   if (download) return exportZip(project);
   return persist(current);
 }
@@ -159,6 +160,27 @@ export function create(path,blob) {
   if (current.dirs.has(path)) throw Error("Duplicate directory");
   add(current,path,blob);
   return persist(current);
+}
+
+// Build a replacement tree first. A collision must leave the original intact.
+export function relocate(source,target,entry) {
+  const folder=current.dirs.has(source);
+  if (!folder && !current.files.has(source)) throw Error('Unknown path');
+  const inside=p=>p===source || (folder && p.startsWith(source+'/'));
+  const moved=p=>inside(p) ? target+p.slice(source.length) : p;
+  if (target) {
+    validate(target);
+    if (inside(target) || current.files.has(target) || current.dirs.has(target))
+      throw Error('Invalid destination');
+  } else if (inside(entry)) throw Error('Select another main program first');
+  const next={...current,files:new Map(),dirs:new Set(),entry:moved(entry)};
+  for(const path of current.dirs)
+    if(target || !inside(path)) add(next,moved(path),null);
+  for(const [path,blob] of current.files)
+    if(target || !inside(path)) add(next,moved(path),blob);
+  current=next;
+  globalThis.bennuFiles=next.files;
+  globalThis.bennuDirs=next.dirs;
 }
 
 export function library(labels,accept) {
@@ -188,7 +210,7 @@ export function library(labels,accept) {
       if(!sources.includes(project.entry))
         project.entry=sources.find(p=>/^main\.prg$/i.test(p)) || sources[0];
       const paths=[...project.files.keys(),...Array.from(project.dirs,p=>p+'/')].sort();
-      if (!dialog.open || !accept([project.root,paths,project.entry])) return;
+      if (!dialog.open || !accept([project.root,paths,project.entry,project.session || {}])) return;
       current=project;
       globalThis.bennuFiles=project.files;
       globalThis.bennuDirs=project.dirs;

@@ -16,12 +16,31 @@ public:
 #ifdef Q_OS_WASM
   std::function<void(QString, QByteArray)> openSource;
   void projectDialog();
-  bool importFolder(QString, QStringList, QString);
-  void saveProject(bool download = false, QString asset = {},
-                   QByteArray data = {});
+  bool importFolder(QString, QStringList, QString, QJsonObject);
+  QWidget *explorer();
+  void scheduleSave();
+  void track(PrgPage *);
+  int restoredEncoding() const {
+    return restoring ? restoreState["encoding"].toInt(-1) : -1;
+  }
+  QLabel *saveStatus = nullptr;
+  bool saveProject(bool download = false);
   void readSource(const char *, int);
 
 private:
+  QWidget *sidebar = nullptr, *buildRow = nullptr, *projectBar = nullptr;
+  QComboBox *mainChoice = nullptr;
+  QTreeWidget *treeView = nullptr;
+  QLabel *heading = nullptr;
+  QTimer autosave;
+  QJsonArray reopen;
+  QJsonObject restoreState;
+  bool restoring = false;
+  void nextTab();
+  void rebuild();
+  void openPath(QString);
+  void editPath(QString);
+  void applyPath(QString, QString);
   void library();
   void newItem(QDialog *, QString, bool);
   void detachProject();

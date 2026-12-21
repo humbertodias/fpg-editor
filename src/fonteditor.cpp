@@ -54,12 +54,14 @@ class FontEditor final : public QDialog {
     uint32_t charset;
   };
   std::deque<State> past, future;
+  AssetTab *asset = nullptr;
   bool modified = false, discard = false;
   State state() const { return {slot, font.glyphs[slot], font.charset}; }
   void remember(State old) {
     past.push_back(std::move(old));
     future.clear();
     modified = true;
+    if (asset) asset->changed();
     size_t budget = 0;
     for (const auto &s : past)
       budget += size_t(s.glyph.width) * s.glyph.height;
@@ -79,6 +81,7 @@ class FontEditor final : public QDialog {
     to.push_back({s.index, font.glyphs[s.index], font.charset});
     font.glyphs[s.index] = std::move(s.glyph);
     font.charset = s.charset;
+    if (asset) asset->changed();
     updateCharset();
     cell(s.index);
     select(s.index);
@@ -314,7 +317,18 @@ class FontEditor final : public QDialog {
   }
 
 public:
-  FontEditor(QWidget *parent, BitmapFont value, const QString &name, ProjectWriter write)
+  void embed(AssetTab *tab) {
+    asset = tab;
+    tab->serialize = [this] {
+      auto bytes = font.save(font.format);
+      return QByteArray(reinterpret_cast<const char *>(bytes.data()),
+                        bytes.size());
+    };
+    setAttribute(Qt::WA_DeleteOnClose, false);
+    setWindowFlags(Qt::Widget);
+  }
+  FontEditor(QWidget *parent, BitmapFont value, const QString &name,
+             bool embedded = false)
       : QDialog(parent), font(std::move(value)), filename(name) {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(loc("Font editor") + " • " + filename + " • " +
@@ -335,20 +349,6 @@ public:
     bar->addWidget(format);
     auto saveBtn = new QPushButton(loc("Export font"));
     bar->addWidget(saveBtn);
-    if (write) {
-      auto store = new QPushButton(loc("Save to project"));
-      bar->addWidget(store);
-      connect(store, &QPushButton::clicked, this, [this, write] {
-        auto data = font.save(font.format);
-        if (data.empty()) {
-          message->setText(loc("Point or size limit exceeded."));
-          return;
-        }
-        write(QByteArray(reinterpret_cast<const char *>(data.data()), data.size()));
-        modified = false;
-        accept();
-      });
-    }
     auto body = new QHBoxLayout;
     root->addLayout(body);
     grid->setIconSize({22, 22});
@@ -369,8 +369,15 @@ public:
         grid->setItem(i, j, item);
       }
     }
-    grid->setFixedSize(458, 454);
-    body->addWidget(grid);
+    if(embedded){
+      grid->setMinimumSize(220,220);
+      grid->setMaximumSize(458,454);
+      grid->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+      grid->horizontalHeader()->setDefaultSectionSize(20);
+      grid->verticalHeader()->setDefaultSectionSize(20);
+      grid->setIconSize({16,16});
+    } else grid->setFixedSize(458,454);
+    body->addWidget(grid,embedded?1:0);
     auto side = new QGridLayout;
     body->addLayout(side, 1);
     code->setRange(0, 255);
@@ -470,8 +477,14 @@ public:
   }
 };
 } // namespace
-void showFontEditor(QWidget *parent, BitmapFont font, const QString &name, ProjectWriter write) {
-  (new FontEditor(parent, std::move(font), name, write))->open();
+void showFontEditor(QWidget *parent, BitmapFont font, const QString &name) {
+  (new FontEditor(parent, std::move(font), name))->open();
+}
+
+QWidget *fontTab(AssetTab *tab, BitmapFont font) {
+  auto editor = new FontEditor(tab, std::move(font), tab->path, true);
+  editor->embed(tab);
+  return editor;
 }
 
 void generateFont(QWidget *parent) {
