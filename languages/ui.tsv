@@ -1,0 +1,64 @@
+en	pt	es	ca	de	eu	it	nl
+File	Arquivo	Archivo	Fitxer	Datei	Fitxategia	File	Bestand
+Edit	Editar	Editar	Edita	Bearbeiten	Editatu	Modifica	Bewerken
+View	Exibir	Ver	Visualitza	Ansicht	Ikusi	Visualizza	Beeld
+Images	Imagens	Imágenes	Imatges	Bilder	Irudiak	Immagini	Afbeeldingen
+Sort	Ordenar	Ordenar	Ordena	Sortieren	Ordenatu	Ordina	Sorteren
+Language	Idioma	Idioma	Idioma	Sprache	Hizkuntza	Lingua	Taal
+New	Novo	Nuevo	Nou	Neu	Berria	Nuovo	Nieuw
+Open	Abrir	Abrir	Obre	Öffnen	Ireki	Apri	Openen
+Save	Salvar	Guardar	Desa	Speichern	Gorde	Salva	Opslaan
+Undo	Desfazer	Deshacer	Desfés	Rückgängig	Desegin	Annulla	Ongedaan maken
+Redo	Refazer	Rehacer	Refés	Wiederholen	Berregin	Ripristina	Opnieuw
+Select all	Selecionar todas	Seleccionar todo	Selecciona-ho tot	Alle auswählen	Hautatu dena	Seleziona tutto	Alles selecteren
+Invert selection	Inverter seleção	Invertir selección	Inverteix la selecció	Auswahl umkehren	Alderantzikatu hautapena	Inverti selezione	Selectie omkeren
+Thumbnails	Miniaturas	Miniaturas	Miniatures	Vorschaubilder	Koadro txikiak	Miniature	Miniaturen
+List	Lista	Lista	Llista	Liste	Zerrenda	Elenco	Lijst
+Details	Detalhes	Detalles	Detalls	Details	Xehetasunak	Dettagli	Details
+Import PNGs	Importar PNGs	Importar PNG	Importa PNG	PNG importieren	Inportatu PNGak	Importa PNG	PNG's importeren
+Export PNG	Exportar PNG	Exportar PNG	Exporta PNG	PNG exportieren	Esportatu PNG	Esporta PNG	PNG exporteren
+Remove image	Remover imagem	Eliminar imagen	Suprimeix la imatge	Bild entfernen	Kendu irudia	Rimuovi immagine	Afbeelding verwijderen
+Play or stop	Animar ou parar	Animar o parar	Anima o atura	Start oder Stopp	Animatu edo gelditu	Anima o ferma	Afspelen of stoppen
+Edit palette…	Editar paleta…	Editar paleta…	Edita la paleta…	Palette bearbeiten…	Editatu paleta…	Modifica tavolozza…	Palet bewerken…
+Code	Código	Código	Codi	Code	Kodea	Codice	Code
+File name	Nome do arquivo	Nombre de archivo	Nom del fitxer	Dateiname	Fitxategiaren izena	Nome file	Bestandsnaam
+Image name	Nome da imagem	Nombre de imagen	Nom de la imatge	Bildname	Irudiaren izena	Nome immagine	Afbeeldingsnaam
+Click to edit the palette	Clique para editar a paleta	Pulse para editar la paleta	Feu clic per editar la paleta	Klicken, um die Palette zu bearbeiten	Egin klik paleta editatzeko	Fai clic per modificare la tavolozza	Klik om het palet te bewerken
+Rename	Renomear	Renombrar	Canvia el nom	Umbenennen	Aldatu izena	Rinomina	Hernoemen
+New FPG	Novo FPG	Nuevo FPG	FPG nou	Neues FPG	FPG berria	Nuovo FPG	Nieuwe FPG
+Apply code	Aplicar código	Aplicar código	Aplica el codi	Code anwenden	Aplikatu kodea	Applica codice	Code toepassen
++ Point	+ Ponto	+ Punto	+ Punt	+ Punkt	+ Puntua	+ Punto	+ Punt
+Delete	Excluir	Eliminar	Suprimeix	Löschen	Ezabatu	Elimina	Verwijderen
+Apply X/Y	Aplicar X/Y	Aplicar X/Y	Aplica X/Y	X/Y anwenden	Aplikatu X/Y	Applica X/Y	X/Y toepassen
+Animate	Animar	Animar	Anima	Abspielen	Animatu	Anima	Afspelen
+Stop	Parar	Parar	Atura	Stopp	Gelditu	Ferma	Stoppen
+Point	Ponto	Punto	Punt	Punkt	Puntua	Punto	Punt
+Image	Imagem	Imagen	Imatge	Bild	Irudia	Immagine	Afbeelding
+FPG • Graphics archive	FPG • Arquivo de gráficos	FPG • Archivo de gráficos	FPG • Fitxer de gràfics	FPG • Grafikarchiv	FPG • Grafikoen fitxategia	FPG • Archivio grafico	FPG • Grafisch archief
+Preview and control points	Prévia e pontos de controle	Vista previa y puntos de control	Previsualització i punts de control	Vorschau und Kontrollpunkte	Aurrebista eta kontrol-puntuak	Anteprima e punti di controllo	Voorbeeld en controlepunten
+Select multiple images with Shift or Ctrl. A single selection plays all.	Selecione várias imagens com Shift ou Ctrl. Uma seleção simples anima todas.	Seleccione varias imágenes con Mayús o Ctrl. Una selección simple anima todas.	Seleccioneu diverses imatges amb Maj o Ctrl. Amb una sola es reprodueixen totes.	Mit Umschalt oder Strg mehrere Bilder auswählen. Bei einem Bild werden alle abgespielt.	Hautatu hainbat irudi Shift edo Ctrl erabiliz. Bakarra hautatuz gero denak animatzen dira.	Seleziona più immagini con Maiusc o Ctrl. Una sola selezione le riproduce tutte.	Selecteer meerdere afbeeldingen met Shift of Ctrl. Bij één selectie worden alle afbeeldingen afgespeeld.
+Click to place the active point.	Clique para posicionar o ponto ativo.	Pulse para colocar el punto activo.	Feu clic per situar el punt actiu.	Klicken, um den aktiven Punkt zu setzen.	Egin klik puntu aktiboa kokatzeko.	Fai clic per posizionare il punto attivo.	Klik om het actieve punt te plaatsen.
+Open a 1, 8, 16, 24 or 32-bit FPG.	Abra um FPG de 1, 8, 16, 24 ou 32 bits.	Abra un FPG de 1, 8, 16, 24 o 32 bits.	Obriu un FPG d'1, 8, 16, 24 o 32 bits.	FPG mit 1, 8, 16, 24 oder 32 Bit öffnen.	Ireki 1, 8, 16, 24 edo 32 biteko FPG bat.	Apri un FPG a 1, 8, 16, 24 o 32 bit.	Open een FPG van 1, 8, 16, 24 of 32 bits.
+Change redone.	Alteração refeita.	Cambio rehecho.	Canvi refet.	Änderung wiederholt.	Aldaketa berreginda.	Modifica ripristinata.	Wijziging opnieuw uitgevoerd.
+Change undone.	Alteração desfeita.	Cambio deshecho.	Canvi desfet.	Änderung rückgängig gemacht.	Aldaketa deseginda.	Modifica annullata.	Wijziging ongedaan gemaakt.
+%3 points	%3 pontos	%3 puntos	%3 punts	%3 Punkte	%3 puntu	%3 punti	%3 punten
+Frame %1 of %2 • Code %3 • %4	Quadro %1 de %2 • Código %3 • %4	Fotograma %1 de %2 • Código %3 • %4	Fotograma %1 de %2 • Codi %3 • %4	Bild %1 von %2 • Code %3 • %4	%1 / %2 fotograma • Kodea %3 • %4	Fotogramma %1 di %2 • Codice %3 • %4	Frame %1 van %2 • Code %3 • %4
+Point or size limit exceeded.	Limite de pontos ou tamanho excedido.	Se excedió el límite de puntos o tamaño.	S'ha superat el límit de punts o mida.	Punkt- oder Größenlimit überschritten.	Puntu edo tamaina muga gainditu da.	Limite di punti o dimensioni superato.	Limiet voor punten of grootte overschreden.
+%4 images	%4 imagens	%4 imágenes	%4 imatges	%4 Bilder	%4 irudi	%4 immagini	%4 afbeeldingen
+Invalid or unsupported file. Use an uncompressed FPG.	Arquivo inválido ou incompatível. Use FPG sem compressão.	Archivo incompatible. Use un FPG sin comprimir.	Fitxer incompatible. Utilitzeu un FPG sense comprimir.	Ungültige Datei. Unkomprimiertes FPG verwenden.	Fitxategi baliogabea. Erabili konprimitu gabeko FPG bat.	File non valido. Usa un FPG non compresso.	Ongeldig bestand. Gebruik een ongecomprimeerde FPG.
+No images. Import a PNG.	Sem imagens. Importe um PNG.	Sin imágenes. Importe un PNG.	Sense imatges. Importeu un PNG.	Keine Bilder. PNG importieren.	Irudirik ez. Inportatu PNG bat.	Nessuna immagine. Importa un PNG.	Geen afbeeldingen. Importeer een PNG.
+Replace the current file? Unsaved changes will be lost.	Substituir o arquivo atual? Alterações não salvas serão perdidas.	¿Reemplazar el archivo actual? Se perderán los cambios sin guardar.	Voleu substituir el fitxer? Es perdran els canvis no desats.	Aktuelle Datei ersetzen? Ungespeicherte Änderungen gehen verloren.	Uneko fitxategia ordeztu? Gorde gabeko aldaketak galduko dira.	Sostituire il file? Le modifiche non salvate andranno perse.	Huidig bestand vervangen? Niet-opgeslagen wijzigingen gaan verloren.
+Code already in use. Choose another from 1 to 999.	Código já utilizado. Escolha outro entre 1 e 999.	Código en uso. Elija otro entre 1 y 999.	Codi en ús. Trieu-ne un altre entre 1 i 999.	Code belegt. Anderen Code von 1 bis 999 wählen.	Kodea erabilita. Aukeratu beste bat 1 eta 999 artean.	Codice in uso. Scegline un altro da 1 a 999.	Code in gebruik. Kies een andere van 1 tot 999.
+Code updated.	Código atualizado.	Código actualizado.	Codi actualitzat.	Code aktualisiert.	Kodea eguneratuta.	Codice aggiornato.	Code bijgewerkt.
+Imported: %1    Failed: %2	Importadas: %1    Falhas: %2	Importadas: %1    Errores: %2	Importades: %1    Errors: %2	Importiert: %1    Fehler: %2	Inportatuak: %1    Hutsak: %2	Importate: %1    Errori: %2	Geïmporteerd: %1    Mislukt: %2
+Use 1 to 31 Latin-1 characters.	Use de 1 a 31 caracteres Latin-1.	Use de 1 a 31 caracteres Latin-1.	Utilitzeu entre 1 i 31 caràcters Latin-1.	1 bis 31 Latin-1-Zeichen verwenden.	Erabili 1 eta 31 Latin-1 karaktere artean.	Usa da 1 a 31 caratteri Latin-1.	Gebruik 1 tot 31 Latin-1-tekens.
+Name changed. Save a copy of the FPG.	Nome alterado. Salve uma cópia do FPG.	Nombre cambiado. Guarde una copia del FPG.	Nom canviat. Deseu una còpia de l'FPG.	Name geändert. Eine Kopie des FPG speichern.	Izena aldatuta. Gorde FPGaren kopia bat.	Nome modificato. Salva una copia dell'FPG.	Naam gewijzigd. Sla een kopie van de FPG op.
+PNG export failed.	Falha ao gerar PNG.	Error al exportar PNG.	No s'ha pogut exportar el PNG.	PNG-Export fehlgeschlagen.	Ezin izan da PNG esportatu.	Esportazione PNG non riuscita.	PNG-export mislukt.
+Palette editor • 8 bits	Editor de paleta • 8 bits	Editor de paleta • 8 bits	Editor de paleta • 8 bits	Paletteneditor • 8 Bit	Paleta-editorea • 8 bit	Editor tavolozza • 8 bit	Paleteditor • 8 bits
+transparent	transparente	transparente	transparent	transparent	gardena	trasparente	transparant
+Index	Índice	Índice	Índex	Index	Indizea	Indice	Index
+RGB • 0 to 63	RGB • 0 a 63	RGB • 0 a 63	RGB • 0 a 63	RGB • 0 bis 63	RGB • 0–63	RGB • da 0 a 63	RGB • 0 tot 63
+Apply	Aplicar	Aplicar	Aplica	Anwenden	Aplikatu	Applica	Toepassen
+Cancel	Cancelar	Cancelar	Cancel·la	Abbrechen	Utzi	Annulla	Annuleren
+Yes	Sim	Sí	Sí	Ja	Bai	Sì	Ja
+Import images	Importar imagens	Importar imágenes	Importa imatges	Bilder importieren	Inportatu irudiak	Importa immagini	Afbeeldingen importeren

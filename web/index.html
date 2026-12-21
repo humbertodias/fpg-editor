@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPG Editor</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:4vw;background:#10141d;color:#eef1fa;font:15px system-ui}
+header,nav,form,button{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:24px;margin-right:auto}h2{font-size:15px;color:#adb8ce}
+main{display:grid;grid-template-columns:240px 1fr;gap:24px;margin:20px 0}
+section,aside{padding:20px;background:#191f2c;border:1px solid #303949;border-radius:14px}
+button,input{font:inherit;background:#293448;padding:10px 14px;border:1px solid transparent;color:inherit;border-radius:8px;min-width:0}
+button{cursor:pointer;font-weight:550}button:hover,button.active{border-color:#5fe1c3}
+#open{background:#68e6c4;color:#0c302a}button:disabled{opacity:.5}
+#list{max-height:65vh;overflow:auto}#list button{width:100%;margin-bottom:6px;overflow-wrap:anywhere;text-align:left}
+canvas{image-rendering:pixelated;max-width:100%}
+#stage{display:grid;place-items:center;height:42vh;margin:16px 0;background:repeating-conic-gradient(#252d3c 0 25%,#202735 0 50%) 0/24px 24px;border-radius:8px}
+#view{width:100%;height:42vh;object-fit:contain}
+#palette{width:160px}input{flex:1}nav{justify-content:space-between}
+#status{color:#a6b7d3;overflow-wrap:anywhere}
+@media(max-width:680px){main{grid-template-columns:1fr}#list{max-height:180px}}
+</style>
+<header><h1>FPG Editor</h1><select id="language" aria-label="Language"></select><button id="demo" disabled>Demo</button><button id="open" disabled>Open</button><button id="save" disabled>Save copy</button></header>
+<input type="file" id="file" accept=".fpg" hidden>
+<p id="status" role="status">WebAssembly…</p>
+<main>
+<aside><nav><button id="add" disabled>Import PNG</button><button id="remove" disabled>Remove image</button></nav>
+<input hidden type="file" id="image" accept="image/png"><h2 id="count">Images</h2><div id="list"></div><div id="colors" hidden><h2 id="colorsTitle">Palette</h2><canvas id="palette"></canvas></div></aside>
+<section>
+<nav><strong id="info">Preview</strong><button id="png" disabled>Export PNG</button></nav>
+<div id="stage"><canvas id="view"></canvas></div>
+<form><input id="name" aria-label="Image name" placeholder="Image name" maxlength="31" required><button id="apply" disabled>Rename</button></form>
+</section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const statusText = text => el('status').textContent = text;
+const dictionary = new Map();
+const language = el('language');
+const names = ['English','Português','Español','Català','Deutsch','Euskara','Italiano','Nederlands'];
+names.forEach(name=>language.add(new Option(name)));
+const t = key => dictionary.get(key)?.[language.selectedIndex] || key;
+function translate() {
+  document.documentElement.lang=['en','pt','es','ca','de','eu','it','nl'][language.selectedIndex];
+  for(const [id,key] of Object.entries({demo:'Demo',open:'Open',save:'Save copy',add:'Import PNGs',remove:'Remove image',colorsTitle:'Palette',png:'Export PNG',apply:'Rename'})) el(id).textContent=t(key);
+  language.setAttribute('aria-label',t('Language'));
+  el('name').placeholder=t('Image name');
+  el('name').setAttribute('aria-label',t('Image name'));
+  const count=el('list').childElementCount;
+  el('count').textContent=t('Images')+(filename?' ('+count+')':'');
+  if(!count) el('info').textContent=t('Preview');
+  statusText(filename?filename+' · '+Module._bits()+' bits':t('Open a 1, 8, 16, 24 or 32-bit FPG.'));
+}
+language.onchange=()=>{
+  try { localStorage.setItem('fpg.language',language.selectedIndex); } catch {}
+  translate();
+};
+var Module = {async onRuntimeInitialized() {
+  for (const url of ['ui.tsv','canvas.tsv']) {
+    const rows=await (await fetch(url)).text();
+    for(const row of rows.trim().split('\n')){
+      const cells=row.trim().split('\t');
+      dictionary.set(cells[0],cells);
+    }
+  }
+  try { language.selectedIndex=Number(localStorage.getItem('fpg.language'))||0; } catch {}
+  translate();
+  el('open').disabled = el('demo').disabled = false;
+
+}};
+let selected, filename, size;
+const info = (i,f) => Module._spriteInfo(i,f);
+function spriteName(i) {
+  const start = Module._archiveData()+info(i,3);
+  return String.fromCharCode(...Module.HEAPU8.slice(start,start+32)).split('\0')[0];
+}
+function draw(canvas,i,w,h) {
+  const p = Module._render(i);
+  if (!p) return false;
+  canvas.width=w; canvas.height=h;
+  const pixels = new Uint8ClampedArray(Module.HEAPU8.buffer,p,w*h*4);
+  canvas.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0);
+  return true;
+}
+function select(i) {
+  selected=i;
+  const w=info(i,1), h=info(i,2);
+  draw(el('view'),i,w,h);
+  el('info').textContent='#'+info(i,0)+'  ·  '+w+' × '+h+' px';
+  el('name').value=spriteName(i);
+  for (const b of el('list').children) b.classList.toggle('active',b===el('list').children[i]);
+}
+async function load(file) {
+  if (!file || file.size>64*1024*1024) return statusText(t('64 MiB limit per file.'));
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const p=Module._malloc(bytes.length);
+  Module.HEAPU8.set(bytes,p);
+  const count=Module._archiveOpen(p,bytes.length);
+  Module._free(p);
+  if (count<0) return statusText(t('Invalid or unsupported file. Use an uncompressed FPG.'));
+  filename=file.name;
+  refresh(count,0);
+}
+function refresh(count,row) {
+  if(count<0) return statusText(t('Invalid or oversized image.'));
+  size=Module._fileSize();
+  const pal=draw(el('palette'),-1,16,16);
+  el('colors').hidden=!pal;
+  statusText(filename+'  ·  '+Module._bits()+' bits');
+  el('count').textContent=t('Images')+' ('+count+')';
+  el('list').replaceChildren();
+  const temp=document.createElement('canvas');
+  for(let i=0;i<count;i++) {
+    const button=document.createElement('button'), thumb=document.createElement('canvas');
+    thumb.width=thumb.height=44;
+    const w=info(i,1),h=info(i,2),scale=44/Math.max(w,h);
+    draw(temp,i,w,h);
+    const ctx=thumb.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(temp,(44-w*scale)/2,(44-h*scale)/2,w*scale,h*scale);
+    button.append(thumb,info(i,0)+' · '+spriteName(i));
+    button.onclick=()=>select(i);
+    el('list').append(button);
+  }
+  if(count) select(Math.min(row,count-1));
+  else {
+    el('name').value='';
+    el('info').textContent=t('No images. Import a PNG.');
+    el('view').width=1;
+  }
+  for(const id of ['apply','remove','png']) el(id).disabled=!count;
+  el('save').disabled=el('add').disabled=false;
+}
+el('remove').onclick=()=>refresh(Module._removeImage(selected),selected);
+el('add').onclick=()=>el('image').click();
+el('image').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file) return;
+  try {
+    const img=await createImageBitmap(file);
+    const {width:w,height:h}=img;
+    if(w>8192 || h>8192 || w*h>16777216) throw Error();
+    const temp=document.createElement('canvas');
+    temp.width=w;temp.height=h;
+    const ctx=temp.getContext('2d');
+    ctx.drawImage(img,0,0); img.close();
+    const pixels=ctx.getImageData(0,0,w,h).data;
+    const title=file.name.replace(/\.png$/i,'').replace(/[^\x20-\xff]/g,'?').slice(0,31)||t('Image');
+    const p=Module._malloc(32+pixels.length);
+    Module.HEAPU8.set([...title].map(c=>c.charCodeAt(0)).concat(0),p);
+    Module.HEAPU8.set(pixels,p+32);
+    const count=Module._addImage(p,w,h,p+32);
+    Module._free(p);
+    refresh(count,count-1);
+  } catch { statusText(t('Invalid or oversized image.')); }
+};
+el('open').onclick=()=>el('file').click();
+el('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+el('demo').onclick=async()=>load(new File([await (await fetch('demo8.fpg')).blob()],'demo8.fpg'));
+document.querySelector('form').onsubmit=e=>{
+  e.preventDefault();
+  const text=el('name').value.trim();
+  if (!text || /[^\x20-\xff]/.test(text)) return statusText(t('Use 1 to 31 Latin-1 characters.'));
+  const p=Module._malloc(32);
+  Module.HEAPU8.set([...text].map(c=>c.charCodeAt(0)).concat(0),p);
+  const ok=Module._setName(selected,p);
+  Module._free(p);
+  if(ok) {
+    el('list').children[selected].lastChild.textContent=info(selected,0)+' · '+spriteName(selected);
+    statusText(t('Name changed. Save a copy of the FPG.'));
+  }
+};
+function download(blob,name) {
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+el('png').onclick=()=>el('view').toBlob(blob=>download(blob,info(selected,0)+'.png'));
+el('save').onclick=()=>{
+  const p=Module._archiveData();
+  download(new Blob([Module.HEAPU8.slice(p,p+size)]),'edited-'+filename);
+};
+</script>
+<script src="editor.js"></script>
+</html>

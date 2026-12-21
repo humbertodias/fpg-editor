@@ -1,0 +1,675 @@
+#include "fpg.h"
+#include "history.h"
+#include "import.h"
+#include "language.h"
+#include "palette.h"
+#include <QtWidgets>
+#include <numeric>
+
+static QImage image(const Bytes &bytes, int w, int h) {
+  return QImage(bytes.data(), w, h, QImage::Format_RGBA8888).copy();
+}
+
+class Editor : public QWidget {
+  Archive doc;
+  History history;
+  QAction *undoAction, *redoAction, *paletteAction;
+  QMenu *sortMenu;
+  QList<QPair<QAction *, QPushButton *>> bindings;
+  int viewMode = 1;
+  Bytes batchStart;
+  void syncActions() {
+    undoAction->setEnabled(history.canUndo());
+    redoAction->setEnabled(history.canRedo());
+    paletteAction->setEnabled(doc.bits() == 8);
+    sortMenu->setEnabled(list.count() > 1);
+    for (auto pair : bindings)
+      pair.first->setEnabled(pair.second->isEnabled());
+  }
+  void remember(Bytes before) {
+    history.record(std::move(before), list.currentRow(), doc);
+    syncActions();
+  }
+  void restore(bool redo) {
+    int row = history.restore(doc, list.currentRow(), redo);
+    refresh(std::max(0, row));
+    status.setText(redo ? loc("Change redone.") : loc("Change undone."));
+  }
+  QString label(int i) const {
+    const auto s = doc.sprites()[i];
+    auto text =
+        QString::number(s.code) + "   " + QString::fromLatin1(doc.name(i));
+    if (viewMode == 2)
+      text += (QString("\n%1 × %2 px  •  ") + loc("%3 points") + "  %4")
+                  .arg(s.width)
+                  .arg(s.height)
+                  .arg((s.pixels - s.header - 64) / 4)
+                  .arg(QString::fromLatin1(doc.fileName(i)));
+    return text;
+  }
+  void changeView(int mode) {
+    viewMode = mode;
+    list.setViewMode(mode == 0 ? QListView::IconMode : QListView::ListMode);
+    list.setMovement(QListView::Static);
+    list.setResizeMode(QListView::Adjust);
+    list.setGridSize(mode == 0 ? QSize(104, 94) : QSize());
+    list.setIconSize(mode == 0   ? QSize(60, 60)
+                     : mode == 1 ? QSize(32, 32)
+                                 : QSize(48, 48));
+    for (int i = 0; i < list.count(); ++i)
+      list.item(i)->setText(label(i));
+  }
+  void sortBy(int key, bool descending) {
+    const auto &sprites = doc.sprites();
+    std::vector<size_t> order(sprites.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+      if (descending)
+        std::swap(a, b);
+      if (key == 0)
+        return sprites[a].code < sprites[b].code;
+      auto text = [&](size_t i) {
+        return QString::fromLatin1(key == 1 ? doc.fileName(i) : doc.name(i));
+      };
+      return QString::compare(text(a), text(b), Qt::CaseInsensitive) < 0;
+    });
+    int row = std::find(order.begin(), order.end(), size_t(list.currentRow())) -
+              order.begin();
+    auto before = doc.data();
+    if (doc.reorder(order)) {
+      remember(std::move(before));
+      refresh(row);
+    }
+  }
+  void editPalette() {
+    if (doc.bits() != 8)
+      return;
+    stop();
+    auto dialog = new PaletteDialog(doc.rgb6(), this);
+    connect(dialog, &QDialog::accepted, this, [this, dialog] {
+      auto before = doc.data();
+      if (doc.setPalette(dialog->colors)) {
+        remember(std::move(before));
+        refresh(list.currentRow());
+      }
+    });
+    dialog->open();
+  }
+  QIcon glyph(QString id) {
+    QPixmap p(":/icons/" + id + ".bmp");
+    if (!p.isNull())
+      p.setMask(p.createMaskFromColor(QColor(255, 0, 255), Qt::MaskInColor));
+    return QIcon(p);
+  }
+  std::vector<std::function<void()>> captions;
+  void translateUi() {
+    for (auto &update : captions)
+      update();
+    code.setPrefix(loc("Code") + " ");
+    point.setPrefix(loc("Point") + " ");
+    play.setText(timer.isActive() ? loc("Stop") : loc("Animate"));
+    for (int i = 0; i < list.count(); ++i)
+      list.item(i)->setText(label(i));
+    if (doc.data().empty())
+      status.setText(loc("Open a 1, 8, 16, 24 or 32-bit FPG."));
+    else if (list.count() == 0)
+      status.setText(filename + " • " + loc("No images. Import a PNG."));
+    else
+      status.setText(filename + " • " + QString::number(doc.bits()) + " bits");
+  }
+  void commands(QVBoxLayout *root) {
+    auto bar = new QMenuBar;
+    bar->setNativeMenuBar(false);
+    root->setMenuBar(bar);
+    auto file = bar->addMenu("File");
+    auto edit = bar->addMenu("Edit");
+    auto view = bar->addMenu("View");
+    auto images = bar->addMenu("Images");
+    sortMenu = bar->addMenu("Sort");
+    auto languages = bar->addMenu("Language");
+    auto choices = new QActionGroup(this);
+    for (int i = 0; i < Language::names.size(); ++i) {
+      auto a = languages->addAction(Language::names[i]);
+      choices->addAction(a);
+      a->setCheckable(true);
+      a->setChecked(i == Language::active);
+      connect(a, &QAction::triggered, this, [this, i] {
+        Language::choose(i);
+        translateUi();
+      });
+    }
+    auto tools = new QHBoxLayout;
+    root->addLayout(tools);
+    auto files = new QToolBar;
+    auto visuals = new QToolBar;
+    for (auto tool : {files, visuals}) {
+      tool->setIconSize({18, 18});
+      tools->addWidget(tool);
+    }
+    files->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    tools->addStretch();
+    auto bind = [&](QMenu *menu, QToolBar *tool, QString icon, QString title,
+                    QPushButton *button, QKeySequence shortcut = {}) {
+      auto a = menu->addAction(glyph(icon), title);
+      a->setShortcut(shortcut);
+      connect(a, &QAction::triggered, button, &QPushButton::click);
+      tool->addAction(a);
+      bindings.append({a, button});
+      return a;
+    };
+    bind(file, files, "New", "New", &create, QKeySequence::New);
+    bind(file, files, "Open", "Open", &browse, QKeySequence::Open);
+    bind(file, files, "Save", "Save", &save, QKeySequence::Save);
+    files->addSeparator();
+    undoAction = edit->addAction("Undo");
+    redoAction = edit->addAction("Redo");
+    undoAction->setShortcuts(QKeySequence::Undo);
+    redoAction->setShortcuts(QKeySequence::Redo);
+    connect(undoAction, &QAction::triggered, this, [this] { restore(false); });
+    connect(redoAction, &QAction::triggered, this, [this] { restore(true); });
+    files->addAction(undoAction);
+    files->addAction(redoAction);
+    edit->addSeparator();
+    auto all = edit->addAction("Select all");
+    connect(all, &QAction::triggered, &list, &QListWidget::selectAll);
+    auto invert = edit->addAction("Invert selection");
+    connect(invert, &QAction::triggered, this, [this] {
+      for (int i = 0; i < list.count(); ++i)
+        list.item(i)->setSelected(!list.item(i)->isSelected());
+    });
+    auto views = new QActionGroup(this);
+    QStringList names{"Thumbnails", "List", "Details"},
+        icons{"Icon", "List", "Report"};
+    for (int i = 0; i < 3; ++i) {
+      auto a = view->addAction(glyph(icons[i]), names[i]);
+      views->addAction(a);
+      a->setCheckable(true);
+      a->setChecked(i == viewMode);
+      visuals->addAction(a);
+      connect(a, &QAction::triggered, this, [this, i] { changeView(i); });
+    }
+    visuals->addSeparator();
+    bind(images, visuals, "Add", "Import PNGs", &add);
+    bind(images, visuals, "Export", "Export PNG", &png);
+    bind(images, visuals, "Remove", "Remove image", &del);
+    bind(images, visuals, "Animate", "Play or stop", &play);
+    paletteAction = edit->addAction("Edit palette…");
+    connect(paletteAction, &QAction::triggered, this, &Editor::editPalette);
+    paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
+    files->addSeparator();
+    files->addAction(paletteAction);
+    QStringList keys{"Code", "File name", "Image name"};
+    for (int i = 0; i < keys.size(); ++i) {
+      if (i)
+        sortMenu->addSeparator();
+      for (bool desc : {false, true}) {
+        auto a = sortMenu->addAction(keys[i] + (desc ? "  ↓" : "  ↑"));
+        connect(a, &QAction::triggered, this,
+                [this, i, desc] { sortBy(i, desc); });
+      }
+    }
+    for (auto menu : {file, edit, view, images, sortMenu, languages}) {
+      captions.push_back(
+          [menu, key = menu->title()] { menu->setTitle(loc(key)); });
+      if (menu == languages)
+        continue;
+      for (auto action : menu->actions()) {
+        if (action->isSeparator())
+          continue;
+        auto text = action->text();
+        auto key = menu == sortMenu ? text.chopped(3) : text;
+        captions.push_back([action, key, suffix = text.mid(key.size())] {
+          action->setText(loc(key) + suffix);
+        });
+      }
+    }
+    auto popup = new QMenu(&list);
+    popup->addActions(images->actions());
+    popup->addSeparator();
+    popup->addMenu(sortMenu);
+    list.setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(&list, &QListWidget::customContextMenuRequested, this,
+            [this, popup](QPoint p) {
+              popup->popup(list.viewport()->mapToGlobal(p));
+            });
+    palette.installEventFilter(this);
+    palette.setCursor(Qt::PointingHandCursor);
+    palette.setToolTip(loc("Click to edit the palette"));
+  }
+
+  QListWidget list;
+  QLabel preview, palette, status;
+  QLineEdit name;
+  QString filename;
+  QPushButton save{"Save FPG"}, png{"Export PNG"}, apply{"Rename"},
+      browse{"Open FPG"}, add{"Import PNGs"}, del{"Remove image"};
+  QImage current;
+  int imported = 0, failed = 0;
+  QComboBox format;
+  QPushButton create{"New FPG"}, codeButton{"Apply code"}, plus{"+ Point"},
+      minus{"Delete"}, updatePoint{"Apply X/Y"}, play{"Animate"};
+  QSpinBox code, point, x, y, fps;
+  QTimer timer;
+  QList<int> frames;
+  int frame = 0;
+  QWidget details;
+  bool importOne(QString path, QByteArray bytes) {
+    QBuffer input(&bytes);
+    input.open(QIODevice::ReadOnly);
+    QImageReader reader(&input, "PNG");
+    auto size = reader.size();
+    if (size.isEmpty() || size.width() > 8192 || size.height() > 8192 ||
+        size.width() * size.height() > 16777216)
+      return false;
+    auto img = reader.read().convertToFormat(QImage::Format_RGBA8888);
+    auto title = QFileInfo(path).completeBaseName().trimmed().left(31);
+    if (title.isEmpty())
+      title = loc("Image");
+    return !img.isNull() &&
+           doc.append(
+               title.toLatin1().toStdString(), img.width(), img.height(),
+               Bytes(img.constBits(), img.constBits() + img.sizeInBytes()),
+               title.left(8).toLatin1().toStdString() + ".png");
+  }
+  void stop() {
+    timer.stop();
+    play.setText(loc("Animate"));
+    if (list.currentRow() >= 0)
+      select(list.currentRow());
+  }
+  void animate() {
+    if (timer.isActive()) {
+      stop();
+      return;
+    }
+    frames.clear();
+    for (int i = 0; i < list.count(); ++i)
+      if (list.item(i)->isSelected())
+        frames.append(i);
+    if (frames.size() < 2) {
+      frames.clear();
+      for (int i = 0; i < list.count(); ++i)
+        frames.append(i);
+    }
+    if (frames.size() < 2)
+      return;
+    frame = 0;
+    play.setText(loc("Stop"));
+    timer.start(1000 / fps.value());
+    advance();
+  }
+  void advance() {
+    int i = frames[frame];
+    auto s = doc.sprites()[i];
+    preview.setPixmap(
+        QPixmap::fromImage(image(doc.rgba(i), s.width, s.height)
+                               .scaled(360, 260, Qt::KeepAspectRatio)));
+    status.setText(QString(loc("Frame %1 of %2 • Code %3 • %4"))
+                       .arg(frame + 1)
+                       .arg(frames.size())
+                       .arg(s.code)
+                       .arg(QString::fromLatin1(doc.name(i))));
+    frame = (frame + 1) % frames.size();
+  }
+  void showPoints() {
+    if (list.currentRow() < 0)
+      return;
+    auto pts = doc.points(list.currentRow());
+    QSignalBlocker block(point);
+    point.setRange(0, std::max(0, int(pts.size()) - 1));
+    point.setSuffix(QString(" / %1").arg(pts.size()));
+    for (QWidget *w : QList<QWidget *>{&minus, &point, &updatePoint, &x, &y})
+      w->setEnabled(!pts.empty());
+    auto pix =
+        QPixmap::fromImage(current.scaled(360, 260, Qt::KeepAspectRatio));
+    if (!pts.empty()) {
+      auto pt = pts[point.value()];
+      x.setValue(pt.x);
+      y.setValue(pt.y);
+      QPainter painter(&pix);
+      for (int i = 0; i < int(pts.size()); ++i) {
+        auto p = pts[i];
+        if (p.x >= current.width() || p.y >= current.height())
+          continue;
+        QPoint center((p.x + .5) * pix.width() / current.width(),
+                      (p.y + .5) * pix.height() / current.height());
+        painter.setPen(QPen(Qt::black, 4));
+        painter.drawEllipse(center, 4, 4);
+        painter.setPen(QPen(i == point.value() ? Qt::yellow : Qt::cyan, 2));
+        painter.drawEllipse(center, 4, 4);
+      }
+    } else {
+      x.setValue(0);
+      y.setValue(0);
+    }
+    preview.setPixmap(pix);
+  }
+  void changePoint(int op, Point value = {}) {
+    int row = list.currentRow();
+    auto pts = doc.points(row);
+    int n = point.value();
+    if (op > 0) {
+      n = pts.size();
+      pts.push_back(value);
+    } else if (pts.empty())
+      return;
+    else if (op < 0)
+      pts.erase(pts.begin() + n);
+    else
+      pts[n] = value;
+    auto before = doc.data();
+    if (!doc.setPoints(row, pts)) {
+      status.setText(loc("Point or size limit exceeded."));
+      return;
+    }
+    remember(std::move(before));
+    list.currentItem()->setText(label(row));
+    showPoints();
+    point.setValue(n);
+  }
+  bool eventFilter(QObject *obj, QEvent *e) override {
+    if (obj == &palette && e->type() == QEvent::MouseButtonPress) {
+      editPalette();
+      return true;
+    }
+    if (obj == &preview && e->type() == QEvent::MouseButtonPress &&
+        !current.isNull() && !timer.isActive()) {
+      auto pos = static_cast<QMouseEvent *>(e)->position();
+      auto sz = preview.pixmap().size();
+      pos -= QPointF((preview.width() - sz.width()) / 2,
+                     (preview.height() - sz.height()) / 2);
+      if (pos.x() >= 0 && pos.y() >= 0 && pos.x() < sz.width() &&
+          pos.y() < sz.height()) {
+        changePoint(doc.points(list.currentRow()).empty() ? 1 : 0,
+                    {uint16_t(pos.x() * current.width() / sz.width()),
+                     uint16_t(pos.y() * current.height() / sz.height())});
+      }
+    }
+    return QWidget::eventFilter(obj, e);
+  }
+  void select(int i) {
+    timer.stop();
+    play.setText(loc("Animate"));
+    if (i < 0)
+      return;
+    const auto s = doc.sprites()[i];
+    current = image(doc.rgba(i), s.width, s.height);
+    code.setValue(s.code);
+    showPoints();
+    name.setText(QString::fromLatin1(doc.name(i)));
+    status.setText(
+        (QString("%1   •   %2 × %3 px   •   ") + loc("%4 images"))
+            .arg(filename + " • " + QString::number(doc.bits()) + " bits")
+            .arg(s.width)
+            .arg(s.height)
+            .arg(doc.sprites().size()));
+  }
+  void load(QString path, const QByteArray &bytes) {
+    if (bytes.size() > Archive::maxBytes ||
+        !doc.open(Bytes(bytes.begin(), bytes.end()))) {
+      status.setText(
+          loc("Invalid or unsupported file. Use an uncompressed FPG."));
+      return;
+    }
+    history.clear();
+    filename = QFileInfo(path).fileName();
+    refresh(0);
+  }
+  void refresh(int row) {
+    timer.stop();
+    play.setText(loc("Animate"));
+    list.clear();
+    auto colors = doc.palette();
+    palette.clear();
+    palette.setVisible(!colors.empty());
+    if (!colors.empty())
+      palette.setPixmap(
+          QPixmap::fromImage(image(colors, 16, 16).scaled(96, 96)));
+    for (size_t i = 0; i < doc.sprites().size(); ++i) {
+      const auto s = doc.sprites()[i];
+      auto icon = image(doc.rgba(i), s.width, s.height)
+                      .scaled(56, 56, Qt::KeepAspectRatio);
+      list.addItem(
+          new QListWidgetItem(QIcon(QPixmap::fromImage(icon)), label(i)));
+    }
+    bool any = list.count() > 0;
+    details.setEnabled(any);
+    play.setEnabled(list.count() > 1);
+    save.setEnabled(true);
+    add.setEnabled(true);
+    if (any)
+      list.setCurrentRow(std::min(row, list.count() - 1));
+    else {
+      name.clear();
+      preview.clear();
+      current = QImage();
+      status.setText(filename + " • " + loc("No images. Import a PNG."));
+    }
+    for (auto b : {&png, &apply, &del})
+      b->setEnabled(any);
+    syncActions();
+  }
+
+public:
+  Editor() {
+    setWindowTitle("FPG Editor");
+    auto root = new QVBoxLayout(this);
+    root->setContentsMargins(6, 4, 6, 4);
+    root->setSpacing(4);
+    commands(root);
+    auto group = new QGroupBox("FPG • Graphics archive");
+    root->addWidget(group, 1);
+    auto layout = new QGridLayout(group);
+    layout->setContentsMargins(8, 16, 8, 8);
+    auto title = new QLabel("Images");
+    layout->addWidget(title, 0, 0);
+    auto previewTitle = new QLabel("Preview and control points");
+    layout->addWidget(previewTitle, 0, 1, 1, 2);
+    captions.push_back([title, previewTitle, group] {
+      title->setText(loc("Images"));
+      previewTitle->setText(loc("Preview and control points"));
+      group->setTitle(loc("FPG • Graphics archive"));
+    });
+    setStyleSheet(
+        "QToolBar { spacing: 3px; border: 1px solid #a1a6ac; padding: 2px; } "
+        "QToolButton { padding: 4px; } QToolButton:hover { background: "
+        "#c6e1fc; color: #16283a; } QGroupBox {font-weight: bold;} QListWidget "
+        "{border: 1px solid #88919a;} ");
+    layout->addWidget(&list, 1, 0);
+    auto left = new QVBoxLayout;
+    layout->addLayout(left, 2, 0, 2, 1);
+    auto row = [](std::initializer_list<QWidget *> widgets) {
+      auto box = new QHBoxLayout;
+      for (auto w : widgets)
+        box->addWidget(w);
+      return box;
+    };
+    format.addItems(
+        {"32 bits", "24 bits", "16 bits", "16 bits CDIV", "8 bits", "1 bit"});
+    left->addLayout(row({&format, &create}));
+    fps.setRange(1, 60);
+    fps.setValue(8);
+    fps.setSuffix(" fps");
+    left->addLayout(row({&play, &fps}));
+    play.setToolTip(loc("Select multiple images with Shift or Ctrl. A single "
+                        "selection plays all."));
+    play.setEnabled(false);
+    list.setSelectionMode(QAbstractItemView::ExtendedSelection);
+    preview.installEventFilter(this);
+    preview.setAlignment(Qt::AlignCenter);
+    preview.setToolTip(loc("Click to place the active point."));
+    auto panel = new QVBoxLayout(&details);
+    panel->setContentsMargins(0, 0, 0, 0);
+    code.setRange(1, 999);
+
+    x.setRange(0, 65535);
+    y.setRange(0, 65535);
+    x.setPrefix("X ");
+    y.setPrefix("Y ");
+    panel->addLayout(row({&code, &codeButton, &plus, &minus}));
+    panel->addLayout(row({&point, &x, &y, &updatePoint}));
+    details.setEnabled(false);
+    layout->addWidget(&details, 2, 1, 1, 2);
+    connect(&create, &QPushButton::clicked, this, [this] {
+      auto start = [this] {
+        const char *magic[] = {"f32", "f24", "f16", "c16", "fpg", "f01"};
+        if (doc.create(magic[format.currentIndex()])) {
+          history.clear();
+          filename = "new.fpg";
+          refresh(0);
+        }
+      };
+      if (doc.data().empty()) {
+        start();
+        return;
+      }
+      auto msg = new QMessageBox(
+          QMessageBox::Question, loc("New FPG"),
+          loc("Replace the current file? Unsaved changes will be lost."),
+          QMessageBox::Yes | QMessageBox::Cancel, this);
+      msg->button(QMessageBox::Yes)->setText(loc("Yes"));
+      msg->button(QMessageBox::Cancel)->setText(loc("Cancel"));
+      msg->setAttribute(Qt::WA_DeleteOnClose);
+      connect(msg, &QDialog::finished, this, [start](int answer) {
+        if (answer == QMessageBox::Yes)
+          start();
+      });
+      msg->open();
+    });
+    connect(&codeButton, &QPushButton::clicked, this, [this] {
+      int i = list.currentRow();
+      auto before = doc.data();
+      if (!doc.setCode(i, code.value())) {
+        status.setText(
+            loc("Code already in use. Choose another from 1 to 999."));
+        return;
+      }
+      remember(std::move(before));
+      list.currentItem()->setText(label(i));
+      status.setText(loc("Code updated."));
+    });
+    connect(&point, &QSpinBox::valueChanged, this, [this] { showPoints(); });
+    connect(&plus, &QPushButton::clicked, this, [this] {
+      changePoint(
+          1, {uint16_t(current.width() / 2), uint16_t(current.height() / 2)});
+    });
+    connect(&minus, &QPushButton::clicked, this, [this] { changePoint(-1); });
+    connect(&updatePoint, &QPushButton::clicked, this, [this] {
+      changePoint(0, {uint16_t(x.value()), uint16_t(y.value())});
+    });
+    connect(&play, &QPushButton::clicked, this, &Editor::animate);
+    connect(&timer, &QTimer::timeout, this, &Editor::advance);
+    connect(&fps, &QSpinBox::valueChanged, this,
+            [this](int v) { timer.setInterval(1000 / v); });
+    layout->addWidget(&preview, 1, 1, 1, 2, Qt::AlignCenter);
+    left->insertWidget(0, &palette, 0, Qt::AlignCenter);
+    layout->addWidget(&name, 3, 1);
+    layout->addWidget(&apply, 3, 2);
+    layout->addWidget(&add, 4, 0);
+    layout->addWidget(&del, 4, 1, 1, 2);
+    root->addWidget(&status);
+    status.setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    status.setMargin(3);
+    layout->setRowStretch(1, 1);
+    layout->setColumnStretch(0, 2);
+    layout->setColumnStretch(1, 3);
+    status.setText(loc("Open a 1, 8, 16, 24 or 32-bit FPG."));
+    changeView(1);
+    name.setMaxLength(31);
+    for (auto b : {&save, &png, &apply, &add, &del})
+      b->setEnabled(false);
+    syncActions();
+    connect(&add, &QPushButton::clicked, this, [this] {
+      stop();
+      setEnabled(false);
+      batchStart = doc.data();
+      imported = failed = 0;
+      chooseImages(
+          this,
+          [this](const QString &path, const QByteArray &bytes) {
+            if (importOne(path, bytes))
+              ++imported;
+            else
+              ++failed;
+          },
+          [this] {
+            setEnabled(true);
+            remember(std::move(batchStart));
+            if (imported)
+              refresh(int(doc.sprites().size()) - 1);
+            if (imported || failed)
+              status.setText(QString(loc("Imported: %1    Failed: %2"))
+                                 .arg(imported)
+                                 .arg(failed));
+          });
+    });
+    connect(&del, &QPushButton::clicked, this, [this] {
+      int i = list.currentRow();
+      auto before = doc.data();
+      if (doc.remove(i)) {
+        remember(std::move(before));
+        refresh(i);
+      }
+    });
+    connect(&browse, &QPushButton::clicked, this, [this] {
+      QFileDialog::getOpenFileContent(
+          "FPG (*.fpg *.FPG)",
+          [this](const QString &path, const QByteArray &bytes) {
+            if (!path.isEmpty())
+              load(path, bytes);
+          },
+          this);
+    });
+    connect(&list, &QListWidget::currentRowChanged, this, &Editor::select);
+    connect(&apply, &QPushButton::clicked, this, [this] {
+      auto text = name.text().trimmed();
+      int i = list.currentRow();
+      auto before = doc.data();
+      if (QString::fromLatin1(text.toLatin1()) != text ||
+          !doc.rename(i, text.toLatin1().toStdString())) {
+        status.setText(loc("Use 1 to 31 Latin-1 characters."));
+        return;
+      }
+      remember(std::move(before));
+      list.currentItem()->setText(label(i));
+      status.setText(loc("Name changed. Save a copy of the FPG."));
+    });
+    connect(&save, &QPushButton::clicked, this, [this] {
+      QFileDialog::saveFileContent(
+          QByteArray(reinterpret_cast<const char *>(doc.data().data()),
+                     doc.data().size()),
+          "edited-" + filename, this);
+    });
+    connect(&png, &QPushButton::clicked, this, [this] {
+      QBuffer buf;
+      buf.open(QIODevice::WriteOnly);
+      if (current.save(&buf, "PNG"))
+        QFileDialog::saveFileContent(
+            buf.data(),
+            QString::number(doc.sprites()[list.currentRow()].code) + ".png",
+            this);
+      else
+        status.setText(loc("PNG export failed."));
+    });
+    for (auto button : {&create, &apply, &add, &del, &codeButton, &plus, &minus,
+                        &updatePoint}) {
+      captions.push_back(
+          [button, key = button->text()] { button->setText(loc(key)); });
+    }
+    captions.push_back([this] {
+      play.setToolTip(loc("Select multiple images with Shift or Ctrl. A single "
+                          "selection plays all."));
+      preview.setToolTip(loc("Click to place the active point."));
+      palette.setToolTip(loc("Click to edit the palette"));
+    });
+    translateUi();
+    resize(950, 720);
+  }
+};
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  Language::init();
+  auto editor = new Editor;
+  editor->show();
+  return app.exec();
+}

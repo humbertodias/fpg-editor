@@ -1,0 +1,15 @@
+#!/bin/bash
+set -e
+cd "$(dirname "$0")/.."
+kit="$PWD/build-tools/6.12.1"
+source "$PWD/build-tools/emsdk/emsdk_env.sh"
+# Qt 6.12 parses the first quoted path literally, including the SDK's $CFGDIR.
+# Give CMake a local view using a relative path, leaving the SDK intact.
+export EM_CONFIG="$EMSDK/.emscripten"
+mkdir -p build-tools/qt-sdk
+ln -sfn "$EMSDK/upstream" build-tools/qt-sdk/upstream
+export EMSDK="$PWD/build-tools/qt-sdk"
+echo "EMSCRIPTEN_ROOT = 'upstream/emscripten'" > "$EMSDK/.emscripten"
+sh "$kit/wasm_singlethread/bin/qt-cmake" -S . -B build-qt-web -G Ninja \
+  -DQT_HOST_PATH="$kit/macos" -DCMAKE_BUILD_TYPE=Release
+cmake --build build-qt-web -j4

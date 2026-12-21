@@ -1,0 +1,334 @@
+#include "fpg.h"
+#include <algorithm>
+#include <cstring>
+
+static size_t pixelBytes(int bits, size_t width, size_t height) {
+  return ((width * bits + 7) / 8) * height;
+}
+
+bool Archive::open(Bytes data) {
+  if (data.size() < 8 || data.size() > maxBytes ||
+      std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
+    return false;
+  const std::string magic(data.begin(), data.begin() + 3);
+  int bits = 0;
+  if (magic == "f01")
+    bits = 1;
+  else if (magic == "fpg")
+    bits = 8;
+  else if (magic == "f16" || magic == "c16")
+    bits = 16;
+  else if (magic == "f24")
+    bits = 24;
+  else if (magic == "f32")
+    bits = 32;
+  else
+    return false;
+  const bool pal = bits == 8;
+  size_t pos = pal ? 8 + 768 + 576 : 8;
+  if (pos > data.size())
+    return false;
+  std::vector<Sprite> parsed;
+  auto read = [&](size_t offset) {
+    const auto p = data.data() + pos + offset;
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 |
+           uint32_t(p[3]) << 24;
+  };
+  while (pos < data.size()) {
+    if (data.size() - pos < 64)
+      return false;
+    Sprite s{read(0), read(52), read(56), pos, pos + 64};
+    const auto points = read(60);
+    if (points > (data.size() - s.pixels) / 4)
+      return false;
+    s.pixels += points * 4;
+    // Legacy writers may omit the record length. Derive it from the payload.
+    if (s.width > 8192 || s.height > 8192)
+      return false;
+    const size_t count = s.width * s.height;
+    const size_t length = pixelBytes(bits, s.width, s.height);
+    if (count > 16777216 || length > data.size() - s.pixels)
+      return false;
+    if (s.code != 1001) {
+      if (!count || parsed.size() >= 999)
+        return false;
+      parsed.push_back(s);
+    }
+    pos = s.pixels + length;
+  }
+
+  raw = std::move(data);
+  entries = std::move(parsed);
+  depth = bits;
+  cdiv = magic == "c16";
+  return true;
+}
+
+std::string Archive::name(size_t i) const {
+  const char *p =
+      reinterpret_cast<const char *>(raw.data() + entries[i].header + 8);
+  return {p, std::find(p, p + 32, '\0')};
+}
+
+bool Archive::rename(size_t i, const std::string &text) {
+  if (i >= entries.size() || text.empty() || text.size() > 31 ||
+      text.find('\0') != text.npos)
+    return false;
+  auto out = raw.begin() + entries[i].header + 8;
+  std::fill_n(out, 32, 0);
+  std::copy(text.begin(), text.end(), out);
+  return true;
+}
+
+Bytes Archive::palette() const {
+  if (depth != 8)
+    return {};
+  Bytes colors(256 * 4, 255);
+  for (int i = 0; i < 256; ++i)
+    for (int c = 0; c < 3; ++c)
+      colors[4 * i + c] = raw[8 + 3 * i + c] << 2;
+  return colors;
+}
+
+Bytes Archive::rgba(size_t i) const {
+  const auto &s = entries[i];
+  const auto src = raw.data() + s.pixels;
+  const auto colors = palette();
+  Bytes result(s.width * s.height * 4);
+  for (size_t n = 0; n < result.size() / 4; ++n) {
+    auto p = result.data() + 4 * n;
+    if (depth == 1) {
+      size_t x = n % s.width, y = n / s.width;
+      if (src[y * ((s.width + 7) / 8) + x / 8] & (128 >> (x % 8)))
+        std::fill_n(p, 4, 255);
+    } else if (depth == 8) {
+      std::copy_n(colors.data() + 4 * src[n], 4, p);
+      if (!src[n])
+        p[3] = 0;
+    } else if (depth == 16) {
+      int v = src[2 * n] | (src[2 * n + 1] << 8);
+      p[cdiv ? 2 : 0] = (v >> 8) & 248;
+      p[1] = (v >> 3) & 252;
+      p[cdiv ? 0 : 2] = (v & 31) << 3;
+      p[3] = v == (cdiv ? 0xf81f : 0) ? 0 : 255;
+    } else {
+      auto b = src + n * (depth / 8);
+      p[0] = b[2];
+      p[1] = b[1];
+      p[2] = b[0];
+      p[3] = depth == 32 ? b[3] : (b[0] | b[1] | b[2]) ? 255 : 0;
+    }
+  }
+  return result;
+}
+
+bool Archive::remove(size_t i) {
+  if (i >= entries.size())
+    return false;
+  const auto s = entries[i];
+  auto next = raw;
+  next.erase(next.begin() + s.header,
+             next.begin() + s.pixels + pixelBytes(depth, s.width, s.height));
+  return open(std::move(next));
+}
+
+// Quantize opaque pixels against the existing palette, reserving index 0.
+static int nearest(const Bytes &colors, const uint8_t *p) {
+  int best = 1, dist = 3 * 256 * 256;
+  for (int i = 1; i < 256; ++i) {
+    int d = 0;
+    for (int j = 0; j < 3; ++j) {
+      int v = p[j] - colors[i * 4 + j];
+      d += v * v;
+    }
+    if (d < dist) {
+      best = i;
+      dist = d;
+      if (!d)
+        break;
+    }
+  }
+  return best;
+}
+
+bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
+                     const Bytes &pixels, const std::string &sourceName) {
+  if (!depth || entries.size() >= 999 || !w || !h || w > 8192 || h > 8192 ||
+      w * h > 16777216 || pixels.size() != w * h * 4 || text.empty() ||
+      text.size() > 31 || text.find('\0') != text.npos)
+    return false;
+  size_t length = 64 + pixelBytes(depth, w, h);
+  if (length > maxBytes - raw.size())
+    return false;
+  bool used[1000] = {};
+  size_t pos = depth == 8 ? 1352 : 8;
+  for (auto s : entries) {
+    if (s.code <= 999)
+      used[s.code] = true;
+    pos = s.pixels + pixelBytes(depth, s.width, s.height);
+  }
+  unsigned code = 1;
+  while (used[code])
+    ++code;
+  // Insert before any trailing application metadata (code 1001).
+  auto next = raw;
+  next.insert(next.begin() + pos, length, 0);
+  auto put = [&](int offset, uint32_t v) {
+    for (int i = 0; i < 4; ++i)
+      next[pos + offset + i] = v >> (8 * i);
+  };
+  put(0, code);
+  put(4, length);
+  put(52, w);
+  put(56, h);
+  std::copy(text.begin(), text.end(), next.begin() + pos + 8);
+  // The DOS filename field stores at most 12 bytes, including the extension.
+  std::copy_n(sourceName.begin(), std::min<size_t>(12, sourceName.size()),
+              next.begin() + pos + 40);
+  auto colors = palette();
+  auto dst = next.data() + pos + 64;
+  for (size_t n = 0; n < w * h; ++n) {
+    const auto p = pixels.data() + n * 4;
+    bool opaque = p[3] >= 128;
+    if (depth == 1) {
+      if (opaque && 299 * p[0] + 587 * p[1] + 114 * p[2] >= 128000)
+        dst[(n / w) * ((w + 7) / 8) + (n % w) / 8] |= 128 >> ((n % w) % 8);
+    } else if (depth == 8) {
+      dst[n] = opaque ? nearest(colors, p) : 0;
+    } else if (depth == 16) {
+      int key = cdiv ? 0xf81f : 0;
+      int v = ((p[cdiv ? 2 : 0] >> 3) << 11) | ((p[1] >> 2) << 5) |
+              (p[cdiv ? 0 : 2] >> 3);
+      if (!opaque)
+        v = key;
+      else if (v == key)
+        v ^= 32;
+      dst[2 * n] = v;
+      dst[2 * n + 1] = v >> 8;
+    } else if (depth == 32 || opaque) {
+      auto b = dst + n * (depth / 8);
+      b[0] = p[2];
+      b[1] = p[1];
+      b[2] = p[0];
+      if (depth == 32)
+        b[3] = p[3];
+      else if (!(p[0] | p[1] | p[2]))
+        b[1] = 1;
+    }
+  }
+  return open(std::move(next));
+}
+
+static void write32(Bytes &data, size_t pos, uint32_t value) {
+  for (int k = 0; k < 4; ++k)
+    data[pos + k] = value >> (8 * k);
+}
+
+bool Archive::create(const std::string &magic) {
+  if (magic.size() != 3)
+    return false;
+  Bytes data(magic.begin(), magic.end());
+  data.insert(data.end(), {26, 13, 10, 0, 0});
+  if (magic == "fpg") {
+    data.resize(1352);
+    // Keep index zero transparent. Include opaque black and a 6x6x6 cube.
+    for (int i = 0; i < 216; i++) {
+      data[11 + 3 * i] = (i / 36) * 63 / 5;
+      data[12 + 3 * i] = (i / 6 % 6) * 63 / 5;
+      data[13 + 3 * i] = (i % 6) * 63 / 5;
+    }
+    for (int i = 217; i < 256; ++i)
+      std::fill_n(data.begin() + 8 + 3 * i, 3, (i - 216) * 63 / 40);
+  }
+  return open(std::move(data));
+}
+
+bool Archive::setCode(size_t i, uint32_t value) {
+  if (i >= entries.size() || !value || value > 999)
+    return false;
+  for (size_t j = 0; j < entries.size(); ++j)
+    if (i != j && entries[j].code == value)
+      return false;
+  write32(raw, entries[i].header, value);
+  entries[i].code = value;
+  return true;
+}
+
+std::vector<Point> Archive::points(size_t i) const {
+  std::vector<Point> out;
+  if (i >= entries.size())
+    return out;
+  auto word = [&](size_t pos) {
+    return uint16_t(raw[pos] | (raw[pos + 1] << 8));
+  };
+  for (size_t pos = entries[i].header + 64; pos < entries[i].pixels; pos += 4)
+    out.push_back({word(pos), word(pos + 2)});
+  return out;
+}
+
+bool Archive::setPoints(size_t i, const std::vector<Point> &points) {
+  if (i >= entries.size() || points.size() > 65535)
+    return false;
+  const auto s = entries[i];
+  const auto start = s.header + 64;
+  if (raw.size() - (s.pixels - start) + 4 * points.size() > maxBytes)
+    return false;
+  Bytes next(raw.begin(), raw.begin() + start);
+  write32(next, s.header + 60, points.size());
+  write32(next, s.header + 4,
+          64 + 4 * points.size() + pixelBytes(depth, s.width, s.height));
+  for (auto p : points) {
+    for (auto v : {p.x, p.y}) {
+      next.push_back(v);
+      next.push_back(v >> 8);
+    }
+  }
+  next.insert(next.end(), raw.begin() + s.pixels, raw.end());
+  return open(std::move(next));
+}
+
+std::string Archive::fileName(size_t i) const {
+  const char *p =
+      reinterpret_cast<const char *>(raw.data() + entries[i].header + 40);
+  return {p, std::find(p, p + 12, '\0')};
+}
+
+Bytes Archive::rgb6() const {
+  if (depth != 8)
+    return {};
+  return Bytes(raw.begin() + 8, raw.begin() + 776);
+}
+
+bool Archive::setPalette(const Bytes &colors) {
+  if (depth != 8 || colors.size() != 768 ||
+      *std::max_element(colors.begin(), colors.end()) > 63)
+    return false;
+  std::copy(colors.begin(), colors.end(), raw.begin() + 8);
+  return true;
+}
+
+bool Archive::reorder(const std::vector<size_t> &order) {
+  if (order.size() != entries.size() || order.empty())
+    return false;
+  std::vector<bool> used(entries.size());
+  Bytes out;
+  out.reserve(raw.size());
+  auto end = [&](const Sprite &s) {
+    return s.pixels + pixelBytes(depth, s.width, s.height);
+  };
+  // Copy non-image records and the FPG header unchanged, including metadata
+  // between sprites written by older applications.
+  size_t pos = 0;
+  for (size_t i = 0; i < order.size(); ++i) {
+    auto j = order[i];
+    if (j >= entries.size() || used[j])
+      return false;
+    used[j] = true;
+    out.insert(out.end(), raw.begin() + pos, raw.begin() + entries[i].header);
+    out.insert(out.end(), raw.begin() + entries[j].header,
+               raw.begin() + end(entries[j]));
+    pos = end(entries[i]);
+  }
+  out.insert(out.end(), raw.begin() + pos, raw.end());
+  return open(std::move(out));
+}

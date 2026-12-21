@@ -1,1 +1,147 @@
-# fpg-editor-qt
+# FPG Editor Qt
+
+Migração progressiva do FPG Editor em Lazarus para C++17 e Qt Widgets.
+Desktop e WebAssembly compilam a mesma interface em src/main.cpp e o núcleo
+em src/fpg.cpp. A interface Canvas alternativa usa esse núcleo via web/api.cpp.
+O processamento dos arquivos é local. Licença GPL v3 em LICENSE.
+
+## Desktop
+
+Com CMake, compilador C++ e Qt Widgets 6.5 ou superior, execute na raiz do projeto
+
+    cmake -S . -B build
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+    ./build/editor
+
+## Qt Widgets no navegador
+
+No Mac já configurado, com CMake e Ninja, execute
+
+    ./scripts/build-qt-web.sh
+    python3 -m http.server 8175 --bind 127.0.0.1 --directory build-qt-web
+
+Abra http://127.0.0.1:8175/editor.html. Para repetir o teste no Chrome,
+rode em outro terminal na raiz do projeto
+
+    build-tools/env/bin/python tests/browser.py
+    build-tools/env/bin/python tests/features.py
+    build-tools/env/bin/python tests/menus.py
+
+Os testes usam a janela de 1000 × 760 e o seletor de arquivos HTML do Qt.
+O primeiro exporta PNG, importa, salva, reabre, remove e compara os bytes com o original.
+O segundo cria um FPG de 32 bits, importa dois PNGs, edita o código e um ponto,
+reabre o arquivo e verifica a alternância dos quadros.
+Para publicar, use editor.html, editor.js, editor.wasm, qtloader.js e qtlogo.svg.
+Sirva .wasm como application/wasm.
+
+### Preparar um novo ambiente macOS
+
+A instalação em build-tools é local e ignorada pelo Git. O Qt 6.12.1 do kit
+exige Emscripten 5.0.5. Para instalar em um clone novo, com Python e Git
+
+    mkdir -p build-tools
+    cd build-tools
+    python3 -m venv env
+    env/bin/pip install aqtinstall==3.3.0 playwright
+    env/bin/aqt install-qt mac desktop 6.12.1 clang_64 --archives qtbase
+    env/bin/aqt install-qt all_os wasm 6.12.1 wasm_singlethread --archives qtbase
+    git clone https://github.com/emscripten-core/emsdk.git
+    ./emsdk/emsdk install 5.0.5
+    ./emsdk/emsdk activate 5.0.5
+    cd ..
+
+## Uso e compatibilidade
+
+Abra um arquivo de samples ou um FPG sem compressão. Selecione uma miniatura
+para renomear, exportar em PNG ou remover. Importar PNG acrescenta uma imagem
+com o primeiro código livre entre 1 e 999. Remover imagem atua imediatamente
+em memória, sem desfazer. Salve uma cópia antes de trocar de arquivo ou fechar.
+O arquivo pode ficar vazio e receber novas imagens.
+
+| Assinatura | Bits | Conversão na importação |
+| --- | --- | --- |
+| f01 | 1 | Branco ou transparente pelo limiar de luminância 128, linhas alinhadas a bytes |
+| fpg | 8 | Cor RGB mais próxima na paleta existente, índice 0 transparente |
+| f16 | 16 | RGB565, zero transparente |
+| c16 | 16 | BGR565, magenta transparente |
+| f24 | 24 | BGR, preto transparente |
+| f32 | 32 | BGRA com canal alfa |
+
+Abaixo de 32 bits, alfa inferior a 128 vira transparência. Nas variantes de
+16 e 24 bits, cores opacas iguais à chave transparente recebem um ajuste no verde.
+Nomes editados usam até 31 bytes Latin-1. Limites de 64 MiB por FPG, 999 imagens,
+8192 por dimensão e 16.777.216 pixels por imagem. As edições preservam os
+pontos de controle dos registros existentes e os metadados de código 1001.
+Os seis exemplos sintéticos são gerados com python3 tests/fixtures.py.
+Falta validar com arquivos reais de diferentes versões do Lazarus.
+
+## Interface alternativa Canvas
+
+Com o Emscripten 7.0.5 ativo
+
+    emcmake cmake -S . -B build-web -DWEB_CANVAS=ON
+    cmake --build build-web
+    python3 -m http.server 8174 --bind 127.0.0.1 --directory build-web
+
+Acesse http://127.0.0.1:8174 e clique em Ver exemplo.
+
+## Criação, propriedades e animação no Qt
+
+- Escolha a profundidade ao lado de **Novo FPG**. Em 8 bits, a paleta inicial
+  tem um índice transparente, um cubo RGB de 216 cores e 39 tons de cinza.
+- **Importar PNGs** aceita vários arquivos de uma vez. A ordem segue o seletor
+  de arquivos. Cada importação bem-sucedida recebe o menor código livre.
+  Se uma imagem falhar, as demais permanecem no arquivo.
+- Selecione uma imagem e use **Aplicar código** para gravar um código único de 1 a 999.
+- **+ Ponto** acrescenta um ponto no centro. Selecione o índice (a partir de 0)
+  e clique na prévia para mover o ponto ativo, ou digite X e Y e pressione
+  **Aplicar X/Y**. As coordenadas vão de 0 a 65535. **Excluir** remove o ponto
+  selecionado e renumera os posteriores. Os marcadores não são exportados no PNG.
+- **Animar** percorre a lista em ciclo a 1–60 quadros por segundo. Selecione
+  duas ou mais imagens com Shift ou Ctrl/Cmd para limitar a sequência.
+  **Parar** volta à imagem atual. A sequência e a velocidade são apenas de prévia.
+- Use **Salvar FPG** antes de abrir outro arquivo. A interface Canvas alternativa
+  mantém as funcionalidades da etapa anterior.
+
+## Interface Qt e histórico
+
+Os ícones em icons/ são os bitmaps dos botões do formulário Lazarus
+src/editors/fpg/ufpgeditor/ufrmfpgeditor.lfm, incluídos no executável pelo Qt.
+A barra Arquivo reúne os comandos de arquivo e edição. A barra ao lado
+alterna miniaturas, lista e detalhes e permite importar, exportar, remover e animar.
+Clique com o botão direito na lista para acessar o menu de contexto.
+
+**Ordenar** reorganiza os registros do FPG por código, nome de arquivo interno
+ou nome da imagem, em ordem crescente ou decrescente. Os empates preservam a
+ordem anterior. Para novos PNGs o nome interno usa até oito caracteres e a extensão .png. O resultado afeta a animação e o FPG salvo, sem alterar códigos.
+
+Em FPG de 8 bits, use **Editar → Editar paleta** ou clique na paleta.
+Selecione a cor na grade ou pelo índice. Os canais RGB usam valores de 0 a 63,
+como no arquivo. Aplique para atualizar todas as imagens que usam os índices
+editados. O índice 0 continua transparente. Cancelar descarta as alterações.
+
+**Editar → Desfazer** e **Refazer** recuperam as edições confirmadas, inclusive
+ordenação, paleta, código, nome, pontos, remoção e importação em lote.
+O histórico é local à sessão do arquivo. Abrir ou criar outro FPG limpa o
+histórico. Uma nova edição após desfazer descarta a sequência de refazer.
+São mantidos até 50 estados, com descarte dos mais antigos ao registrar uma
+edição que ultrapasse 96 MiB de histórico. Alterações de visualização ficam fora
+do histórico.
+
+## Languages
+
+English is the default on a fresh installation. Use **Language** to switch
+between English, Portuguese, Spanish, Catalan, German, Basque, Italian and Dutch
+without closing the document. Desktop uses QSettings. Web builds store the
+selection in localStorage for the current origin. Native file pickers use the
+language of the operating system or browser.
+
+The UTF-8 tab-separated catalog in languages/ui.tsv is embedded in Qt. Each
+entry uses the English label as its key, followed by translations in the column
+order of the header. The Canvas build also uses languages/canvas.tsv. Include
+ui.tsv and canvas.tsv alongside the Canvas page when deploying it.
+
+With both local servers running, verify switching and persistence with
+
+    build-tools/env/bin/python tests/languages.py
