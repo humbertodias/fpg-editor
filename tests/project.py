@@ -37,8 +37,9 @@ with sync_playwright() as playwright:
     upload(120,47,"samples/hello.prg")
     page.on("console", lambda m: print(m.text[:135]) if "wasi:" not in m.text else None)
     page.screenshot(path="build-tools/editor-prg.png")
+    page.mouse.click(907,51)
     with page.expect_file_chooser() as picker:
-        page.mouse.click(907,51)
+        page.get_by_role("button", name="Open folder").click()
     picker.value.set_files("samples/pulse")
     page.wait_for_timeout(800)
     page.screenshot(path="build-tools/project.png")
@@ -47,7 +48,7 @@ with sync_playwright() as playwright:
     # F9 must still launch main.prg from the settings.inc tab.
     page.mouse.click(907,51)
     page.wait_for_timeout(350)
-    page.mouse.dblclick(339,354)
+    page.mouse.dblclick(339,334)
     page.wait_for_timeout(600)
     page.keyboard.press("F9")
     page.wait_for_function("events.some(e=>e.text==='PULSE_PLAY_OK')")

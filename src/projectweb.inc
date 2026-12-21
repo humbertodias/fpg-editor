@@ -1,36 +1,59 @@
-// Keep binary assets as browser File handles until the player needs them.
+#include "bitmapfont.h"
+#include "projectasset.h"
+
 namespace {
 QPointer<BennuPanel> projectOwner;
 int projectGeneration = 0;
+int saveSerial = 0;
+struct ProjectSave {
+  QPointer<BennuPanel> owner;
+  QList<QPair<QPointer<PrgPage>, int>> revisions;
+};
+QHash<int, ProjectSave> saves;
+bool editable(const QString &path) {
+  static const QRegularExpression pattern(
+      "\\.(prg|inc|map|fpg|fnt|fnx)$",
+      QRegularExpression::CaseInsensitiveOption);
+  return path.contains(pattern);
+}
 } // namespace
 
 // clang-format off
-EM_JS(void, clearProjectFiles, (), { globalThis.bennuFiles = null; });
-EM_JS(void, chooseProject, (int token), {
-  const picker = document.createElement('input');
-  picker.type='file';
-  picker.webkitdirectory=true;
-  picker.multiple=true;
-  picker.onchange=function(){
-    const files=new Map();
-    let root="";
-    for(const file of picker.files){
-      const parts=file.webkitRelativePath.split('/');
-      root=parts.shift();
-      if(!parts.length || parts.some(function(p){return !p || p.startsWith('.') || p.includes(String.fromCharCode(92));})) continue;
-      const path=parts.join('/');
-      if(path.toLowerCase()==='program.dcb')continue;
-      files.set(path,file);
-    }
-    const json=JSON.stringify([root,Array.from(files.keys()).sort()]);
-    const bytes=new TextEncoder().encode(json);
-    const ptr=_malloc(bytes.length+1);
-    HEAPU8.set(bytes,ptr);
-    HEAPU8[ptr+bytes.length]=0;
-    if(_projectChosen(token,ptr))globalThis.bennuFiles=files;
-    _free(ptr);
-  };
-  picker.click();
+EM_JS(void, clearProjectFiles, (), {
+  if(globalThis.bennuLibrary) globalThis.bennuLibrary.closeProject();
+});
+EM_JS(void, projectLibrary, (int token,const char *strings), {
+  const labels=JSON.parse(UTF8ToString(strings));
+  import('./bennu/projects.js').then(function(lib){
+    globalThis.bennuLibrary=lib;
+    lib.library(labels,function(project){
+      const bytes=new TextEncoder().encode(JSON.stringify(project));
+      const ptr=_malloc(bytes.length+1);
+      HEAPU8.set(bytes,ptr);
+      HEAPU8[ptr+bytes.length]=0;
+      const ok=_projectChosen(token,ptr);
+      _free(ptr);
+      return ok;
+    });
+  }).catch(function(error){alert(String(error));});
+});
+EM_JS(void, beginSnapshot, (), {globalThis.projectChanges=new Map();});
+EM_JS(void, changeFile, (const char *path,const char *data,int size), {
+  globalThis.projectChanges.set(UTF8ToString(path),new Blob([HEAPU8.slice(data,data+size)]));
+});
+EM_JS(void, commitSnapshot, (int id,const char *entry,int download), {
+  const files=globalThis.projectChanges;
+  globalThis.projectChanges=null;
+  globalThis.bennuLibrary.update(files,UTF8ToString(entry),download)
+    .then(function(){_projectSaved(id,download?2:1);})
+    .catch(function(error){console.error(error);_projectSaved(id,0);});
+});
+EM_JS(int, createItem, (const char *name,const char *data,int size,int folder), {
+  try{
+    const blob=folder?null:new Blob([HEAPU8.slice(data,data+size)]);
+    globalThis.bennuLibrary.create(UTF8ToString(name),blob).catch(function(error){alert(String(error));});
+    return 1;
+  }catch(error){return 0;}
 });
 EM_JS(void, readProjectSource, (int token,const char *name), {
   const path=UTF8ToString(name);
@@ -49,12 +72,121 @@ extern "C" EMSCRIPTEN_KEEPALIVE int projectChosen(int token, const char *json) {
     return 0;
   auto data = QJsonDocument::fromJson(json).array();
   return projectOwner->importFolder(data.at(0).toString(),
-                                    data.at(1).toVariant().toStringList());
+                                    data.at(1).toVariant().toStringList(),
+                                    data.at(2).toString());
 }
 extern "C" EMSCRIPTEN_KEEPALIVE void projectRead(int token, const char *ptr,
                                                  int size) {
   if (token == projectGeneration && projectOwner)
     projectOwner->readSource(ptr, size);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void projectSaved(int id, int result) {
+  const auto save = saves.take(id);
+  if (!save.owner)
+    return;
+  if (result == 1)
+    for (const auto &item : save.revisions)
+      if (item.first && !item.first->path.isEmpty() &&
+          item.first->document()->revision() == item.second)
+        item.first->document()->setModified(false);
+  if (result != 2) {
+    save.owner->show();
+    save.owner->log(loc(result ? "Project saved." : "Project save failed."));
+  }
+}
+void BennuPanel::saveProject(bool download, QString asset, QByteArray data) {
+  if (entry.isEmpty())
+    return;
+  ProjectSave state{this, {}};
+  beginSnapshot();
+  if (!asset.isEmpty()) {
+    changeFile(asset.toUtf8().constData(), data.constData(), data.size());
+  } else {
+    for (int i = 0; i < tabs->count(); ++i) {
+      auto p = static_cast<PrgPage *>(tabs->widget(i));
+      if (p->path.isEmpty() || !p->document()->isModified())
+        continue;
+      QByteArray bytes;
+      if (!p->serialize(bytes)) {
+        show();
+        log(loc("Cannot save with this encoding. Use UTF-8."));
+        return;
+      }
+      changeFile(p->path.toUtf8().constData(), bytes.constData(), bytes.size());
+      state.revisions.append({p, p->document()->revision()});
+    }
+  }
+  saves.insert(++saveSerial, state);
+  commitSnapshot(saveSerial, entry.toUtf8().constData(), download);
+}
+void BennuPanel::library() {
+  QJsonObject labels{{"projects", loc("Projects")},
+                     {"folder", loc("Open folder")},
+                     {"zip", loc("Import ZIP")},
+                     {"newProject", loc("New project")},
+                     {"close", loc("Close")},
+                     {"noPrg", loc("No PRG file found.")},
+                     {"saveError", loc("Project save failed.")}};
+  projectLibrary(
+      ++projectGeneration,
+      QJsonDocument(labels).toJson(QJsonDocument::Compact).constData());
+}
+void BennuPanel::newItem(QDialog *dialog, QString prefix, bool folder) {
+  auto input = new QInputDialog(dialog);
+  input->setAttribute(Qt::WA_DeleteOnClose);
+  input->setWindowTitle(loc(folder ? "New folder" : "New file"));
+  input->setLabelText(loc("File name") +
+                      (folder ? "" : " • PRG / INC / FPG / MAP / FNT / FNX"));
+  input->setTextValue(prefix);
+  input->setOkButtonText(loc("Apply"));
+  input->setCancelButtonText(loc("Cancel"));
+  connect(
+      input, &QInputDialog::textValueSelected, dialog,
+      [this, dialog, folder](QString name) {
+        name = name.trimmed();
+        auto ext = QFileInfo(name).suffix().toLower();
+        QByteArray data;
+        if (!folder) {
+          if (ext == "map" || ext == "fpg") {
+            Archive archive;
+            archive.create("f32");
+            if (ext == "map")
+              archive.append("sprite", 64, 64, Bytes(64 * 64 * 4));
+            auto content = ext == "map" ? archive.exportMap(0) : archive.data();
+            data = QByteArray(reinterpret_cast<const char *>(content.data()),
+                              content.size());
+          } else if (ext == "fnt" || ext == "fnx") {
+            auto content = BitmapFont{}.save(ext == "fnt" ? 0 : 32);
+            data = QByteArray(reinterpret_cast<const char *>(content.data()),
+                              content.size());
+          }
+        }
+        if (paths.contains(name + "/") || (!folder && !editable(name)) ||
+            !createItem(name.toUtf8().constData(), data.constData(),
+                        data.size(), folder)) {
+          auto msg = new QMessageBox(QMessageBox::Warning, loc("Project"),
+                                     loc("Invalid path or duplicate name."),
+                                     QMessageBox::Ok, dialog);
+          msg->setAttribute(Qt::WA_DeleteOnClose);
+          msg->open();
+          return;
+        }
+        paths.append(name + (folder ? "/" : ""));
+        paths.sort();
+        dialog->accept();
+        if (folder)
+          projectDialog();
+        else
+          requestSource(name);
+      });
+  input->open();
+  QTimer::singleShot(0,input,[input] {
+    if (auto field = input->findChild<QLineEdit *>()) {
+      field->setFocus();
+      field->end(false);
+    }
+  });
 }
 
 void BennuPanel::detachProject() {
@@ -71,7 +203,8 @@ void BennuPanel::detachProject() {
   clearProjectFiles();
   ++projectGeneration;
 }
-bool BennuPanel::importFolder(QString folder, QStringList names) {
+bool BennuPanel::importFolder(QString folder, QStringList names,
+                              QString selected) {
   auto main = names.filter(
       QRegularExpression("\\.prg$", QRegularExpression::CaseInsensitiveOption));
   if (main.isEmpty()) {
@@ -86,6 +219,8 @@ bool BennuPanel::importFolder(QString folder, QStringList names) {
   for (auto name : main)
     if (name.compare("main.prg", Qt::CaseInsensitive) == 0)
       entry = name;
+  if (main.contains(selected))
+    entry = selected;
   QTimer::singleShot(0, this, [this] { projectDialog(); });
   return true;
 }
@@ -104,6 +239,16 @@ void BennuPanel::readSource(const char *ptr, int size) {
     log(loc("Cannot open file. Check encoding and size."));
     return;
   }
+  if (!isSource(pendingPath)) {
+    if (!editProjectAsset(parentWidget(), pendingPath, QByteArray(ptr, size),
+                          [this, path = pendingPath](const QByteArray &bytes) {
+                            saveProject(false, path, bytes);
+                          })) {
+      show();
+      log(loc("Cannot open file. Check encoding and size."));
+    }
+    return;
+  }
   int count = tabs->count();
   openSource(pendingPath, QByteArray(ptr, size));
   if (tabs->count() > count && !pendingDiagnostic.isEmpty())
@@ -115,13 +260,13 @@ void BennuPanel::projectDialog() {
   projectOwner = this;
   ++projectGeneration;
   if (paths.isEmpty()) {
-    chooseProject(projectGeneration);
+    library();
     return;
   }
   auto dialog = new QDialog(parentWidget());
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(loc("Project") + " • " + root);
-  dialog->resize(540, 420);
+  dialog->resize(590, 460);
   auto layout = new QVBoxLayout(dialog);
   auto main = new QComboBox;
   main->addItems(paths.filter(QRegularExpression(
@@ -138,14 +283,15 @@ void BennuPanel::projectDialog() {
   QHash<QString, QTreeWidgetItem *> dirs;
   dirs.insert("", tree->invisibleRootItem());
   for (const auto &path : paths) {
-    auto parts = path.split('/');
+    auto parts = path.split('/', Qt::SkipEmptyParts);
     QString prefix;
     auto parent = dirs.value("");
     for (int i = 0; i < parts.size(); ++i) {
       prefix += parts[i] + "/";
       if (!dirs.contains(prefix)) {
         auto item = new QTreeWidgetItem(parent, {parts[i]});
-        bool file = i == parts.size() - 1;
+        bool file = i == parts.size() - 1 && !path.endsWith('/');
+        item->setData(0, Qt::UserRole + 1, prefix);
         item->setIcon(0, style()->standardIcon(file ? QStyle::SP_FileIcon
                                                     : QStyle::SP_DirIcon));
         if (file)
@@ -166,9 +312,25 @@ void BennuPanel::projectDialog() {
     connect(b, &QPushButton::clicked, dialog, fn);
     return b;
   };
-  button("Open folder", [this, dialog] {
+  auto create = [this, tree, dialog](bool folder) {
+    auto item = tree->currentItem();
+    auto prefix = item && !item->data(0, Qt::UserRole).isValid()
+                      ? item->data(0, Qt::UserRole + 1).toString()
+                      : QString();
+    newItem(dialog, prefix, folder);
+  };
+  button("New file", [create] { create(false); });
+  button("New folder", [create] { create(true); });
+  button("Save project", [this, dialog] {
+    saveProject();
     dialog->accept();
-    chooseProject(++projectGeneration);
+  });
+  button("Export ZIP", [this] { saveProject(true); });
+  buttons = new QHBoxLayout;
+  layout->addLayout(buttons);
+  button("Projects", [this, dialog] {
+    dialog->accept();
+    library();
   });
   button("Close project", [this, dialog] {
     detachProject();
@@ -179,7 +341,7 @@ void BennuPanel::projectDialog() {
     if (!item)
       return;
     auto path = item->data(0, Qt::UserRole).toString();
-    if (!isSource(path))
+    if (!editable(path))
       return;
     dialog->accept();
     for (int i = 0; i < tabs->count(); ++i)
@@ -194,7 +356,7 @@ void BennuPanel::projectDialog() {
   auto updateButton = [tree, openButton] {
     auto item = tree->currentItem();
     openButton->setEnabled(item &&
-                           isSource(item->data(0, Qt::UserRole).toString()));
+                           editable(item->data(0, Qt::UserRole).toString()));
   };
   connect(tree, &QTreeWidget::currentItemChanged, dialog, updateButton);
   updateButton();

@@ -8,16 +8,21 @@ self.onmessage = async ({ data }) => {
     if (!response.ok) throw Error('bgdc.wasm: HTTP ' + response.status);
     const root = new PreopenDirectory('.', []);
     const sources = new Map();
-    for (const [path, blob] of data.assets) {
-      const parts = path.split('/');
-      if (parts.some(p => !p || p === '.' || p === '..' || p.includes('\\')) ||
-          path === 'program.dcb' || data.source.startsWith('-')) throw Error('Invalid path: '+path);
-      const name = parts.pop();
+    function directory(parts) {
       let dir = root.dir;
       for (const part of parts) {
         if (!dir.contents.has(part)) dir.contents.set(part, new Directory([]));
         dir = dir.contents.get(part);
       }
+      return dir;
+    }
+    for (const path of data.dirs) directory(path.split('/'));
+    for (const [path, blob] of data.assets) {
+      const parts = path.split('/');
+      if (parts.some(p => !p || p === '.' || p === '..' || p.includes('\\')) ||
+          path === 'program.dcb' || data.source.startsWith('-')) throw Error('Invalid path: '+path);
+      const name = parts.pop();
+      const dir = directory(parts);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       dir.contents.set(name, new File(bytes));
       if (/\.(prg|inc)$/i.test(path)) sources.set(path, new TextDecoder().decode(bytes));

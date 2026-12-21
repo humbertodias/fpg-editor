@@ -238,7 +238,8 @@ background. Try samples/FPGsTester.prg from the original Lazarus project.
 - Use the PRG toolbar to open additional tabs, create, save and save as.
   Drag tabs to reorder them. An asterisk marks modified files. Closing a
   modified tab or the editor asks before discarding changes.
-- Desktop saves use QSaveFile. On the web Save requests a download, and
+- Desktop saves use QSaveFile. On the web **Save** writes project tabs to IndexedDB.
+  For standalone tabs it requests a download, and
   Save as prompts for its name. The browser does not confirm completion to
   Qt, so edited tabs keep their asterisk. Verify your downloads before
   closing the tab or reloading the web page.
@@ -294,26 +295,26 @@ distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data and BUILD_INFO.
 The default is `../BennuGD64/dist/web-wasm32-static`. Without bgdc.wasm
 the build keeps the source editor and omits the execution controls.
 Run `scripts/build-qt-web.sh` with npm installed. It installs the locked
-WASI shim locally and stages the runtime in `build-qt-web/bennu/`.
+WASI shim and zip.js locally and stages the runtime in `build-qt-web/bennu/`.
 Serve that directory alongside editor.html, preserving the directory structure.
 Run `build-tools/env/bin/python tests/bennu.py` against port 8175.
 
 ### Browser projects
 
-1. Open the PRG editor and click **Project** (Ctrl+Shift+O). Choose the
-   project folder, for example `samples/pulse`, and confirm the browser picker.
+1. Open the PRG editor and click **Project** (Ctrl+Shift+O). Choose **Open folder**
+   and select a project folder, for example `samples/pulse`, and confirm the browser picker.
 2. Select **Main program**. The default is the root `main.prg`, or the first
    PRG in filename order. Double-click a PRG or INC in the tree to edit it.
 3. Press **F9**. The selected program runs even when editing an include.
    Pulse displays a rotating icon and plays a short chord sequence.
    Use **Stop** to return to editing.
-4. Use **Project → Open folder** to refresh files from disk or switch projects.
+4. Use **Project → Projects** to import another copy or reopen a saved project.
    **Close project** returns to compiling the active tab and sibling tabs by
    filename. Switching or closing projects leaves existing tabs open and
    detaches them from the project.
 
 The selected folder is the working directory. Paths are case-sensitive.
-The editor preserves nested directories, skips dot-prefixed entries and
+The editor preserves nested directories, skips dot-prefixed entries on folder import and
 reserves `program.dcb` in the root. Select only files you trust the program
 to read. The browser keeps files locally. Each build mounts the folder in
 the compiler worker and overlays edits from project tabs. Unrelated tabs are
@@ -325,10 +326,31 @@ loads in reachable PRG/INC files. These checks cannot resolve generated names,
 macros or conditional branches. The compiler and runtime determine the actual
 dependencies. A diagnostic can open the corresponding source in the tree.
 
-Browser saves download copies. They do not update the imported folder.
-Save changes before closing tabs. Project selection, runtime writes and the
-entry point are session-only. Reopen the folder after a reload.
+### Project library and ZIP backups
 
-Run `build-tools/env/bin/python tests/project.py` with the web server on
-port 8175 to check folder import, compilation, PNG loading, WAV playback
-and non-silent audio output in Chrome.
+Choose **Project → New project** for a starter with `main.prg`, or import
+a folder or ZIP containing a PRG. Each import creates an independent local
+copy. After reloading, open the PRG editor and select **Project**, then
+choose the saved entry by name, main file and timestamp. IndexedDB is local
+to the browser profile and site origin, including its port. Clearing site
+data removes these copies. Keep ZIP backups of important work.
+
+- **New folder** and **New file** accept paths relative to the project root.
+  Selecting a directory supplies its prefix. Supported new files are PRG,
+  INC, FPG, MAP, FNT and FNX. New MAPs start at 64 × 64 pixels.
+- **Save project** stores the main program selection and all edited project
+  source tabs. **Save** from a project source tab does the same. Wait for
+  the console confirmation. **Save as** downloads a separate source copy.
+- Double-click a resource in the tree. Use **Save** in the FPG editor,
+  **Apply** in the MAP editor or **Save to project** in the font editor.
+  Font saves retain the original format. **Export font** can convert a copy.
+  The next run sees the new resource. The imported disk folder stays unchanged.
+- **Export ZIP** includes current project sources, resources and empty
+  directories. The archive comment records the main program. Exporting
+  leaves unsaved tabs marked. Imports support up to 256 MiB of uncompressed
+  data and 10,000 ZIP entries. Encrypted archives are unsupported.
+- Runtime writes last for one run. Changes in unsaved tabs are lost on reload.
+
+With the web server on port 8175, run `build-tools/env/bin/python tests/project.py`
+to check folder import, compilation, graphics and audio. Run
+`build-tools/env/bin/python tests/library.py` for IndexedDB, ZIP and resource editors.

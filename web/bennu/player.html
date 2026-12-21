@@ -14,6 +14,10 @@ async function start(){
   try {
     FS.mkdir('/project');
     FS.chdir('/project');
+    for(const dir of data.dirs) {
+      if(dir.split('/').some(p=>!p || p==='.' || p==='..')) throw Error('Invalid directory');
+      FS.mkdirTree(dir);
+    }
     for(const [path, blob] of data.assets){
       const parts=path.split('/');
       if(parts.some(p=>!p || p==='.' || p==='..' || p.includes('\\'))) throw Error('Invalid path: '+path);

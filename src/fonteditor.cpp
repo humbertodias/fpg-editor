@@ -314,7 +314,7 @@ class FontEditor final : public QDialog {
   }
 
 public:
-  FontEditor(QWidget *parent, BitmapFont value, const QString &name)
+  FontEditor(QWidget *parent, BitmapFont value, const QString &name, ProjectWriter write)
       : QDialog(parent), font(std::move(value)), filename(name) {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(loc("Font editor") + " • " + filename + " • " +
@@ -335,6 +335,20 @@ public:
     bar->addWidget(format);
     auto saveBtn = new QPushButton(loc("Export font"));
     bar->addWidget(saveBtn);
+    if (write) {
+      auto store = new QPushButton(loc("Save to project"));
+      bar->addWidget(store);
+      connect(store, &QPushButton::clicked, this, [this, write] {
+        auto data = font.save(font.format);
+        if (data.empty()) {
+          message->setText(loc("Point or size limit exceeded."));
+          return;
+        }
+        write(QByteArray(reinterpret_cast<const char *>(data.data()), data.size()));
+        modified = false;
+        accept();
+      });
+    }
     auto body = new QHBoxLayout;
     root->addLayout(body);
     grid->setIconSize({22, 22});
@@ -456,8 +470,8 @@ public:
   }
 };
 } // namespace
-void showFontEditor(QWidget *parent, BitmapFont font, const QString &name) {
-  (new FontEditor(parent, std::move(font), name))->open();
+void showFontEditor(QWidget *parent, BitmapFont font, const QString &name, ProjectWriter write) {
+  (new FontEditor(parent, std::move(font), name, write))->open();
 }
 
 void generateFont(QWidget *parent) {

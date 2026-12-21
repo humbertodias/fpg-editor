@@ -16,6 +16,7 @@ static QImage image(const Bytes &bytes, int w, int h) {
 
 class Editor : public QWidget {
   Archive doc;
+  ProjectWriter projectWriter;
   bool standalone = false;
   QGroupBox *group;
   QAction *mapEdit, *mapSave;
@@ -209,6 +210,10 @@ class Editor : public QWidget {
     auto maps = bar->addMenu("MAP");
     auto fonts = bar->addMenu("Fonts");
     auto prg = bar->addMenu("PRG");
+    if (projectWriter) {
+      for (auto menu : {prg, fonts, maps, languages})
+        menu->menuAction()->setVisible(false);
+    }
     connect(prg->addAction("New PRG"), &QAction::triggered, this, [this] {
       stop();
       showPrgEditor(this);
@@ -363,6 +368,8 @@ class Editor : public QWidget {
     palette.setToolTip(loc("Click to edit the palette"));
   }
 
+  // As a parent of member controls, details must outlive its children.
+  QWidget details;
   QListWidget list;
   QLabel preview, palette, status;
   QLineEdit name;
@@ -378,7 +385,6 @@ class Editor : public QWidget {
   QTimer timer;
   QList<int> frames;
   int frame = 0;
-  QWidget details;
   bool importOne(QString path, QByteArray bytes) {
     QBuffer input(&bytes);
     input.open(QIODevice::ReadOnly);
@@ -583,7 +589,14 @@ class Editor : public QWidget {
   }
 
 public:
-  Editor() {
+  void openArchive(Archive archive, const QString &path) {
+    doc = std::move(archive);
+    filename = path;
+    create.setEnabled(false);
+    browse.setEnabled(false);
+    refresh(0);
+  }
+  explicit Editor(ProjectWriter writer = {}) : projectWriter(std::move(writer)) {
     setWindowTitle("FPG Editor");
     auto root = new QVBoxLayout(this);
     root->setContentsMargins(6, 4, 6, 4);
@@ -762,6 +775,11 @@ public:
       status.setText(loc("Name changed. Save a copy of the FPG."));
     });
     connect(&save, &QPushButton::clicked, this, [this] {
+      if (projectWriter) {
+        projectWriter(QByteArray(reinterpret_cast<const char *>(doc.data().data()),
+                                 doc.data().size()));
+        return;
+      }
       if (standalone) {
         saveMap();
         return;
@@ -797,6 +815,59 @@ public:
     resize(950, 720);
   }
 };
+bool editProjectAsset(QWidget *parent, const QString &path,
+                      const QByteArray &data, ProjectWriter write) {
+  if (data.size() > Archive::maxBytes)
+    return false;
+  auto ext = QFileInfo(path).suffix().toLower();
+  Bytes bytes(data.begin(), data.end());
+  if (ext == "fnt" || ext == "fnx") {
+    BitmapFont font;
+    if (!font.open(bytes))
+      return false;
+    showFontEditor(parent, std::move(font), path, write);
+    return true;
+  }
+  if (ext == "map") {
+    auto doc = std::make_shared<Archive>();
+    if (!doc->openMap(bytes) || doc->sprites().empty())
+      return false;
+    const auto sprite = doc->sprites().front();
+    auto dialog = new MapEditor(
+        image(doc->rgba(0), sprite.width, sprite.height), doc->bits(), parent);
+    dialog->setWindowTitle(loc("MAP editor") + " • " + path);
+    QObject::connect(dialog, &QDialog::accepted, dialog, [doc, dialog, write] {
+      const auto img = dialog->resultImage();
+      if (!doc->replacePixels(
+              0, Bytes(img.constBits(), img.constBits() + img.sizeInBytes())))
+        return;
+      auto result = doc->exportMap(0);
+      if (!result.empty())
+        write(QByteArray(reinterpret_cast<const char *>(result.data()),
+                         result.size()));
+    });
+    dialog->open();
+    return true;
+  }
+  Archive doc;
+  if (ext != "fpg" || !doc.open(std::move(bytes)))
+    return false;
+  auto dialog = new QDialog(parent);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle(loc("Save to project") + " • " + path);
+  auto layout = new QVBoxLayout(dialog);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto editor = new Editor([write, dialog](const QByteArray &result) {
+    write(result);
+    dialog->accept();
+  });
+  layout->addWidget(editor);
+  editor->openArchive(std::move(doc), path);
+  dialog->resize(parent->size());
+  dialog->open();
+  return true;
+}
+
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   Language::init();

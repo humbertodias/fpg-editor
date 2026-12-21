@@ -1,4 +1,5 @@
 export function launch(request, emit) {
+  const dirs = new Set(globalThis.bennuDirs);
   const assets = new Map(request.assets);
   for (const [name, text] of Object.entries(request.files)) {
     assets.set(name, new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))]));
@@ -40,9 +41,9 @@ export function launch(request, emit) {
     frame.src=new URL('./player.html',import.meta.url);
     frame.style.cssText='position:fixed;right:4vw;top:17vh;width:min(55vw,720px);height:45vh;z-index:2147483646;border:2px solid #42648c;background:black';
     window.addEventListener('message',receive);
-    frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb,assets},location.origin);
+    frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb,assets,dirs},location.origin);
     document.body.append(frame);
   };
-  worker.postMessage({source:request.source, dos:request.dos, assets});
+  worker.postMessage({source:request.source, dos:request.dos, assets, dirs});
   return cleanup;
 }

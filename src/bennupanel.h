@@ -16,10 +16,14 @@ public:
 #ifdef Q_OS_WASM
   std::function<void(QString, QByteArray)> openSource;
   void projectDialog();
-  bool importFolder(QString, QStringList);
+  bool importFolder(QString, QStringList, QString);
+  void saveProject(bool download = false, QString asset = {},
+                   QByteArray data = {});
   void readSource(const char *, int);
 
 private:
+  void library();
+  void newItem(QDialog *, QString, bool);
   void detachProject();
   QStringList paths;
   static bool isSource(const QString &path);

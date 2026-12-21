@@ -3,7 +3,7 @@ set -e
 cd "$(dirname "$0")/.."
 kit="$PWD/build-tools/6.12.1"
 BENNUGD_WEB_DIR="${BENNUGD_WEB_DIR:-$PWD/../BennuGD64/dist/web-wasm32-static}"
-if [ -f "$BENNUGD_WEB_DIR/bgdc.wasm" ] && [ ! -f web/bennu/node_modules/@bjorn3/browser_wasi_shim/dist/index.js ]; then
+if [ -f "$BENNUGD_WEB_DIR/bgdc.wasm" ] && { [ ! -f web/bennu/node_modules/@bjorn3/browser_wasi_shim/dist/index.js ] || [ ! -f web/bennu/node_modules/@zip.js/zip.js/index.min.js ]; }; then
   npm ci --ignore-scripts --no-audit --no-fund --prefix web/bennu
 fi
 source "$PWD/build-tools/emsdk/emsdk_env.sh"

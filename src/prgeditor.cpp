@@ -4,6 +4,7 @@
 
 namespace {
 class PrgEditor final : public QDialog {
+  BennuPanel *bennu = nullptr;
   QTabWidget *tabs = new QTabWidget;
   QLineEdit *query = new QLineEdit, *replacement = new QLineEdit;
   QCheckBox *matchCase = new QCheckBox(loc("Match case")),
@@ -92,13 +93,17 @@ class PrgEditor final : public QDialog {
       return;
     }
 #ifdef Q_OS_WASM
+    if (bennu && !as && !p->path.isEmpty()) {
+      bennu->saveProject();
+      return;
+    }
     auto send = [this, p, bytes](QString name) {
       name = QFileInfo(name.trimmed()).fileName();
       if (name.isEmpty())
         return;
       if (QFileInfo(name).suffix().isEmpty())
         name += ".prg";
-      p->filename = name;
+      if (p->path.isEmpty()) p->filename = name;
       updateStatus();
       QFileDialog::saveFileContent(bytes, name, this);
       // Qt cannot confirm a browser download. Retain the dirty marker.
@@ -258,11 +263,11 @@ public:
     tabs->setDocumentMode(true);
     layout->addWidget(tabs, 1);
 #ifndef NO_BENNU_WEB
-    auto bennu = new BennuPanel(tabs, this);
+    bennu = new BennuPanel(tabs, this);
     layout->addWidget(bennu);
 #ifdef Q_OS_WASM
     bennu->openSource = [this](QString path, QByteArray bytes) { add(path, bytes, path); };
-    action("Project", QKeySequence("Ctrl+Shift+O"), [bennu] { bennu->projectDialog(); });
+    action("Project", QKeySequence("Ctrl+Shift+O"), [this] { bennu->projectDialog(); });
 #endif
 #endif
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
