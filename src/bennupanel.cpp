@@ -36,6 +36,7 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   console->setMinimumHeight(80);
   console->setMaximumHeight(168);
   layout->addWidget(console);
+  initDebugger();
   hide();
   auto row = new QWidget;
   auto bar = new QHBoxLayout(row);
@@ -109,6 +110,11 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
 
 void BennuPanel::controls(bool busy) {
   active = busy;
+  if (!busy) {
+    debugging = paused = false;
+    inspector->hide();
+    console->show();
+  }
   compile->setEnabled(!busy);
   run->setEnabled(!busy);
   cancel->setEnabled(busy);
@@ -158,6 +164,8 @@ void BennuPanel::jump(QString text) {
 }
 void BennuPanel::log(QString text) {
   text.remove('\r');
+  if (debugEvent(text))
+    return;
   if (text.size() > 8192)
     text = text.left(8192) + "…";
   auto m = diagnostic.match(text);
@@ -196,6 +204,7 @@ void BennuPanel::compiled(QByteArray result) {
   log(loc("Compilation succeeded."));
 }
 
+#include "debugger.inc"
 #include "navigation.inc"
 #ifndef Q_OS_WASM
 namespace {
@@ -285,10 +294,18 @@ void BennuPanel::drain(bool flush) {
 void BennuPanel::launch(bool execute) {
   running = execute;
   pending.clear();
-  const auto binary = resolve(execute ? interpreter : compiler);
+  auto binary = resolve(execute ? interpreter : compiler);
+  if (execute && debugging) {
+    binary = resolve("bgdi-debug");
+    if (binary == "bgdi-debug")
+      binary = QCoreApplication::applicationDirPath() +
+               "/../build-tools/bennu-debug/bgdi-debug";
+  }
   const auto output = temp->filePath("program.dcb");
   QStringList args;
   if (!execute) {
+    if (debugging)
+      args << "-g";
     if (source->encoding == PrgPage::CP850)
       args << "-c";
     args << "-i" << folder;

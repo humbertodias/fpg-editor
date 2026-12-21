@@ -165,3 +165,17 @@ References	Referências	Referencias	Referències	Verweise	Erreferentziak	Riferim
 Search results	Resultados da busca	Resultados de búsqueda	Resultats de cerca	Suchergebnisse	Bilaketaren emaitzak	Risultati della ricerca	Zoekresultaten
 Invalid or duplicate identifier.	Identificador inválido ou duplicado.	Identificador no válido o duplicado.	Identificador no vàlid o duplicat.	Ungültiger oder doppelter Bezeichner.	Identifikatzaile baliogabea edo bikoiztua.	Identificatore non valido o duplicato.	Ongeldige of dubbele naam.
 No unique definition found.	Não foi encontrada uma definição única.	No se encontró una definición única.	No s'ha trobat cap definició única.	Keine eindeutige Definition gefunden.	Ez da definizio bakarra aurkitu.	Nessuna definizione univoca trovata.	Geen unieke definitie gevonden.
+Debug / Continue	Depurar / Continuar	Depurar / Continuar	Depura / Continua	Debuggen / Fortsetzen	Araztu / Jarraitu	Debug / Continua	Debuggen / Doorgaan
+Step into	Entrar na chamada	Entrar en la llamada	Entra a la crida	Einzelschritt	Urratsez urrats	Entra nella chiamata	Instappen
+Toggle breakpoint	Alternar ponto de interrupção	Alternar punto de interrupción	Commuta el punt d'aturada	Haltepunkt umschalten	Aldatu eten-puntua	Attiva/disattiva punto di interruzione	Onderbrekingspunt wisselen
+Continue	Continuar	Continuar	Continua	Fortsetzen	Jarraitu	Continua	Doorgaan
+Call stack	Pilha de chamadas	Pila de llamadas	Pila de crides	Aufrufliste	Dei-pila	Stack delle chiamate	Aanroepstack
+Active processes	Processos ativos	Procesos activos	Processos actius	Aktive Prozesse	Prozesu aktiboak	Processi attivi	Actieve processen
+Variables	Variáveis	Variables	Variables	Variablen	Aldagaiak	Variabili	Variabelen
+Too many breakpoints.	Muitos pontos de interrupção.	Demasiados puntos de interrupción.	Massa punts d'aturada.	Zu viele Haltepunkte.	Eten-puntu gehiegi.	Troppi punti di interruzione.	Te veel onderbrekingspunten.
+Waiting	Aguardando	Esperando	Esperant	Wartend	Zain	In attesa	Wachtend
+Running	Em execução	En ejecución	En execució	Aktiv	Exekutatzen	In esecuzione	Actief
+Sleeping	Dormindo	Durmiendo	Dormint	Schlafend	Lo	In pausa	Slapend
+Frozen	Congelado	Congelado	Congelat	Eingefroren	Izoztuta	Congelato	Bevroren
+Killed	Interrompido	Interrumpido	Interromput	Abgebrochen	Etenda	Interrotto	Afgebroken
+Dead	Encerrado	Finalizado	Finalitzat	Beendet	Amaituta	Terminato	Beëindigd

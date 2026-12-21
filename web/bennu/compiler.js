@@ -30,7 +30,7 @@ self.onmessage = async ({ data }) => {
     const print = text => postMessage({text});
     checkDependencies(sources, data.source, data.assets, print);
     const folder = data.source.slice(0, data.source.lastIndexOf('/') + 1);
-    const args = ['bgdc', ...(folder ? ['-i', folder] : []), ...(data.dos ? ['-c'] : []), '-o', 'program.dcb', data.source];
+    const args = ['bgdc', ...(data.debug ? ['-g'] : []), ...(folder ? ['-i', folder] : []), ...(data.dos ? ['-c'] : []), '-o', 'program.dcb', data.source];
     const wasi = new WASI(args, ['LANG=en','LC_ALL=C'], [
       new OpenFile(new File([])), ConsoleStdout.lineBuffered(print),
       ConsoleStdout.lineBuffered(print), root

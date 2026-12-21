@@ -352,6 +352,55 @@ WASI shim and zip.js locally and stages the runtime in `build-qt-web/bennu/`.
 Serve that directory alongside editor.html, preserving the directory structure.
 Run `build-tools/env/bin/python tests/bennu.py` against port 8175.
 
+### Integrated BennuGD debugger
+
+Under **Code tools**, choose **Debug / Continue** (F5) to build with
+`bgdc -g` and pause at the first executable statement. Click a line number
+or use **Toggle breakpoint** (Ctrl+B, Command+B on macOS). Press F5 again
+to run to the next breakpoint. **Step into** (F8) follows the next statement
+executed by the scheduler, including calls and switches between processes.
+**Stop** also works while paused. F9 still uses the regular runtime.
+
+Inspect the active process IDs and states, double-click a stack frame to
+navigate to its source, and hover over a variable name to see its scope.
+Values are read-only and reflect the paused instance, including parameters,
+private, public, local and global scalar values. String previews are limited
+to 250 bytes. Arrays, structures and pointers are omitted. The stack follows
+up to 128 live callers. A process that has yielded may have no caller.
+
+Breakpoints belong to open tabs and are sent on resume. Use lines with
+executable statements. Keep desktop includes open and saved for navigation
+and breakpoints. In web projects the editor can open included sources on
+pause. Restart debugging after editing code to refresh the compiled program.
+
+#### Building the optional debug runtime
+
+Use a trusted, already built static BennuGD64 Ninja tree matching the
+compiler. Tested with BennuGD64 revision `fb276d7`, Apple Silicon and
+Emscripten. The helper reads the original compile and link commands and
+rebuilds two runtime objects in `build-tools/bennu-debug`. It leaves the
+original interpreter and sources untouched. Run from the editor repository
+with Python 3.9+, Ninja and Clang available.
+
+```sh
+python3 debugger/build.py ../BennuGD64/build-macos-arm64-static
+source build-tools/emsdk/emsdk_env.sh
+python3 debugger/build.py ../BennuGD64/build-wasm-package
+scripts/build-qt-web.sh
+```
+
+Desktop looks for `bgdi-debug` on PATH, beside the executable or in
+`../build-tools/bennu-debug` relative to the executable. The Qt web build
+copies `bgdi-debug.js` and `bgdi-debug.wasm` when present. Rebuild after
+changing the hook or upgrading BennuGD64. The helper depends on the
+interpreter source layout and static build flags.
+
+Run CTest after building the desktop runtime. For the browser, serve
+`build-qt-web` on port 8175 and run
+`build-tools/env/bin/python tests/debugger.py`. The test opens
+`samples/navigation`, steps into a nested call, checks three stack frames
+and resumes to inspect the return value at a breakpoint in an include.
+
 ### Browser projects
 
 1. Open the PRG editor and click **Project** (Ctrl+Shift+O). Choose **Open folder**

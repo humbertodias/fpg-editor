@@ -84,7 +84,7 @@ void BennuPanel::start(bool runAfter) {
     files.insert(path, QString::fromLatin1(bytes.toBase64()));
   }
   QJsonObject req{
-      {"files", files}, {"source", main}, {"dos", dos}, {"run", runAfter}};
+      {"files", files}, {"source", main}, {"dos", dos}, {"run", runAfter}, {"debug", debugging}};
   currentPanel = this;
   log("$ bgdc.wasm " + main);
   webBennuStart(++generation,

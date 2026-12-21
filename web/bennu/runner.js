@@ -5,6 +5,12 @@ export function launch(request, emit) {
     assets.set(name, new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))]));
   }
   const worker = new Worker(new URL('./compiler.js', import.meta.url), {type:'module'});
+  function focusedElement() {
+    let element=document.activeElement;
+    while (element?.shadowRoot?.activeElement) element=element.shadowRoot.activeElement;
+    return element;
+  }
+  let editor=focusedElement();
   let frame, stopped = false;
   function cleanup() {
     if (stopped) return;
@@ -21,6 +27,10 @@ export function launch(request, emit) {
   function receive(event) {
     if (event.origin!==location.origin || event.source!==frame.contentWindow) return;
     const {text,code}=event.data;
+    if (request.debug && text==='@dbg\tE') {
+      frame.style.visibility='hidden';
+      editor?.focus({preventScroll:true});
+    }
     if (typeof text==='string') emit(0,text);
     if (Number.isInteger(code)) finish(code);
   }
@@ -38,12 +48,20 @@ export function launch(request, emit) {
     emit(0,'$ bgdi.wasm program.dcb');
     frame=document.createElement('iframe');
     frame.title='BennuGD';
-    frame.src=new URL('./player.html',import.meta.url);
+    frame.src=new URL(request.debug ? './player.html?debug' : './player.html',import.meta.url);
     frame.style.cssText='position:fixed;right:4vw;top:17vh;width:min(55vw,720px);height:45vh;z-index:2147483646;border:2px solid #42648c;background:black';
     window.addEventListener('message',receive);
     frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb,assets,dirs},location.origin);
     document.body.append(frame);
   };
-  worker.postMessage({source:request.source, dos:request.dos, assets, dirs});
+  worker.postMessage({debug:request.debug, source:request.source, dos:request.dos, assets, dirs});
+  cleanup.resume = command => {
+    if (!stopped && frame && request.debug) {
+      editor=focusedElement();
+      frame.contentWindow.debugInput=command;
+      frame.style.visibility='visible';
+      if (command.startsWith('c')) frame.contentWindow.Module.canvas.focus();
+    }
+  };
   return cleanup;
 }

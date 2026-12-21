@@ -81,4 +81,41 @@ int main(int argc, char **argv) {
   CHECK(page->toPlainText() == "begin next_task(); end");
   page->undo();
   CHECK(page->toPlainText() == "begin sample_task(); end");
+
+  if (QFileInfo::exists(app.applicationDirPath() +
+                        "/../build-tools/bennu-debug/bgdi-debug")) {
+    page->setPlainText(
+        "program demo;\nimport \"mod_say\";\n"
+        "function int twice(int points)\nbegin\n return points * 2;\nend\n"
+        "process show_score(int score)\nprivate int result;\nbegin\n"
+        " result = twice(score);\n say(result);\nend\n"
+        "begin\n show_score(21);\nend\n");
+    page->setTextCursor(QTextCursor(page->document()->findBlockByNumber(10)));
+    CHECK(command("Toggle breakpoint"));
+    auto stack = panel->findChild<QTreeWidget *>("Call stack");
+    auto processes = panel->findChild<QTreeWidget *>("Active processes");
+    auto vars = panel->findChild<QTreeWidget *>("Variables");
+    auto pause = [&](int line) {
+      return QTest::qWaitFor(
+          [&] {
+            return !stack->parentWidget()->isHidden() &&
+                   page->textCursor().blockNumber() == line - 1;
+          },
+          5000);
+    };
+    CHECK(command("Debug / Continue") && pause(14));
+    CHECK(command("Step into") && pause(10));
+    CHECK(command("Step into") && pause(5));
+    CHECK(stack->topLevelItemCount() == 3 &&
+          processes->topLevelItemCount() == 3);
+    CHECK(vars->findItems("POINTS", Qt::MatchExactly).value(0));
+    CHECK(command("Debug / Continue") && pause(11));
+    auto result = vars->findItems("RESULT", Qt::MatchExactly).value(0);
+    CHECK(result && result->text(1) == "42");
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    CHECK(command("Debug / Continue") && pause(14));
+    panel->stop();
+    CHECK(!panel->busy() && stack->parentWidget()->isHidden());
+  }
 }

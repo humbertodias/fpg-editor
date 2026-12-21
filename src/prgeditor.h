@@ -25,6 +25,8 @@ public:
                   QTextDocument::FindFlags flags);
   void toggleComment();
   void complete();
+  QList<QTextCursor> breakpoints;
+  void toggleBreakpoint(QTextCursor);
   void paintNumbers(QPaintEvent *event);
   QString lineEnding() const;
 

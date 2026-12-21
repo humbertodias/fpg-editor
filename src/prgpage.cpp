@@ -85,6 +85,11 @@ class LineNumbers : public QWidget {
 public:
   LineNumbers(PrgPage *owner) : QWidget(owner), page(owner) {}
   void paintEvent(QPaintEvent *e) override { page->paintNumbers(e); }
+  void mousePressEvent(QMouseEvent *event) override {
+    if (event->button() == Qt::LeftButton)
+      page->toggleBreakpoint(
+          page->cursorForPosition(QPoint(0, event->pos().y())));
+  }
 };
 QString alphabet(int encoding) {
   QString result;
@@ -164,6 +169,13 @@ void PrgPage::resizeEvent(QResizeEvent *e) {
   QPlainTextEdit::resizeEvent(e);
   updateMargin();
 }
+void PrgPage::toggleBreakpoint(QTextCursor at) {
+  at.clearSelection();
+  if (!breakpoints.removeIf(
+          [&](const QTextCursor &p) { return p.block() == at.block(); }))
+    breakpoints.append(at);
+  gutter->update();
+}
 void PrgPage::paintNumbers(QPaintEvent *event) {
   QPainter p(gutter);
   p.fillRect(event->rect(), QColor("#edf0f4"));
@@ -173,6 +185,13 @@ void PrgPage::paintNumbers(QPaintEvent *event) {
         qRound(blockBoundingGeometry(block).translated(contentOffset()).top());
     if (y > event->rect().bottom())
       break;
+    for (const auto &point : breakpoints)
+      if (point.block() == block) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor("#d93648"));
+        p.drawEllipse(QPoint(6, y + fontMetrics().height() / 2), 5, 5);
+        break;
+      }
     p.setPen(block == textCursor().block() ? QColor("#1457a3")
                                            : QColor("#656f7b"));
     p.drawText(0, y, gutter->width() - 8, fontMetrics().height(),

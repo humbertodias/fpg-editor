@@ -19,6 +19,14 @@ public:
   void cacheSource(QString, QByteArray);
 
 private:
+  bool debugging = false, paused = false;
+  QWidget *inspector;
+  QTreeWidget *stack, *processes, *variables;
+  void initDebugger();
+  void resume(bool step);
+  bool debugEvent(const QString &);
+  QString runtimePath(PrgPage *) const;
+  void debugLocation(QString, int);
   Bennu::Index index;
   struct Stored {
     QString text;

@@ -242,6 +242,24 @@ void BennuPanel::remap(QString from, QString to) {
     }
 }
 void BennuPanel::symbolCommand(QString command) {
+  if (command == "Debug / Continue") {
+    if (paused)
+      resume(false);
+    else if (!active) {
+      debugging = true;
+      start(true);
+      if (!active)
+        debugging = false;
+    }
+    return;
+  }
+  if (command == "Step into")
+    return resume(true);
+  if (command == "Toggle breakpoint") {
+    if (auto p = dynamic_cast<PrgPage *>(tabs->currentWidget()))
+      p->toggleBreakpoint(p->textCursor());
+    return;
+  }
   if (command == "Back") {
     while (!trail.isEmpty()) {
       auto at = trail.takeLast();
@@ -363,7 +381,9 @@ namespace {
 const QList<QPair<QString, QString>> codeActions = {
     {"Go to definition", "F12"},      {"Back", "Alt+Left"},
     {"Symbols", "Ctrl+Shift+P"},      {"Find in project", "Ctrl+Shift+F"},
-    {"Find references", "Shift+F12"}, {"Rename symbol", "F2"}};
+    {"Find references", "Shift+F12"}, {"Rename symbol", "F2"},
+    {"Debug / Continue", "F5"},       {"Step into", "F8"},
+    {"Toggle breakpoint", "Ctrl+B"}};
 }
 void BennuPanel::initNavigation() {
   for (auto pair : codeActions) {
