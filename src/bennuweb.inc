@@ -101,6 +101,8 @@ void BennuPanel::start(bool runAfter) {
 void BennuPanel::stop() {
   if (currentPanel != this || !active)
     return;
+  if (game && running)
+    game->captureFrame();
   ++generation;
   webBennuStop();
   controls(false);

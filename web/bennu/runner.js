@@ -23,8 +23,8 @@ export function launch(request, emit) {
   }
   function finish(code) {
     if (stopped) return;
-    cleanup();
-    emit(2,code);
+    // Qt reads the final canvas synchronously while the player still exists.
+    try { emit(2,code); } finally { cleanup(); }
   }
   function receive(event) {
     if (event.origin!==location.origin) return;
@@ -60,7 +60,8 @@ export function launch(request, emit) {
     frame=document.createElement('iframe');
     frame.title='BennuGD';
     frame.src=new URL(request.debug ? './player.html?debug' : './player.html',import.meta.url);
-    frame.style.cssText='position:fixed;right:4vw;top:17vh;width:var(--bennu-visual-width,var(--bennu-player-width,min(55vw,720px)));height:45vh;z-index:2147483646;border:2px solid #42648c;background:black';
+    // GameView.refresh sets the panel bounds before enabling display and input.
+    frame.style.cssText='position:fixed;opacity:0;pointer-events:none;z-index:2147483646;border:0;background:black';
     window.addEventListener('message',receive);
     frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb,assets,dirs},location.origin);
     document.body.append(frame);

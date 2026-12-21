@@ -75,7 +75,10 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   });
   cancel = button("Stop", [this] { stop(); });
   button("Console", [this] {
-    if (game)
+    if (game && maximizePreview->isChecked()) {
+      maximizePreview->click();
+      console->parentWidget()->show();
+    } else if (game)
       console->parentWidget()->setVisible(console->parentWidget()->isHidden());
     else
       setVisible(isHidden());
@@ -115,13 +118,71 @@ QWidget *BennuPanel::playerPane() {
     column->setSpacing(0);
     auto label = Language::text(new QLabel, title);
     label->setObjectName("paneTitle");
-    column->addWidget(label);
+    auto header = new QHBoxLayout;
+    header->setSpacing(0);
+    header->addWidget(label, 1);
+    column->addLayout(header);
     column->addWidget(body, 1);
     pane->addWidget(view);
+    return header;
   };
   game = new GameView;
   Language::onChange(game, [this] { game->update(); });
-  box("Game preview", game);
+  auto header = box("Game preview", game);
+  auto toggle = maximizePreview = new QToolButton;
+  toggle->setObjectName("maximizePreview");
+  toggle->setCheckable(true);
+  toggle->setFocusPolicy(Qt::NoFocus);
+  header->addWidget(toggle);
+  auto describe = [toggle] {
+    const bool expanded = toggle->isChecked();
+    const auto text = loc(expanded ? "Restore preview" : "Maximize preview");
+    toggle->setToolTip(text);
+    toggle->setAccessibleName(text);
+    QPixmap icon(16, 16);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setPen(QColor("#d8e3f5"));
+    if (expanded) {
+      painter.drawRect(5, 2, 9, 9);
+      painter.setBrush(QColor("#20293b"));
+      painter.drawRect(2, 5, 9, 9);
+    } else {
+      painter.drawRect(2, 2, 12, 12);
+      painter.drawLine(2, 4, 14, 4);
+    }
+    painter.end();
+    toggle->setIcon(icon);
+  };
+  describe();
+  Language::onChange(toggle, describe);
+  connect(toggle, &QToolButton::toggled, pane,
+          [pane, describe, outer = QByteArray(), inner = QByteArray(),
+           hidden = QList<QWidget *>()](bool expand) mutable {
+    describe();
+    auto workspace = qobject_cast<QSplitter *>(pane->parentWidget());
+    if (!workspace)
+      return;
+    if (expand) {
+      outer = workspace->saveState();
+      inner = pane->saveState();
+      for (int i = 0; i < workspace->count(); ++i) {
+        auto child = workspace->widget(i);
+        if (child != pane && !child->isHidden())
+          hidden.append(child);
+      }
+      if (!pane->widget(1)->isHidden())
+        hidden.append(pane->widget(1));
+      for (auto child : hidden)
+        child->hide();
+    } else {
+      for (auto child : hidden)
+        child->show();
+      hidden.clear();
+      workspace->restoreState(outer);
+      pane->restoreState(inner);
+    }
+  });
   console->setMaximumHeight(QWIDGETSIZE_MAX);
   console->setLineWrapMode(QPlainTextEdit::WidgetWidth);
   box("Console", console);
@@ -133,7 +194,8 @@ QWidget *BennuPanel::playerPane() {
 
 void BennuPanel::controls(bool busy) {
   if (game) {
-    console->parentWidget()->show();
+    if (!maximizePreview->isChecked())
+      console->parentWidget()->show();
     console->show();
 #ifndef Q_OS_WASM
     if (!busy)
@@ -251,6 +313,10 @@ void BennuPanel::log(QString text) {
   console->horizontalScrollBar()->setValue(0);
 }
 void BennuPanel::finish(int code) {
+#ifdef Q_OS_WASM
+  if (game && running)
+    game->captureFrame();
+#endif
   if (faulted && !code)
     code = 1;
   if (!running && code != 0)
@@ -294,6 +360,8 @@ void BennuPanel::compiled(QByteArray result) {
   }
 #ifdef Q_OS_WASM
   running = runRequested;
+  if (game && running)
+    game->clearFrame();
 #endif
   save->setEnabled(true);
   log(loc("Compilation succeeded."));

@@ -364,6 +364,15 @@ int main(int argc, char **argv) {
   auto game = ide->findChild<QWidget *>("Game preview");
   auto console = ide->findChild<QPlainTextEdit *>("console");
   CHECK(game && game->isVisible() && console && console->isVisible());
+  auto maximize = ide->findChild<QToolButton *>("maximizePreview");
+  CHECK(maximize);
+  auto normal = game->size();
+  maximize->click();
+  CHECK(QTest::qWaitFor([&] { return game->width() > normal.width(); }));
+  CHECK(!console->isVisible() && !tabs->isVisible());
+  maximize->click();
+  CHECK(QTest::qWaitFor([&] { return game->size() == normal; }));
+  CHECK(console->isVisible() && tabs->isVisible());
   if (!tools.isEmpty()) {
     auto run = ide->findChild<QPushButton *>("Run");
     CHECK(run);
@@ -409,6 +418,18 @@ int main(int argc, char **argv) {
         QTest::qWait(20);
       CHECK(run->isEnabled() &&
             console->toPlainText().contains("Exit code: 0"));
+      auto last = game->grab().toImage();
+      bool paddle = false;
+      for (int y = 0; y < last.height(); ++y)
+        for (int x = 0; x < last.width(); ++x) {
+          auto c = last.pixelColor(x, y);
+          paddle |= c.green() > 180 && c.red() < 120 && c.blue() > 120;
+        }
+      CHECK(paddle);
+      maximize->click();
+      CHECK(QTest::qWaitFor([&] { return game->width() > last.width() / last.devicePixelRatio(); }));
+      maximize->click();
+      CHECK(QTest::qWaitFor([&] { return game->grab().toImage() == last; }));
     }
   }
   auto create = ide->findChild<QMenu *>("newDocument");

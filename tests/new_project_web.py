@@ -1,4 +1,5 @@
 """Create a starter project, check IndexedDB and run it in Game Preview."""
+from base64 import b64encode
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as p:
@@ -30,12 +31,62 @@ with sync_playwright() as p:
         };
     })""")
     assert saved == ["My Game", "main.prg", ["assets", "code"]], saved
+    # Check placement from insertion, before Qt's next preview timer tick.
+    page.evaluate("""() => {
+        window.firstPlayerBox = null;
+        const observer = new MutationObserver(() => {
+            const player = document.querySelector('iframe[title="BennuGD"]');
+            if (!player || !player.checkVisibility({opacityProperty: true, visibilityProperty: true})) return;
+            window.firstPlayerBox = player.getBoundingClientRect().toJSON();
+            observer.disconnect();
+        });
+        observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['style']});
+    }""")
     page.keyboard.press("F9")
     player = page.locator('iframe[title="BennuGD"]')
     player.wait_for(state="visible")
+    page.wait_for_function("window.firstPlayerBox !== null")
+    first = page.evaluate("window.firstPlayerBox")
+    assert first["x"] > 850 and first["width"] > 200 and first["y"] > 90, first
     page.wait_for_timeout(1700)
     page.screenshot(path="build-tools/new-project.png")
     assert player.evaluate("f=>f.contentDocument.querySelector('canvas').width") == 320
+    normal = player.bounding_box()
+    page.mouse.click(1336, 136)
+    page.wait_for_function("document.querySelector('iframe[title=BennuGD]').offsetWidth > 1100")
+    page.wait_for_timeout(350)
+    expanded = player.bounding_box()
+    page.screenshot(path="build-tools/max-live.png")
+    assert player.evaluate("f=>f.contentDocument.querySelector('canvas').width") == 320
+    player.content_frame.locator("canvas").click()
+    page.keyboard.press("Escape", delay=250)
+    player.wait_for(state="detached")
+    page.wait_for_timeout(500)
+    page.screenshot(path="build-tools/preview-max.png")
+
+    # Check for the starter program's light text, not the idle F9 hint.
+    def check_frame(box):
+        png = b64encode(page.screenshot(clip=box)).decode()
+        assert page.evaluate("""async png => {
+            const img = new Image();
+            img.src = 'data:image/png;base64,' + png;
+            await img.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+            return pixels.some((v,i) => i % 4 === 0 && v > 210 && pixels[i+1] > 220);
+        }""", png)
+
+    check_frame(expanded)
+    page.mouse.click(1336, 136)
+    page.wait_for_timeout(500)
+    check_frame(normal)
+    page.keyboard.press("F9")
+    player.wait_for(state="visible")
+    page.wait_for_timeout(1200)
     page.mouse.click(1136, 94)
     player.wait_for(state="detached")
     page.wait_for_timeout(400)

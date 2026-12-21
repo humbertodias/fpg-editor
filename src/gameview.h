@@ -7,6 +7,13 @@
 
 class GameView final : public QWidget {
   QTimer timer;
+  QImage frame;
+  QRect bounds() const {
+    auto size = frame.size().scaled(this->size(), Qt::KeepAspectRatio);
+    return QRect(
+        QPoint((width() - size.width()) / 2, (height() - size.height()) / 2),
+        size);
+  }
 #ifndef Q_OS_WASM
   // Replay runs alongside the paused VM. Promote its mapping only after
   // snapshot verification, without truncating either player's live file.
@@ -16,20 +23,13 @@ class GameView final : public QWidget {
   };
   std::unique_ptr<Mapping> live, pending;
   PlayerBuffer *buffer = nullptr;
-  QImage frame;
-  QRect bounds() const {
-    auto size = frame.size().scaled(this->size(), Qt::KeepAspectRatio);
-    return QRect(
-        QPoint((width() - size.width()) / 2, (height() - size.height()) / 2),
-        size);
-  }
   void refresh() {
     if (!buffer)
       return;
     auto &ready = *reinterpret_cast<QAtomicInt *>(&buffer->ready);
     int state = ready.loadAcquire();
     if (state < 0) {
-      closeBuffer();
+      timer.stop();
       return;
     }
     if (state != 1)
@@ -119,17 +119,19 @@ class GameView final : public QWidget {
   void paintEvent(QPaintEvent *) override {
     QPainter painter(this);
     painter.fillRect(rect(), QColor("#090d16"));
-#ifndef Q_OS_WASM
     if (!frame.isNull()) {
       painter.drawImage(bounds(), frame);
       return;
     }
-#endif
     painter.setPen(QColor("#91a6ca"));
     painter.drawText(rect(), Qt::AlignCenter, loc("Run") + "   ·   F9");
   }
 
 public:
+  void clearFrame() {
+    frame = {};
+    update();
+  }
   GameView() {
     setObjectName("Game preview");
     setMinimumSize(150, 96);
@@ -143,12 +145,12 @@ public:
 #ifndef Q_OS_WASM
   ~GameView() override { closeBuffer(); }
   void closeBuffer() {
+    // Consume any frame published between the last timer tick and exit.
+    refresh();
     timer.stop();
     buffer = nullptr;
     live.reset();
     pending.reset();
-    frame = {};
-    update();
   }
   bool prepare(const QString &path, QProcessEnvironment &env) {
     auto mapping = std::make_unique<Mapping>();
@@ -172,6 +174,7 @@ public:
     return true;
   }
   void activate(bool focus) {
+    clearFrame();
     live = std::move(pending);
     buffer = live->data;
     timer.start(16);
@@ -179,5 +182,34 @@ public:
       setFocus();
   }
   void discardPending() { pending.reset(); }
+#else
+  void captureFrame() {
+    // Read the same-origin SDL canvas once, before the VM is released.
+    const auto size = EM_ASM_INT({
+      const c = document.querySelector('iframe[title="BennuGD"]')?.contentDocument?.querySelector('canvas');
+      if (!c || !c.width || !c.height || c.width > 16384 || c.height > 16384 ||
+          c.width * c.height > 4096 * 2160) return 0;
+      return (c.width << 16) | c.height;
+    });
+    if (!size)
+      return;
+    QImage copy(size >> 16, size & 65535, QImage::Format_RGBA8888);
+    if (copy.isNull())
+      return;
+    if (EM_ASM_INT({
+      try {
+        const c = document.querySelector('iframe[title="BennuGD"]').contentDocument.querySelector('canvas');
+        const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        HEAPU8.set(pixels.data, $0);
+        return 1;
+      } catch (error) {
+        console.warn(error);
+        return 0;
+      }
+    }, copy.bits())) {
+      frame = std::move(copy);
+      update();
+    }
+  }
 #endif
 };

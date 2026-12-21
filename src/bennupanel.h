@@ -203,6 +203,7 @@ private:
   QTabWidget *tabs;
   QPointer<PrgPage> source;
   GameView *game = nullptr;
+  QToolButton *maximizePreview = nullptr;
   QPlainTextEdit *console;
   QPushButton *compile, *run, *cancel, *save, *tools;
   QByteArray dcb;

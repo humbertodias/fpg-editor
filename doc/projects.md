@@ -19,6 +19,11 @@ Both versions open `main.prg` at the project root, with empty `code/` and
 `assets/` folders for additional sources and resources. Press **F9** to run
 the greeting in Game Preview and **Stop** to end it.
 
+Use **Maximize preview** in the Game Preview header to fill the workspace
+while keeping the run controls visible. **Restore preview** brings back the
+previous panel layout. When the game exits or you press **Stop**, the last
+frame stays visible until the next run. You can also enlarge this still image.
+
 Right-click a project file or folder to **Rename**, **Move** or **Delete** it.
 Choose `/` to move an item to the project root. The explorer updates open tabs
 and the main program path, preserving unsaved edits during moves and renames.
