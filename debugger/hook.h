@@ -90,7 +90,8 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       trace_statement(r, pc);
     }
     editor_freeze(1);
-    if (arrived) bundle_restore();
+    if (arrived)
+      bundle_restore();
     // Keep small pauses replayable without requiring an explicit pin.
     if (!arrived && !vm_blocked && dcb.data.SGlobal < 65536)
       vm_capture(r, ip, 65536);
@@ -136,13 +137,22 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       printf("@dbg\tPOINT\t%u:%s:%s\n", points[j].owner, points[j].scope,
              points[j].name);
     printf("@dbg\tK\t%u\t%d\n", undo_size, undo_pin);
-    printf("@dbg\tREADS\t");
-    for (unsigned j = 0; j < vm.inputs; j++) {
-      if (j && j % 256 == 0)
-        printf("\n@dbg\tMORE_READS\t");
-      printf("%08x%08x", readings[j].key, readings[j].value);
-    }
-    puts("");
+    // One write per chunk keeps long recordings inexpensive on stdio pipes.
+    static const char digits[] = "0123456789abcdef";
+    unsigned j = 0;
+    do {
+      char chunk[4097];
+      unsigned used = 0;
+      const char *tag = j ? "MORE_READS" : "READS";
+      while (j < vm.inputs && used < 4096) {
+        uint64_t pair = ((uint64_t)readings[j].key << 32) | readings[j].value;
+        for (int shift = 60; shift >= 0; shift -= 4)
+          chunk[used++] = digits[(pair >> shift) & 15];
+        ++j;
+      }
+      chunk[used] = 0;
+      printf("@dbg\t%s\t%s\n", tag, chunk);
+    } while (j < vm.inputs);
     printf("@dbg\tVM\t%u\t%016llx\t%016llx\n", vm_blocked ? 0 : vm.step,
            (unsigned long long)vm.path, (unsigned long long)vm.previous);
     puts("@dbg\tE");

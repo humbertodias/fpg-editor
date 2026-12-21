@@ -49,14 +49,19 @@ struct Replay {
       return false;
     auto obj = QJsonDocument::fromJson(bytes).object();
     auto array = obj.value("events").toArray();
+    const int version = obj.value("version").toInt();
     if (obj.value("format") != "fpg-editor.bennugd.debug" ||
-        obj.value("version").toInt() != 1 || !obj.value("program").isString() ||
+        (version != 1 && version != 2) || !obj.value("program").isString() ||
         array.isEmpty() || array.size() > DebugSession::capacity)
       return false;
     QList<QJsonObject> incoming;
     qint64 previous = 0, time = 0;
-    for (auto item : array) {
-      auto e = item.toObject();
+    for (const auto &item : std::as_const(array))
+      incoming.append(item.toObject());
+    int deltas = 0;
+    qsizetype expanded = 0;
+    for (qsizetype i = 0; i < incoming.size(); ++i) {
+      const auto &e = incoming.at(i);
       auto seq = e.value("seq").toInteger(-1);
       auto ms = e.value("ms").toInteger(-1);
       auto kind = e.value("kind").toString();
@@ -69,6 +74,14 @@ struct Replay {
         return false;
       if (e.contains("vm")) {
         auto vm = e["vm"].toObject();
+        if (vm.contains("baseSeq")) {
+          if (version != 2 || ++deltas > 64)
+            return false;
+          vm = DebugDelta::at(incoming, i);
+          expanded += DebugDelta::size(vm);
+          if (expanded > 23 * 1024 * 1024 * DebugDelta::groupSize)
+            return false;
+        }
         if ((vm.contains("points") &&
              (!vm["points"].isString() ||
               !validPoints(vm["points"].toString()))) ||
@@ -96,7 +109,6 @@ struct Replay {
       }
       previous = seq;
       time = ms;
-      incoming.append(e);
     }
     events = std::move(incoming);
     program = obj.value("program").toString();

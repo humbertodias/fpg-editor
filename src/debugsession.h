@@ -1,5 +1,5 @@
 #pragma once
-#include <QtCore>
+#include "debugdelta.h"
 
 namespace Bennu {
 // An independent copy of the last debug run. Never retain live interpreter
@@ -14,14 +14,31 @@ struct DebugSession {
   QString program;
   QQueue<qint64> snapshots;
   qsizetype vmBytes = 0;
+  qint64 latest = 0;
+  int group = 0;
   static qsizetype vmSize(const QJsonObject &event) {
-    auto vm = event["vm"].toObject();
-    return vm["image"].toString().size() + vm["readings"].toString().size() +
-           vm["bundle"].toString().size();
+    return DebugDelta::size(event["vm"].toObject());
   }
-
+  void compact(const QJsonObject &event) {
+    if (!event.contains("vm"))
+      return;
+    const auto index = latest - (sequence - events.size());
+    if (group && index >= 0 && index < events.size()) {
+      auto &old = events[index];
+      const auto vm = old.value("vm").toObject();
+      auto delta = DebugDelta::encode(vm, event["vm"].toObject(), sequence);
+      if (delta.contains("baseSeq")) {
+        vmBytes += DebugDelta::size(delta) - DebugDelta::size(vm);
+        old["vm"] = delta;
+        metadata["version"] = 2;
+      }
+    }
+    latest = sequence;
+    group = (group + 1) % DebugDelta::groupSize;
+  }
   void begin(QString source, QStringList watches) {
     program = source;
+    latest = group = 0;
     sequence = 0;
     events.clear();
     snapshots.clear();
@@ -50,6 +67,7 @@ struct DebugSession {
       metadata["variableLimitReached"] = true;
     if (events.size() >= capacity)
       vmBytes -= vmSize(events.dequeue());
+    compact(event);
     vmBytes += vmSize(event);
     if (vmBytes > 23 * 1024 * 1024) {
       for (auto &old : events) {
@@ -111,7 +129,7 @@ struct DebugSession {
     for (const auto &event : events)
       array.append(event);
     result["events"] = array;
-    return QJsonDocument(result).toJson();
+    return QJsonDocument(result).toJson(QJsonDocument::Compact);
   }
 };
 } // namespace Bennu

@@ -98,7 +98,7 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
     goto unsupported;
   int random = !strcmp(name, "RAND") && !strcmp(types, "II");
   int key = !strcmp(name, "KEY") && !strcmp(types, "I");
-  int scalar = strspn(types, "I") == strlen(types);
+  int scalar = strspn(types, "IB") == strlen(types);
   int observe =
       scalar && p->type == TYPE_INT &&
       (random || key ||
@@ -119,7 +119,9 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
       vm_named("SET_MODE SET_FPS MAP_NEW MAP_CLEAR MAP_PUT MAP_XPUT MAP_UNLOAD "
                "UNLOAD_MAP UNLOAD_FPG FPG_UNLOAD UNLOAD_FNT FNT_UNLOAD PUT "
                "XPUT PUT_SCREEN CLEAR_SCREEN PUT_PIXEL GET_PIXEL MAP_GET_PIXEL "
-               "MAP_PUT_PIXEL RGB RGBA "
+               "MAP_PUT_PIXEL RGB RGBA NEW_MAP SET_TEXT_COLOR DELETE_TEXT "
+               "DRAWING_MAP DRAWING_COLOR DRAW_BOX DRAW_RECT DRAW_LINE "
+               "DRAW_CIRCLE DRAW_FCIRCLE DELETE_DRAW "
                "SOUND_INIT SOUND_CLOSE PLAY_SONG STOP_SONG PAUSE_SONG "
                "RESUME_SONG SET_SONG_VOLUME PLAY_WAV STOP_WAV PAUSE_WAV "
                "RESUME_WAV SET_WAV_VOLUME UNLOAD_SONG UNLOAD_WAV "
@@ -129,7 +131,9 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
   // arguments. The destination is checked in the reconstructed image.
   int binary = !strcmp(name, "FREAD") &&
                (!strcmp(types, "IV++") || !strcmp(types, "PII"));
-  if (!observe && !asset && !rebuild && !binary)
+  int label = !strcmp(name, "WRITE") &&
+              (!strcmp(types, "IIIIS") || !strcmp(types, "IIIIIS"));
+  if (!observe && !asset && !rebuild && !binary && !label)
     goto unsupported;
   unsigned signature = (unsigned)code ^ vm.step;
   for (int i = 0; i < p->params; i++)

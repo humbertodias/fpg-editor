@@ -176,6 +176,20 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
           python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
 
+      - name: Check out replay examples
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v4
+        with:
+          repository: humbertodias/BennuGD64
+          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          path: build-tools/replay-source
+          sparse-checkout: ports/shared/assets/demos
+          persist-credentials: false
+
+      - name: Verify deterministic replay across game frames
+        if: runner.os == 'Linux'
+        run: python tests/debug_games.py package/bin/bennu/bgdc package/bin/bennu/bgdi-debug build-tools/replay-source/ports/shared/assets/demos build/check_checkpoints
+
       - name: Package Windows
         if: runner.os == 'Windows'
         shell: pwsh

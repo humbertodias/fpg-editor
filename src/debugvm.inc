@@ -55,7 +55,7 @@ bool BennuPanel::compatible(const QJsonObject &vm) const {
          vm["program"] == programId && vm["version"].toInt() == 1 &&
          vm["step"].toInt() > 0 && vm["step"].toInt() <= 1000000 &&
          vm["path"].toString().size() == 16 &&
-         !vm["image"].toString().isEmpty();
+         (!vm["image"].toString().isEmpty() || vm["image"].isArray());
 }
 
 void BennuPanel::rebuildVm(QJsonObject target, bool backward) {

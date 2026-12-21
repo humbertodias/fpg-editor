@@ -226,10 +226,46 @@ pixel, seeks a track to frame 4,321 and inserts text and quit events,
 then checks the entire recaptured bundle. Invalid payloads and writable
 opens must fail without changing project files.
 
+### Incremental history
+
+Each pause still captures a full runtime image. The editor stores those
+images in groups of up to eight. The most recent snapshot in each group
+is complete. For each older image, resource bundle and input log, the
+editor keeps the changed middle plus the lengths of the unchanged prefix
+and suffix when that saves space. The base is always newer, so removing
+old events cannot invalidate the remaining snapshots. Restore follows
+at most seven references.
+
+Sessions containing differences use JSON version 2. Keep the entire file
+when moving a recording between machines. The editor accepts version 1
+files as well. Invalid references, excessive chain lengths and overlapping
+ranges are rejected before a candidate starts. The runtime grows its
+compression buffer as needed up to 12 MiB per player.
+
+### Game replay checks
+
+Run the following from the repository root after building the native tests
+and debugger. The examples come from the BennuGD64 checkout used for the
+runtime. The Linux release job checks out the same pinned revision.
+
+```sh
+python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-debug/bgdi-debug ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
+```
+
+The test captures three successive frames in Tower of Hanoi, the Starfield
+demo and `samples/catch.prg`. It compares the VM, input sequence and device
+bundle after independent restores, then verifies every checkpoint after
+incremental export and import. The reported sizes estimate encoded payload
+storage, excluding UI metadata and heap overhead. Run `check_checkpoints`
+without arguments for eviction, compatibility and malformed recording tests.
+
+In Catch Lights, move with the arrow keys to catch falling lights. A miss
+costs a life. Press Space after game over to restart or Escape to quit.
+
 ### Reviewing recordings
 
 **Replay session** (Alt+Shift+R) opens a read-only copy of the current
-history. **Import session** (Alt+Shift+I) opens a version 1 debug JSON file
+history. **Import session** (Alt+Shift+I) opens a version 1 or 2 debug JSON file
 (up to 32 MiB) in the same viewer. Neither action executes code or replaces
 a live session. Use **Play** with **Reverse** on or off to advance every
 300 ms, step manually, drag the slider or jump to a recorded pause or

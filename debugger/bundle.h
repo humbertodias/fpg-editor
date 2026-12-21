@@ -62,16 +62,35 @@ static int devices(int read) {
          editor_events(read);
 }
 
+// Most pauses contain only a few KiB. Grow the output buffer on demand
+// instead of reserving 12 MiB per player, including the trial player.
+static unsigned packed_capacity;
+static int reserve_packed(unsigned needed) {
+  if (needed > PACK_MAX)
+    return 0;
+  if (needed <= packed_capacity)
+    return 1;
+  unsigned size = packed_capacity ? packed_capacity : 4096;
+  while (size < needed)
+    size = size > PACK_MAX / 2 ? PACK_MAX : size * 2;
+  void *p = realloc(packed, size);
+  if (!p)
+    return 0;
+  packed = p;
+  packed_capacity = size;
+  return 1;
+}
+
 static void bundle_capture(void) {
   end = RAW_MAX;
   if (!devices(0))
     goto reject;
   memcpy(raw, "BRS1", 4);
   memcpy(raw + 4, &assets, 4);
-  if (!packed)
-    packed = malloc(PACK_MAX);
-  uLongf size = PACK_MAX;
-  if (!packed || compress2(packed, &size, raw, cursor, 1) != Z_OK)
+  uLongf size = compressBound(cursor);
+  if (size > PACK_MAX)
+    size = PACK_MAX;
+  if (!reserve_packed(size) || compress2(packed, &size, raw, cursor, 1) != Z_OK)
     goto reject;
   printf("@dbg\tBUNDLE\t%u\t%lu\n", cursor, (unsigned long)size);
   static const char hex[] = "0123456789abcdef";
@@ -97,11 +116,10 @@ static void bundle_fail(void) {
   exit(1);
 }
 static void bundle_part(const char *s) {
-  if (!packed)
-    packed = malloc(PACK_MAX);
   size_t len = strcspn(s, "\r\n");
-  if (!packed || !len || len % 2 || len / 2 > PACK_MAX - incoming ||
-      strspn(s, "0123456789abcdef") != len)
+  if (!len || len % 2 || len / 2 > PACK_MAX - incoming ||
+      strspn(s, "0123456789abcdef") != len ||
+      !reserve_packed(incoming + len / 2))
     bundle_fail();
   for (size_t i = 0; i < len; i += 2) {
     unsigned a = s[i], b = s[i + 1];

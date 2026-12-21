@@ -11,9 +11,13 @@ void BennuPanel::liveReverse(char mode) {
       auto vm = it->value("vm").toObject();
       if (vm["step"].toInt() == machine.step - 1 &&
           vm["path"] == machine.previous && vm["clock"] == machine.buildClock &&
-          machine.readings.startsWith(vm["readings"].toString()) &&
-          compatible(vm))
-        return rebuildVm(vm, true);
+          vm["program"] == programId) {
+        vm = Bennu::DebugDelta::at(session.events,
+                                   session.events.crend() - it - 1);
+        if (compatible(vm) &&
+            machine.readings.startsWith(vm["readings"].toString()))
+          return rebuildVm(vm, true);
+      }
     }
     return rebuildVm({{"step", machine.step - 1},
                       {"path", machine.previous},
@@ -228,7 +232,7 @@ void BennuPanel::replayDialog(Bennu::Replay recording) {
     }
   });
   connect(restore, &QPushButton::clicked, dialog, [=] {
-    auto vm = recording.events.at(to->value() - first)["vm"].toObject();
+    auto vm = Bennu::DebugDelta::at(recording.events, to->value() - first);
     if (!compatible(vm))
       return;
     dialog->accept();
