@@ -1,4 +1,4 @@
-void BennuPanel::recordPause() {
+void BennuPanel::recordPause(QString kind) {
   QJsonArray frames;
   for (int i = 0; i < stack->topLevelItemCount(); ++i) {
     auto item = stack->topLevelItem(i);
@@ -12,13 +12,18 @@ void BennuPanel::recordPause() {
     expressions.append(QJsonObject{{"expression", expression},
                                    {"value", QJsonValue::fromVariant(value)}});
   }
-  session.add("pause", {{"pid", currentId.toInt()},
-                        {"process", processName},
-                        {"file", stopPath},
-                        {"line", stopLine},
-                        {"detail", reason},
-                        {"stack", frames},
-                        {"watches", expressions}});
+  session.add(kind,
+              {{"pid", selectedId.toInt()},
+               {"variables", captured},
+               {"partial", partialSnapshot},
+               {"processes", capturedProcesses},
+               {"process", stack->currentItem() ? stack->currentItem()->text(0)
+                                                : processName},
+               {"file", stopPath},
+               {"line", stopLine},
+               {"detail", reason},
+               {"stack", frames},
+               {"watches", expressions}});
 }
 
 void BennuPanel::exportSession() {
@@ -34,14 +39,25 @@ void BennuPanel::exportSession() {
 namespace {
 QString historyLabel(QString kind) {
   static const QHash<QString, QString> labels = {
-      {"created", "Created"},      {"observed", "Observed"},
-      {"scheduled", "Running"},    {"ended", "Ended"},
-      {"state", "State"},          {"change", "Variable changes"},
-      {"edit", "Edit value"},      {"statement", "Line"},
-      {"pause", "Pause"},          {"gap", "Trace gap"},
-      {"limit", "Variable limit"}, {"output", "Console"},
-      {"completed", "Completed"},  {"stopped", "Stopped."},
-      {"failed", "Failed"},        {"exit", "Exit code: %1"}};
+      {"snapshot", "Snapshot"},
+      {"restore", "Restore snapshot"},
+      {"reverse", "Step back"},
+      {"created", "Created"},
+      {"observed", "Observed"},
+      {"scheduled", "Running"},
+      {"ended", "Ended"},
+      {"state", "State"},
+      {"change", "Variable changes"},
+      {"edit", "Edit value"},
+      {"statement", "Line"},
+      {"pause", "Pause"},
+      {"gap", "Trace gap"},
+      {"limit", "Variable limit"},
+      {"output", "Console"},
+      {"completed", "Completed"},
+      {"stopped", "Stopped."},
+      {"failed", "Failed"},
+      {"exit", "Exit code: %1"}};
   return loc(labels.value(kind, kind));
 }
 QString processStatus(QString value) {
@@ -147,6 +163,12 @@ void BennuPanel::historyDialog() {
   connect(save, &QPushButton::clicked, this, &BennuPanel::exportSession);
   top->addWidget(filter, 1);
   top->addWidget(pid);
+  auto replayButton = new QPushButton(loc("Replay session"));
+  connect(replayButton, &QPushButton::clicked, dialog, [this, dialog] {
+    dialog->accept();
+    symbolCommand("Replay session");
+  });
+  top->addWidget(replayButton);
   top->addWidget(save);
   auto tabsView = new QTabWidget;
   layout->addWidget(tabsView, 1);
@@ -223,7 +245,7 @@ void BennuPanel::historyDialog() {
                  processStatus(e["after"].toString());
       if (e["parentPid"].toInt())
         detail = "↑ #" + QString::number(e["parentPid"].toInt());
-      bool change = kind == "change" || kind == "edit";
+      bool change = Bennu::Replay::delta(kind);
       if (change)
         detail = e["variable"].toString() + "   " + e["before"].toString() +
                  " → " + e["after"].toString();

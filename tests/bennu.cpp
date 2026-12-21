@@ -340,6 +340,60 @@ int main(int argc, char **argv) {
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     page->breakpoints.clear();
+    Bennu::Replay replay;
+    Bennu::DebugSession log;
+    log.begin("test.prg", {});
+    log.add("statement", {});
+    log.add("change", {{"ownerPid", 0},
+                       {"variable", "global.X"},
+                       {"before", "2"},
+                       {"after", "5"}});
+    log.add("gap", {});
+    CHECK(replay.load(log.json()));
+    CHECK(replay.stateAt(0).value("global.X") == "2");
+    CHECK(replay.stateAt(1).value("global.X") == "5");
+    CHECK(replay.stateAt(2).isEmpty());
+    CHECK(!replay.load("{}") &&
+          !replay.load(log.json().replace("before", "missing")));
+    QFile reverse(QFINDTESTDATA("../samples/reverse.prg"));
+    CHECK(reverse.open(QIODevice::ReadOnly));
+    page->setPlainText(QString::fromUtf8(reverse.readAll()));
+    CHECK(command("Debug / Continue") && pause(7));
+    CHECK(command("Step into") && pause(8));
+    CHECK(command("Snapshot") && QTest::qWaitFor([&] {
+            return vars->headerItem()->text(0) == "Snapshot";
+          }));
+    CHECK(command("Step into") && pause(9));
+    CHECK(command("Step into") && pause(10));
+    CHECK(command("Step back") && pause(9));
+    CHECK(command("Restore snapshot") && pause(8));
+    CHECK(command("Replay session"));
+    auto review = parent.findChild<QDialog *>("Replay");
+    CHECK(review);
+    auto marks = review->findChild<QComboBox *>("Snapshot selector");
+    auto baseline = review->findChild<QSpinBox *>("Compare from");
+    auto compared = review->findChild<QTreeWidget *>("Replay variables");
+    CHECK(marks && baseline && compared && marks->count() >= 8);
+    baseline->setValue(marks->itemData(5).toInt());
+    auto score = compared->findItems("global.SCORE", Qt::MatchExactly);
+    CHECK(score.size() == 1 && score.first()->text(1) == "28" &&
+          score.first()->text(2) == "4");
+    auto play = review->findChild<QPushButton *>("Replay play");
+    auto backward = review->findChild<QCheckBox *>("Replay reverse");
+    auto position = review->findChild<QSpinBox *>("Compare to");
+    CHECK(play && backward && position);
+    position->setValue(position->maximum() - 1);
+    play->click();
+    CHECK(QTest::qWaitFor(
+        [&] { return position->value() == position->maximum(); }));
+    backward->click();
+    play->click();
+    CHECK(QTest::qWaitFor(
+        [&] { return position->value() < position->maximum(); }));
+    review->reject();
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    CHECK(console->toPlainText().contains("28"));
     page->setPlainText("program spinning;\nglobal int counter;\nbegin\n loop\n "
                        "counter++;\n end\nend\n");
     CHECK(command("Debug / Continue"));

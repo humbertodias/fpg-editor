@@ -19,9 +19,11 @@ static void editor_remove_point(unsigned index) {
 }
 
 // Drop addresses before BennuGD releases instance storage or reuses a PID.
+static void undo_clear(void);
 static void trace_created(INSTANCE *);
 static void trace_destroyed(INSTANCE *);
 static void editor_destroy(INSTANCE *instance) {
+  undo_clear();
   trace_destroyed(instance);
   unsigned id = LOCDWORD(instance, PROCESS_ID);
   locations[id & 65535] = 0;

@@ -20,12 +20,14 @@ obj = target.with_suffix('.wasm.o' if web else '.o')
 original = src / 'core/bgdrtm/src/interpreter.c'
 code = original.read_text()
 marker = 'trace_sentence     = ptr[1];'
-if code.count(marker) != 1:
+dispatch = 'switch ( *ptr )'
+if code.count(marker) != 1 or code.count(dispatch) != 1:
     raise RuntimeError('Unsupported BennuGD interpreter')
 copy = out / 'interpreter.c'
 copy.write_text('/* Modified for FPG Editor debugging */\n' +
                 code.replace('#include "interpreter_p.h"', '#include "interpreter_p.h"\n#include "hook.h"')
-                .replace(marker, 'editor_sentence(r, ptr[1]);\n                ' + marker))
+                .replace(dispatch, 'undo_before(r, *ptr);\n        ' + dispatch)
+                .replace(marker, 'ptr = editor_sentence(r, ptr);\n                ' + marker))
 
 
 def arguments(line):

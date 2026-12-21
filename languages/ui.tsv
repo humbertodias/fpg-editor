@@ -225,3 +225,14 @@ Completed	Concluído	Completado	Completat	Abgeschlossen	Osatuta	Completato	Volto
 Failed	Falhou	Falló	Ha fallat	Fehlgeschlagen	Huts egin du	Non riuscito	Mislukt
 Trace gap	Lacuna no histórico	Hueco en el historial	Buit a l'historial	Lücke im Verlauf	Hutsunea historian	Interruzione nella traccia	Onderbreking in geschiedenis
 Variable limit	Limite de variáveis	Límite de variables	Límit de variables	Variablenlimit	Aldagai-muga	Limite di variabili	Variabelenlimiet
+Step back	Voltar um passo	Retroceder un paso	Retrocedeix un pas	Schritt zurück	Urrats bat atzera	Passo indietro	Stap terug
+Snapshot	Snapshot	Instantánea	Instantània	Momentaufnahme	Argazkia	Istantanea	Momentopname
+Restore snapshot	Restaurar snapshot	Restaurar instantánea	Restaura la instantània	Momentaufnahme wiederherstellen	Leheneratu argazkia	Ripristina istantanea	Momentopname herstellen
+Import session	Importar sessão	Importar sesión	Importa la sessió	Sitzung importieren	Inportatu saioa	Importa sessione	Sessie importeren
+Replay session	Reproduzir sessão	Reproducir sesión	Reprodueix la sessió	Sitzung wiedergeben	Erreproduzitu saioa	Riproduci sessione	Sessie afspelen
+Reverse unavailable	Retrocesso indisponível	Retroceso no disponible	Retrocedir no disponible	Rücklauf nicht verfügbar	Ezin da atzera egin	Passo indietro non disponibile	Teruggaan niet beschikbaar
+Invalid debug session.	Sessão de depuração inválida.	Sesión de depuración no válida.	Sessió de depuració no vàlida.	Ungültige Debugsitzung.	Arazketa-saio baliogabea.	Sessione di debug non valida.	Ongeldige debugsessie.
+Play	Reproduzir	Reproducir	Reprodueix	Wiedergabe	Erreproduzitu	Riproduci	Afspelen
+Reverse	Inverter sentido	Invertir dirección	Inverteix el sentit	Rückwärts	Atzera	All’indietro	Achteruit
+Changes only	Só alterações	Solo cambios	Només canvis	Nur Änderungen	Aldaketak soilik	Solo modifiche	Alleen wijzigingen
+Set baseline	Definir referência	Fijar referencia	Defineix referència	Referenz festlegen	Ezarri erreferentzia	Imposta riferimento	Referentie instellen

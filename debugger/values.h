@@ -157,6 +157,8 @@ static void editor_format(unsigned kind, const unsigned char *p, char *value) {
 static void editor_snapshot(INSTANCE *, char *, int, int);
 #include "trace.h"
 
+#include "reverse.h"
+
 static void editor_vars(Inspection *, DCB_VAR *, unsigned, unsigned char *,
                         unsigned, const char *, unsigned);
 static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
@@ -199,8 +201,13 @@ static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
     view->changed = 1;
   if (selected && !view->toggle &&
       (!strcmp(view->scope, "private") || !strcmp(view->scope, "public") ||
-       !strcmp(view->scope, "global")))
+       !strcmp(view->scope, "global"))) {
+    if (kind == TYPE_STRING)
+      undo_clear();
+    else
+      undo_write(p, editor_size(type, level, depth));
     view->changed = editor_write(p, kind, view->input);
+  }
   if (point_count || (selected && view->toggle))
     editor_point(view->instance, view->scope, name, p,
                  editor_size(type, level, depth), kind,

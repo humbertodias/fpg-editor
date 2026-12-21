@@ -441,6 +441,47 @@ array elements and structure fields. The export flags saturation with
 as the variables panel. Force-stopping a program can leave processes
 without an end event.
 
+#### Stepping back and replaying sessions
+
+Rebuild the debug runtime for each target before using the live controls.
+Open `samples/reverse.prg`, press F5 and use the following **Code tools**
+commands while paused.
+
+- **Step back** (Alt+F8) returns the running interpreter to the previous
+  recorded statement in the executing process. F8 runs it again.
+- **Snapshot** (F7) marks the current statement for restoration. **Restore
+  snapshot** (Shift+F7) returns to the latest live mark. For example, mark
+  line 8, step twice to line 10 and step back once. SCORE changes from 28
+  to 4. Restore the mark to return ITEMS[1] to 0.
+- New execution replaces the abandoned future in the live undo buffer.
+  The event history keeps both paths. Breakpoint counters, elapsed time and
+  console output remain chronological.
+
+Live reversal restores the instruction pointer, operand stack, numeric
+switch state and tracked numeric writes. It keeps 64 statement entries,
+up to 32 distinct writes per entry and 128 stack words. Process changes,
+calls, FRAME, string operations, unsupported instructions, untracked writes
+and exceeding the write or stack limits clear the buffer. A mark expires
+when its entry leaves the buffer. External effects such as audio and file
+writes cannot be undone.
+
+**Replay session** (Alt+Shift+R) opens a read-only copy of the current
+history. **Import session** (Alt+Shift+I) opens a version 1 debug JSON file
+(up to 32 MiB) in the same viewer. Neither action executes code or replaces
+a live session. Use **Play** with **Reverse** on or off to advance every
+300 ms, step manually, drag the slider or jump to a recorded pause or
+snapshot. The two event numbers select the comparison points. **Set
+baseline** copies the current position into the first field. Filter by
+variable name or enable **Changes only**. Process IDs distinguish local
+values belonging to different instances.
+
+The last 64 captures retain up to 1,024 inspected values each. Pauses
+also record up to 256 processes, stack frames and watches. Replay combines
+snapshots with recorded changes, including changes from live reversal.
+Earlier version 1 files support comparison using available changes alone.
+A dash indicates an unknown or absent value. Trace gaps interrupt inference.
+Exported sessions contain observations only and cannot resume a VM.
+
 #### Managing line breakpoints and logpoints
 
 Open **Code tools → Breakpoints** (Alt+Shift+B) to list line breakpoints,
@@ -540,6 +581,8 @@ Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
+Run `build-tools/env/bin/python tests/reverse.py` to exercise live reversal,
+snapshot restoration, JSON import and continued execution in Chrome.
 Run `build-tools/env/bin/python tests/debug_history.py` to check statement
 order, process lifetimes, variable changes and JSON downloads both during
 a pause and after exit. Run `build-tools/env/bin/python tests/breakpoints.py` to exercise logpoints,

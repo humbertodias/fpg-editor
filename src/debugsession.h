@@ -12,11 +12,13 @@ struct DebugSession {
   qint64 sequence = 0;
   bool recording = false;
   QString program;
+  QQueue<qint64> snapshots;
 
   void begin(QString source, QStringList watches) {
     program = source;
     sequence = 0;
     events.clear();
+    snapshots.clear();
     clock.start();
     recording = true;
     metadata = {{"format", "fpg-editor.bennugd.debug"},
@@ -42,6 +44,16 @@ struct DebugSession {
     if (events.size() >= capacity)
       events.dequeue();
     events.enqueue(event);
+    if (event.contains("variables")) {
+      snapshots.enqueue(sequence);
+      if (snapshots.size() > 64) {
+        auto old = snapshots.dequeue() - (sequence - events.size() + 1);
+        if (old >= 0) {
+          events[old].remove("variables");
+          events[old].insert("partial", true);
+        }
+      }
+    }
   }
   void end(QString status) {
     if (!recording)
@@ -61,11 +73,12 @@ struct DebugSession {
     }
     if (kind == "created" || kind == "observed")
       e["parentPid"] = fields.value(7).toInt();
-    if (kind == "change" || kind == "edit") {
+    if (kind == "change" || kind == "edit" || kind == "restore") {
       e["ownerPid"] = fields.value(7).toInt();
       e["variable"] = fields.value(8);
     }
-    if (kind == "change" || kind == "edit" || kind == "state") {
+    if (kind == "change" || kind == "edit" || kind == "restore" ||
+        kind == "state") {
       e["before"] = fields.value(9);
       e["after"] = fields.value(10);
     }

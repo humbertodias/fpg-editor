@@ -1,7 +1,8 @@
 #include "input.h"
 #include "values.h"
 
-static void editor_sentence(INSTANCE *r, unsigned pc) {
+static int *editor_sentence(INSTANCE *r, int *ip) {
+  unsigned pc = ip[1];
   static char command[65536], input[65536];
   static unsigned targets[128], count;
   unsigned current = LOCDWORD(r, PROCESS_ID);
@@ -10,8 +11,9 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
   unsigned mask = (1u << shift) - 1;
   unsigned file = pc >> shift, line = pc & mask;
   if (!line || file >= dcb.data.NSourceFiles || !dcb.sourcefiles[file])
-    return;
+    return ip;
   const char *path = (const char *)dcb.sourcefiles[file];
+  undo_checkpoint(r, ip);
   trace_statement(r, pc);
   locations[current & 65535] = pc;
   int step = !*command || *command == 's';
@@ -28,7 +30,7 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
     char key[2048];
     if (snprintf(key, sizeof key, "\t%u:%s\t", line, path) >= (int)sizeof key ||
         !strstr(command, key))
-      return;
+      return ip;
     puts("@dbg\tH");
   }
   if (trace_gap) {
@@ -67,6 +69,7 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
     editor_snapshot(selected, edit, toggle, 0);
     if (edit && !toggle)
       trace_compare("edit", selected_id, selected->proc->name, pos);
+    printf("@dbg\tK\t%u\t%d\n", undo_size, undo_pin);
     puts("@dbg\tE");
     fflush(stdout);
     do {
@@ -80,7 +83,28 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
     } while (*input == 'p');
     edit = NULL;
     toggle = 0;
-    if (*input == 'i' || *input == 'f') {
+    if (*input == 'k') {
+      if (undo_size && undo_frame(undo_size - 1)->count)
+        undo_checkpoint(r, ip);
+      undo_pin = (int)undo_size - 1;
+      puts("@dbg\tR\tsnapshot");
+    } else if (*input == 'b' || *input == 'j') {
+      int *restored =
+          undo_restore(r, *input == 'b' ? (int)undo_size - 2 : undo_pin);
+      if (!restored) {
+        puts("@dbg\tR\tblocked");
+        continue;
+      }
+      ip = restored;
+      pc = ip[1];
+      selected = root = r;
+      count = 0;
+      locations[current & 65535] = pc;
+      trace_budget = TRACE_BURST;
+      puts("@dbg\tR\treverse");
+      trace_compare("restore", current, r->proc->name, pc);
+      trace_statement(r, pc);
+    } else if (*input == 'i' || *input == 'f') {
       unsigned id = strtoul(input + 2, NULL, 10);
       INSTANCE *candidate = instance_get(id);
       if (candidate && LOCDWORD(candidate, PROCESS_ID) == id) {
@@ -96,7 +120,7 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
   }
   // A rejected conditional breakpoint must preserve the pending step.
   if (*input == 'r')
-    return;
+    return ip;
   trace_budget = TRACE_BURST;
   strcpy(command, input);
   count = 0;
@@ -107,4 +131,5 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
       frame = frame->called_by;
     }
   }
+  return ip;
 }

@@ -3,6 +3,7 @@
 #include "debughistory.inc"
 #include "debugmanager.inc"
 #include "debugpoints.inc"
+#include "debugreplay.inc"
 #include "debugwatch.inc"
 // The debug runtime sends a snapshot between B and E, then blocks until resume.
 void BennuPanel::initDebugger() {
@@ -116,6 +117,18 @@ bool BennuPanel::debugEvent(const QString &text) {
     session.trace(fields);
     return true;
   }
+  if (type == "K") {
+    reverseDepth = fields.value(2).toInt();
+    canRestore = fields.value(3).toInt() >= 0;
+    return true;
+  }
+  if (type == "R") {
+    reverseEvent = fields.value(2);
+    reason = loc(reverseEvent == "snapshot"  ? "Snapshot"
+                 : reverseEvent == "reverse" ? "Step back"
+                                             : "Reverse unavailable");
+    return true;
+  }
   if (type == "C") {
     currentId = fields.value(2);
     rootId = fields.value(3);
@@ -135,6 +148,9 @@ bool BennuPanel::debugEvent(const QString &text) {
   else if (type == "H")
     hit = true;
   else if (type == "B") {
+    captured = {};
+    capturedProcesses = {};
+    partialSnapshot = false;
     dataPoints.clear();
     expanded.clear();
     for (auto i = groups.begin(); i != groups.end(); ++i)
@@ -158,6 +174,12 @@ bool BennuPanel::debugEvent(const QString &text) {
       stack->setCurrentItem(item);
   } else if (type == "P") {
     int status = fields.value(4).toInt();
+    if (capturedProcesses.size() < 256)
+      capturedProcesses.append(QJsonObject{{"name", fields.value(2)},
+                                           {"pid", fields.value(3).toInt()},
+                                           {"status", status}});
+    else
+      partialSnapshot = true;
     static const QStringList states = {"Dead", "Killed", "Running", "Sleeping",
                                        "Frozen"};
     auto state = (status & 0x8000) ? loc("Waiting")
@@ -174,12 +196,17 @@ bool BennuPanel::debugEvent(const QString &text) {
       item->setFont(0, font);
     }
   } else if (type == "V") {
+    if (captured.size() < 1024)
+      captured[fields.value(2) + "." + fields.value(3)] = fields.value(4);
+    else
+      partialSnapshot = true;
     addValue(fields.value(2), fields.value(3), fields.value(4));
   } else if (type == "X")
     message(loc("Invalid value"));
-  else if (type == "L")
+  else if (type == "L") {
+    partialSnapshot = true;
     new QTreeWidgetItem(variables, QStringList{"…"});
-  else if (type == "E") {
+  } else if (type == "E") {
     paused = true;
     run->setEnabled(false);
     bool newStop = std::exchange(nextStatement, false);
@@ -216,6 +243,9 @@ bool BennuPanel::debugEvent(const QString &text) {
     updateWatches();
     if (newStop)
       recordPause();
+    if (reverseEvent == "snapshot" || reverseEvent == "reverse")
+      recordPause(reverseEvent);
+    reverseEvent.clear();
     debugLocation(stopPath, stopLine);
     console->hide();
     inspector->show();
@@ -275,7 +305,7 @@ void BennuPanel::sendDebug(QByteArray data) {
     return;
   }
   paused = false;
-  if (!QByteArray("ifed").contains(data.at(0))) {
+  if (!QByteArray("ifedbjk").contains(data.at(0))) {
     nextStatement = true;
     reason.clear();
     inspector->hide();

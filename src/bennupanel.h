@@ -1,5 +1,5 @@
 #pragma once
-#include "debugsession.h"
+#include "debugreplay.h"
 #include "prgeditor.h"
 #include "prgindex.h"
 
@@ -26,7 +26,16 @@ private:
   Bennu::DebugSession session;
   void historyDialog();
   void exportSession();
-  void recordPause();
+  void recordPause(QString kind = "pause");
+  void replayDialog(Bennu::Replay recording);
+  void importSession();
+  void liveReverse(char mode);
+  int reverseDepth = 0;
+  bool canRestore = false;
+  QString reverseEvent;
+  QJsonObject captured;
+  QJsonArray capturedProcesses;
+  bool partialSnapshot = false;
   void initDebugger();
   void selectContext(QTreeWidget *, QTreeWidgetItem *);
   void dataBreakpoint(QTreeWidgetItem *);

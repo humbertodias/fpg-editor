@@ -129,6 +129,9 @@ void BennuPanel::controls(bool busy) {
   }
   if (!busy) {
     session.end("stopped");
+    reverseDepth = 0;
+    canRestore = false;
+    reverseEvent.clear();
     debugging = paused = hit = false;
     destination = nullptr;
     reason.clear();

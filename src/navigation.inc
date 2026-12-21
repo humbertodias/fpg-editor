@@ -253,6 +253,19 @@ void BennuPanel::symbolCommand(QString command) {
     }
     return;
   }
+  if (command == "Step back")
+    return liveReverse('b');
+  if (command == "Snapshot")
+    return liveReverse('k');
+  if (command == "Restore snapshot")
+    return liveReverse('j');
+  if (command == "Import session")
+    return importSession();
+  if (command == "Replay session") {
+    if (session.events.isEmpty())
+      return message(loc("No debug session."));
+    return replayDialog({session.program, session.events});
+  }
   if (command == "Execution history")
     return historyDialog();
   if (command == "Export session")
@@ -421,6 +434,11 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Data breakpoint", "Alt+F9"},
     {"Breakpoints", "Alt+Shift+B"},
     {"Edit breakpoint", "Alt+B"},
+    {"Step back", "Alt+F8"},
+    {"Snapshot", "F7"},
+    {"Restore snapshot", "Shift+F7"},
+    {"Import session", "Alt+Shift+I"},
+    {"Replay session", "Alt+Shift+R"},
     {"Execution history", "Alt+Shift+H"},
     {"Export session", "Alt+Shift+E"},
     {"Watches", "Alt+Shift+W"}};
