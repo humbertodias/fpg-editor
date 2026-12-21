@@ -75,6 +75,7 @@ jobs:
           build-tools/env/bin/python tests/animation_web.py
           build-tools/env/bin/python tests/gzip_web.py
           build-tools/env/bin/python tests/archives_web.py
+          build-tools/env/bin/python tests/drag_web.py
           build-tools/env/bin/python tests/vm.py
           build-tools/env/bin/python tests/debug_fault.py
           build-tools/env/bin/python tests/web_profiler.py

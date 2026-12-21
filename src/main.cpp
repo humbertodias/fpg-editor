@@ -5,6 +5,7 @@
 #include "fpg.h"
 #include "history.h"
 #include "import.h"
+#include "spritelist.h"
 #include "imagetransfer.h"
 #include "language.h"
 #include "mapeditor.h"
@@ -276,12 +277,143 @@ class Editor : public QWidget {
     return result;
   }
 
-  void transfer(bool move) {
+  void reorderSelection(int slot) {
+    if (standalone || !isEnabled())
+      return;
+    auto rows = selectedRows();
+    auto order = SpriteList::order(list.count(), rows, slot);
+    if (order.empty() || std::is_sorted(order.begin(), order.end()))
+      return;
+    stop();
+    auto before = doc.data();
+    if (!doc.reorder(order))
+      return;
+    remember(std::move(before));
+    int first = std::find(order.begin(), order.end(), size_t(rows.first())) -
+                order.begin();
+    refresh(first);
+    for (int i = first; i < first + rows.size(); ++i)
+      list.item(i)->setSelected(true);
+    list.scrollToItem(list.item(first));
+  }
+  Editor *tabTarget(QPoint global) const {
+    auto group = tabs();
+    if (!group)
+      return nullptr;
+    auto bar = group->tabBar();
+    if (!bar->isVisible())
+      return nullptr;
+    int index = bar->tabAt(bar->mapFromGlobal(global));
+    auto target = index < 0 ? nullptr : at(group, index);
+    if (!target || target == this || !target->isEnabled() || target->standalone ||
+        !target->doc.bits())
+      return nullptr;
+    return target;
+  }
+  void setupDragging() {
+    list.canDrag = [this] { return !standalone && list.count() > 0; };
+    list.reorderAt = [this](int slot) { reorderSelection(slot); };
+    list.target = [this](QPoint global) -> QPair<QWidget *, QRect> {
+      if (!tabTarget(global))
+        return {};
+      auto bar = tabs()->tabBar();
+      return {bar, bar->tabRect(bar->tabAt(bar->mapFromGlobal(global)))};
+    };
+    list.send = [this](QPoint global, bool move) {
+      if (auto other = tabTarget(global))
+        transfer(move, other);
+    };
+    setAcceptDrops(true);
+  }
+
+  void beginImport() {
+    stop();
+    setEnabled(false);
+    batchStart = doc.data();
+    imported = failed = 0;
+  }
+  void appendImage(const QString &path, const QByteArray &bytes) {
+    if (Images::append(doc, path, bytes))
+      ++imported;
+    else
+      ++failed;
+  }
+  void endImport() {
+    setEnabled(true);
+    if (imported) {
+      remember(std::move(batchStart));
+      refresh(int(doc.sprites().size()) - 1);
+    } else
+      batchStart = {};
+    if (imported || failed)
+      status.setText(loc("Imported: %1    Failed: %2").arg(imported).arg(failed));
+  }
+  FileBatch droppedFiles() {
+    // Resolve the target once. Switching tabs while a browser File is being
+    // read must not redirect the remainder of a batch to another document.
+    auto started = std::make_shared<bool>(false);
+    auto errors = std::make_shared<QStringList>();
+    return {
+        this,
+        [this, started, errors](const QString &path, const QByteArray &bytes) {
+          const auto name = QFileInfo(AssetBytes::basePath(path)).fileName();
+          if (name.endsWith(".fpg", Qt::CaseInsensitive)) {
+            Archive archive;
+            if (!workspace || !archive.open(Bytes(bytes.begin(), bytes.end()))) {
+              errors->append(name);
+              return;
+            }
+            installDocument(std::move(archive), name, false,
+                            AssetBytes::compressed(bytes));
+            return;
+          }
+          if (standalone) {
+            errors->append(name);
+            return;
+          }
+          if (!*started) {
+            if (!isEnabled()) {
+              errors->append(name);
+              return;
+            }
+            if (!doc.bits()) {
+              Archive blank;
+              blank.create(signatures[format.currentIndex()].toStdString());
+              auto empty = blank.data();
+              if (!Images::append(blank, path, bytes)) {
+                errors->append(name);
+                return;
+              }
+              installDocument(std::move(blank), "new.fpg", false, false);
+              beginImport();
+              batchStart = std::move(empty);
+              imported = 1;
+              *started = true;
+              return;
+            }
+            beginImport();
+            *started = true;
+          }
+          appendImage(path, bytes);
+        },
+        [this, started, errors] {
+          if (*started)
+            endImport();
+          if (!errors->isEmpty()) {
+            auto active =
+                workspace ? at(workspace, workspace->currentIndex()) : this;
+            if (active)
+              active->status.setText(
+                  loc("Cannot import: %1").arg(errors->join(", ")));
+          }
+        }};
+  }
+  void transfer(bool move, Editor *preferred = nullptr) {
     stop();
     auto rows = selectedRows();
     if (rows.isEmpty())
       return;
-    auto targets = others();
+    auto targets = preferred ? QList<Editor *>{preferred} : others();
     targets.removeIf([](Editor *target){ return !target->isEnabled(); });
     if (targets.isEmpty()) {
       status.setText(loc("Open or create another FPG first."));
@@ -707,6 +839,17 @@ class Editor : public QWidget {
     moveTo = images->addAction("Move to FPG");
     connect(copyTo,&QAction::triggered,this,[this]{transfer(false);});
     connect(moveTo,&QAction::triggered,this,[this]{transfer(true);});
+    for (bool down : {false, true}) {
+      auto action = images->addAction(down ? "Move down" : "Move up");
+      action->setShortcut(QKeySequence(down ? "Alt+Down" : "Alt+Up"));
+      action->setShortcutContext(Qt::WidgetShortcut);
+      list.addAction(action);
+      connect(action, &QAction::triggered, this, [this, down] {
+        auto rows = selectedRows();
+        if (!standalone && !rows.isEmpty())
+          reorderSelection(down ? rows.last()+2 : rows.first()-1);
+      });
+    }
     paletteAction = edit->addAction("Edit palette…");
     connect(paletteAction, &QAction::triggered, this, &Editor::editPalette);
     paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
@@ -760,7 +903,7 @@ class Editor : public QWidget {
 
   // As a parent of member controls, details must outlive its children.
   QWidget details;
-  QListWidget list;
+  SpriteList list;
   QLabel preview, palette, status;
   QLineEdit name;
   QString filename;
@@ -1144,6 +1287,7 @@ public:
                         "selection plays all."));
     play.setEnabled(false);
     list.setSelectionMode(QAbstractItemView::ExtendedSelection);
+    setupDragging();
     preview.installEventFilter(this);
     preview.setAlignment(Qt::AlignCenter);
     preview.setToolTip(loc("Click to place the active point."));
@@ -1217,28 +1361,10 @@ public:
       b->setEnabled(false);
     syncActions();
     connect(&add, &QPushButton::clicked, this, [this] {
-      stop();
-      setEnabled(false);
-      batchStart = doc.data();
-      imported = failed = 0;
-      chooseFiles(
-          this, FilePicker::Images,
-          [this](const QString &path, const QByteArray &bytes) {
-            if (Images::append(doc, path, bytes))
-              ++imported;
-            else
-              ++failed;
-          },
-          [this] {
-            setEnabled(true);
-            remember(std::move(batchStart));
-            if (imported)
-              refresh(int(doc.sprites().size()) - 1);
-            if (imported || failed)
-              status.setText(QString(loc("Imported: %1    Failed: %2"))
-                                 .arg(imported)
-                                 .arg(failed));
-          });
+      beginImport();
+      chooseFiles(this, FilePicker::Images,
+                  [this](const QString &path, const QByteArray &bytes) {appendImage(path,bytes);},
+                  [this]{endImport();});
     });
     connect(&del, &QPushButton::clicked, this, [this] {
       int i = list.currentRow();
@@ -1288,6 +1414,7 @@ public:
           [button, key = button->text()] { button->setText(loc(key)); });
     }
     captions.push_back([this] {
+      list.setToolTip(loc("Drag to reorder or drop on another FPG tab. Hold Shift to move."));
       animationButton.setToolTip(loc("Animation editor"));
       play.setToolTip(loc("Select multiple images with Shift or Ctrl. A single "
                           "selection plays all."));
@@ -1356,6 +1483,28 @@ class Workspace final : public QTabWidget {
 
 public:
   Workspace() {
+    setAcceptDrops(true);
+    installFileDrops([this](QPoint global) -> FileBatch {
+      auto root = QApplication::activeModalWidget();
+      if (!root)
+        root = this;
+      auto hit = root->childAt(root->mapFromGlobal(global));
+      for (auto widget = hit; widget; widget = widget->parentWidget()) {
+        if (auto editor = dynamic_cast<Editor *>(widget))
+          return editor->isEnabled() ? editor->droppedFiles() : FileBatch{};
+        if (auto bar = qobject_cast<QTabBar *>(widget)) {
+          auto group = qobject_cast<QTabWidget *>(bar->parentWidget());
+          int i = bar->tabAt(bar->mapFromGlobal(global));
+          if (!group || i < 0)
+            return {};
+          auto editor = Editor::at(group, i);
+          return editor && editor->isEnabled() ? editor->droppedFiles() : FileBatch{};
+        }
+        if (widget == root)
+          break;
+      }
+      return {};
+    });
     setDocumentMode(true);
     setTabPosition(South);
     setMovable(true);

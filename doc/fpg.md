@@ -114,6 +114,20 @@ While both tabs and checkpoints remain available, undo or redo in either
 tab updates both. Resolve intervening edits in the other tab first.
 Editing after a linked undo cancels the move's redo in both histories.
 
+### Drag and drop in Qt desktop and WebAssembly
+
+- Drag selected images within the list to the insertion line. The selection
+  keeps its relative order and image codes. The new order is saved in the FPG.
+  Press **Esc** to cancel a drag. For finer adjustments use **Alt+Up** or
+  **Alt+Down** with the list focused, or **Images → Move up / Move down**.
+- Drop the selection on another FPG tab to confirm a copy. To move it,
+  hold **Shift** when releasing the mouse button.
+- Drop local PNG, BMP, JPEG, GIF, ICO or MAP files (including .map.gz) on
+  the editor or directly on a destination FPG tab. With no archive open,
+  the first valid image creates an FPG at the selected depth. Invalid
+  files are skipped. Undo removes the whole batch of imported images.
+- Outside a project, drop .fpg or .fpg.gz files to open them in tabs.
+
 ## Creating archives and previewing animations
 
 - Select the color depth next to **New FPG**. The initial 8-bit palette
