@@ -307,10 +307,12 @@ public:
     tabs->tabBar()->setObjectName("documentBar");
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(7, 6, 7, 6);
-    auto menus = new QMenuBar;
+    auto menus = new QMenuBar(this);
     menus->setNativeMenuBar(false);
     menus->setObjectName("mainMenus");
     layout->addWidget(menus);
+    // Cocoa can leave the widget explicitly hidden after disabling native menus.
+    menus->show();
     auto menu = [menus](QString label) {
       auto popup = Language::menu(menus->addMenu(QString()), label);
       popup->setObjectName(label);
