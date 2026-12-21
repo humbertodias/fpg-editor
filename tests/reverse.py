@@ -1,5 +1,6 @@
 """Check live undo, JSON round-trip and detached replay in Chrome."""
 import json
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -15,10 +16,7 @@ with sync_playwright() as pw:
         page.mouse.click(120,47)
     picker.value.set_files("samples/reverse.prg")
     page.wait_for_timeout(900)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
 
     def step(key):
         page.evaluate("events.length=0")

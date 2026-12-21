@@ -8,7 +8,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE void bennuEvent(int job, int type,
                                                 const char *data, int size) {
   if (job != generation || !currentPanel || !currentPanel->busy())
     return;
-  if(type==3)currentPanel->trialLine(QString::fromUtf8(data,size));
+  if (type == 5) currentPanel->webPause();
+  if (type == 3 || type == 4)
+    currentPanel->webAdapter(type == 4, QByteArray(data, size));
   if (type == 0)
     currentPanel->log(QString::fromUtf8(data, size));
   if (type == 1)
@@ -26,7 +28,7 @@ EM_JS(void, webBennuStart, (int job,const char* json), {
  function emit(type,value){
   if(globalThis.fpgBennu!==task)return;
   if(type===2){_bennuEvent(job,type,0,value);return;}
-  const bytes=(type===0||type===3)?new TextEncoder().encode(value):value;
+  const bytes=(type!==1)?new TextEncoder().encode(value):value;
   const ptr=_malloc(bytes.length+1);
   HEAPU8.set(bytes,ptr);
   _bennuEvent(job,type,ptr,bytes.length);
@@ -103,6 +105,7 @@ void BennuPanel::stop() {
     return;
   if (game && running)
     game->captureFrame();
+  if (debugging && running) dapRequest(process, "disconnect", {{"terminateDebuggee",true}});
   ++generation;
   webBennuStop();
   controls(false);

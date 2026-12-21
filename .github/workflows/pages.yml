@@ -79,6 +79,7 @@ jobs:
           build-tools/env/bin/python tests/new_project_web.py
           build-tools/env/bin/python tests/project.py
           build-tools/env/bin/python tests/ide_web.py
+          build-tools/env/bin/python tests/web_dap.py
           build-tools/env/bin/python tests/vm.py
           build-tools/env/bin/python tests/debug_fault.py
           build-tools/env/bin/python tests/web_profiler.py
@@ -93,6 +94,7 @@ jobs:
           cp -R bennu ../_site/
           test -s ../_site/bennu/bgdi.wasm
           test -s ../_site/bennu/bgdi.js
+          test -s ../_site/bennu/dap.js
 
       - uses: actions/upload-pages-artifact@v4
         with:

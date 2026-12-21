@@ -1,5 +1,6 @@
 """Exercise uninterrupted tracing and JSON downloads from the Qt browser build."""
 import json
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -20,10 +21,7 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Open folder").click()
     picker.value.set_files("samples/navigation")
     page.wait_for_timeout(1100)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
 
     def export():
         with page.expect_download() as saved:

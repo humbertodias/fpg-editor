@@ -462,10 +462,22 @@ of all three tools. An adapter without the profile cannot debug in div-ide.
 For WebAssembly, rebuild the BennuGD64 web package before running
 `scripts/build-qt-web.sh`. Both actions use the same `bgdi.js` and
 `bgdi.wasm`. The browser embeds the SDL canvas and passes `--debug` only
-for a debugging session.
+for a debugging session. Build the web runtime with
+`BENNUGD_ENABLE_DEBUGGER=ON` (the static web default).
+
+The browser uses the same Qt DAP client and `bennuStudio` profile as the
+desktop. The adapter in `web/bennu/dap.js` runs inside each player iframe.
+Same-origin `postMessage` carries one DAP object per message. Only the adapter
+reads VM records or writes VM commands. No native executable, network
+listener or external debugger connection is needed in the browser.
+F9 skips the adapter. During replay the hidden player has its own DAP
+sequence and receives resources in chunks. A failed comparison discards
+that player and leaves the original game paused.
 
 Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
+`build-tools/env/bin/python tests/web_dap.py` to check the handshake,
+source and data breakpoints, stepping, variable edits and exit. Run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
 Run `build-tools/env/bin/python tests/debug_fault.py` to test a fatal stop,

@@ -95,6 +95,8 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
   paused = false;
   trialTimeout.start(30000);
 #ifdef Q_OS_WASM
+  candidate = &replayChannel;
+  candidate->setProperty("replay", true);
   EM_ASM({ globalThis.fpgBennu.stop.trial(); });
 #else
   QFile program(temp->filePath("program.dcb"));
@@ -126,12 +128,6 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
 #endif
 }
 
-#ifdef Q_OS_WASM
-void BennuPanel::trialLine(QString text) {
-  if (text.startsWith("@dbg\t"))
-    trialRecord(text.split('\t'));
-}
-#endif
 void BennuPanel::trialRecord(const QStringList &fields) {
   if (trial.target.isEmpty())
     return;
@@ -155,22 +151,6 @@ void BennuPanel::trialRecord(const QStringList &fields) {
 
     auto bundle =
         QByteArray::fromBase64(trial.target["bundle"].toString().toLatin1());
-#ifdef Q_OS_WASM
-    QByteArray request;
-    for (qsizetype i = 0; i < bundle.size(); i += 16384) {
-      request += "x ";
-      request += bundle.mid(i, 16384).toHex();
-      request += '\n';
-    }
-    request += QByteArray("z ") +
-               QByteArray::number(trial.target["step"].toInt()) + " " +
-               trial.state.buildClock.toLatin1() + "\t" +
-               trial.state.readings.toLatin1() + "\t" +
-               trial.target["rearm"].toString().toUtf8() + "\n";
-    EM_ASM(
-        { globalThis.fpgBennu.stop.seek(UTF8ToString($0)); },
-        request.constData());
-#else
     for (qsizetype i = 0; i < bundle.size(); i += 16384)
       dapRequest(candidate, "bennu/resourceChunk",
                  {{"hex", QString::fromLatin1(bundle.mid(i, 16384).toHex())}});
@@ -180,7 +160,6 @@ void BennuPanel::trialRecord(const QStringList &fields) {
                 {"readings", trial.state.readings},
                 {"points", trial.target["rearm"]}});
 
-#endif
     return;
   }
   if (trial.state.read(fields)) {
@@ -218,6 +197,12 @@ void BennuPanel::finishTrial(bool success) {
   trialTimeout.stop();
   auto result = std::exchange(trial, Trial{});
 #ifdef Q_OS_WASM
+  if (success) {
+    // The candidate iframe becomes the main transport. Keep its sequence.
+    process->setProperty("dapSeq", candidate->property("dapSeq"));
+    process->setProperty("sources", QJsonObject{});
+  }
+  candidate = nullptr;
   EM_ASM(
       { globalThis.fpgBennu ?.stop ?.resolveTrial(Boolean($0)); },
       int(success));

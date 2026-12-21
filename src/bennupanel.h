@@ -15,7 +15,10 @@ public:
   void log(QString text);
   void compiled(QByteArray result);
   void finish(int code);
-  void trialLine(QString text);
+#ifdef Q_OS_WASM
+  void webPause() { pauseProgram(); }
+  void webAdapter(bool replay, const QByteArray &packet);
+#endif
   void jump(QString text);
   void attachCode(PrgPage *);
   QMenu *codeMenu(QWidget *);
@@ -142,8 +145,12 @@ private:
 #ifndef Q_OS_WASM
   void readAdapter(QProcess *, QByteArray &);
   void startAdapter(QProcess *, QString, QString);
-  QJsonObject dapArguments;
+#else
+  QObject mainChannel, replayChannel;
+  QObject *process = &mainChannel, *candidate = nullptr;
 #endif
+  QJsonObject dapArguments;
+  void adapterPacket(QObject *, const QJsonObject &);
   QString runtimePath(PrgPage *) const;
   void debugLocation(QString, int);
   Bennu::Index index;

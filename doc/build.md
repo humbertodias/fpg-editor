@@ -69,6 +69,7 @@ To run the Chrome tests, open a second terminal at the repository root.
 
     build-tools/env/bin/python tests/startup_web.py
     build-tools/env/bin/python tests/ide_web.py
+    build-tools/env/bin/python tests/web_dap.py
     build-tools/env/bin/python tests/browser.py
     build-tools/env/bin/python tests/features.py
     build-tools/env/bin/python tests/menus.py

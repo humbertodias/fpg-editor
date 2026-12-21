@@ -288,11 +288,6 @@ void BennuPanel::jump(QString text) {
 }
 void BennuPanel::log(QString text) {
   text.remove('\r');
-#ifdef Q_OS_WASM
-  if (debugging && running && text.startsWith("@dbg\t") &&
-      debugRecord(text.split('\t')))
-    return;
-#endif
   if (text.size() > 8192)
     text = text.left(8192) + "…";
   if (session.recording && running && !text.startsWith("$ "))
@@ -375,9 +370,7 @@ namespace {
 QString projectFolder(const PrgPage *, QString);
 }
 #endif
-#ifndef Q_OS_WASM
 #include "dap.inc"
-#endif
 #include "debugger.inc"
 static QString tabPath(QWidget *widget) {
   if (auto p = dynamic_cast<PrgPage *>(widget))

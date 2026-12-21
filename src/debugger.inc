@@ -325,26 +325,17 @@ void BennuPanel::resume(char mode) {
 }
 QByteArray BennuPanel::armPoints(char mode) {
   QByteArray data(1, mode);
-#ifdef Q_OS_WASM
-  data += visual->options();
-  data += '\t';
-#else
   dapArguments = visual->dapOptions();
   QJsonObject sources;
-#endif
   armed.clear();
   auto append = [&](QString path, int line, Armed config) {
     if (path.isEmpty() || path.contains('\t') || path.contains('\n'))
       return;
     auto id = QString::number(line) + ":" + path;
     armed[id] = config;
-#ifdef Q_OS_WASM
-    data += id.toUtf8() + "\t";
-#else
     auto lines = sources.value(path).toArray();
     lines.append(QJsonObject{{"line", line}});
     sources[path] = lines;
-#endif
   };
   const auto list = pointList();
   for (auto file = list.cbegin(); file != list.cend(); ++file) {
@@ -372,7 +363,6 @@ QByteArray BennuPanel::armPoints(char mode) {
 #endif
     destination = nullptr;
   }
-#ifndef Q_OS_WASM
   if (paused) {
     // DAP replaces the full list for one source. Clear removed sources
     // explicitly and avoid sending unchanged lists on every step.
@@ -387,7 +377,6 @@ QByteArray BennuPanel::armPoints(char mode) {
                    {{"source", QJsonObject{{"path", it.key()}}},
                     {"breakpoints", it.value()}});
   }
-#endif
   return data + "\n";
 }
 
@@ -415,10 +404,6 @@ void BennuPanel::sendDebug(QByteArray data) {
     run->setToolTip("F6");
     run->setEnabled(true);
   }
-#ifdef Q_OS_WASM
-  EM_ASM(
-      { globalThis.fpgBennu.stop.resume(UTF8ToString($0)); }, data.constData());
-#else
   static const QMap<char, QString> commands = {
       {'c', "continue"},
       {'r', "continue"},
@@ -438,5 +423,4 @@ void BennuPanel::sendDebug(QByteArray data) {
   if (data.front() == 'r')
     args["preserveStep"] = true;
   dapRequest(process, commands.value(data.front()), args);
-#endif
 }

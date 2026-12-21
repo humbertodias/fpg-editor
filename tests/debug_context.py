@@ -1,4 +1,5 @@
 """Run against the Qt WebAssembly build on port 8175."""
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 source = b"""program context_demo; global int score_counter;
@@ -34,10 +35,7 @@ with sync_playwright() as pw:
     picker.value.set_files({"name":"context.prg", "mimeType":"text/plain",
                             "buffer":source})
     page.wait_for_timeout(700)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
 
     def snapshot(action, line=None):
         page.evaluate("events.length=0")
