@@ -39,7 +39,12 @@ export function launch(request, emit) {
       const packet = event.data?.dap;
       if (!packet || !['response','event'].includes(packet.type)) return;
       if (replay && packet.event === 'stopped') trialStop = packet;
+      // Remote edit errors are reported in the DAP response. Avoid opening
+      // a modal dialog over the game for an invalid value from the IDE.
+      if (!replay && packet.event === 'bennu/telemetry' && external.editing())
+        packet.body.records = packet.body.records.filter(([tag]) => tag !== 'X' && tag !== 'Y');
       if (!replay && packet.event !== 'stopped') external.observe(packet);
+      if (!replay && packet.event === 'stopped') external.before(packet.body);
       resumed = false;
       emit(replay ? 4 : 3, JSON.stringify(packet));
       // A filtered breakpoint may have synchronously issued continue.
@@ -101,7 +106,13 @@ export function launch(request, emit) {
       editor?.focus({preventScroll:true});
     }else candidate.remove();
     candidate=null;
-    if (ok && trialStop) external.observe(trialStop);
+    // Qt installs the verified state after resolveTrial returns.
+    const snapshot = trialStop;
+    queueMicrotask(() => {
+      if (stopped) return;
+      if (ok && snapshot) external.observe(snapshot);
+      else external.restoreFailed();
+    });
     trialStop = undefined;
   };
   cleanup.external = external;

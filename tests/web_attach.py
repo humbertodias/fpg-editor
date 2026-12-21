@@ -9,11 +9,13 @@ from web_dap import observe_dap
 
 bridge = Path(sys.argv[1] if len(sys.argv)>1 else '../BennuGD64/tools/vscode/web-attach.js')
 source = b"""program demo;
-global int score;
+global int score; int items[3];
 begin
     score = 1;
     loop
         score += 1;
+        score += 2;
+        score += 3;
         frame;
     end
 end
@@ -47,13 +49,13 @@ class Client:
         assert self.proc.stdout.readline() == b'\r\n'
         return json.loads(self.proc.stdout.read(int(header.split(b':')[1])))
 
-    def response(self):
+    def response(self, expected=True):
         while True:
             p = self.receive()
             if p['type'] == 'event':
                 self.events.append(p)
                 continue
-            assert p['request_seq'] == self.seq and p['success'], p
+            assert p['request_seq'] == self.seq and p['success'] == expected, p
             return p['body']
 
     def request(self, command, **args):
@@ -91,7 +93,10 @@ with sync_playwright() as pw:
     page.mouse.click(353,220)
     for attempt in range(2):
         with Client() as client:
-            client.request('initialize',adapterID='bennugd')
+            capabilities = client.request('initialize',adapterID='bennugd')
+            for feature in ('SetVariable','ConditionalBreakpoints','HitConditionalBreakpoints',
+                            'LogPoints','DataBreakpoints','StepBack'):
+                assert capabilities['supports'+feature]
             client.send('attach', webRoot=str(Path.cwd()))
             code = client.proc.stderr.readline().decode().strip().split()[-1]
             if not attempt:
@@ -108,6 +113,7 @@ with sync_playwright() as pw:
             bp = client.request('setBreakpoints',source={'path':str(Path.cwd()/'demo.prg')},
                                 breakpoints=[{'line':6}])
             assert bp['breakpoints'][0]['verified']
+            assert client.request('setDataBreakpoints',breakpoints=[])['breakpoints']==[]
             client.request('configurationDone')
             stop = client.event('stopped')
             pid = stop['threadId']
@@ -121,6 +127,60 @@ with sync_playwright() as pw:
             values = client.request('variables',variablesReference=ref)['variables']
             score = next(v['value'] for v in values if v['name']=='SCORE')
             assert client.request('evaluate',expression='score',frameId=top['id'])['result']==score
+            if not attempt:
+                def global_scope():
+                    top = client.request('stackTrace',threadId=pid)['stackFrames'][0]
+                    groups = client.request('scopes',frameId=top['id'])['scopes']
+                    return next(s['variablesReference'] for s in groups if s['name']=='global')
+
+                def evaluate(expression):
+                    return client.request('evaluate',expression=expression,context='watch')['result']
+
+                def edit(name, value):
+                    result = client.request('setVariable',variablesReference=ref,name=name,value=value)
+                    assert result['value'] == value, result
+
+                edit('SCORE','10')
+                edit('ITEMS[2]','5')
+                client.send('setVariable',variablesReference=ref,name='SCORE',value='not-a-number')
+                client.response(False)
+                assert evaluate('score') == '10'
+                client.send('evaluate',expression='score / 0')
+                client.response(False)
+                assert evaluate('global.items[score % 4] * (score + 2)') == '60'
+                assert evaluate('score > 9 && score < 20') == '1'
+                location = dict(source={'path':str(Path.cwd()/'demo.prg')})
+                rules = client.request('setBreakpoints',**location,breakpoints=[
+                    {'line':6,'logMessage':'score={score}, double={score * 2}'},
+                    {'line':6,'condition':'score == 16','hitCondition':'==1'},
+                    {'line':7,'condition':'score < 0'},
+                    {'line':8,'logMessage':'passing {score}','hitCondition':'%2'},
+                    {'line':8,'hitCondition':'bad'}])['breakpoints']
+                assert not rules[-1]['verified']
+                client.request('continue',threadId=pid)
+                assert client.event('output')['output'].strip() == 'score=16, double=32'
+                assert client.event('stopped')['hitBreakpointIds'] == [rules[1]['id']]
+                ref = global_scope()
+                info = client.request('dataBreakpointInfo',variablesReference=ref,name='SCORE')
+                assert info['accessTypes'] == ['write'] and info['dataId']
+                data = client.request('setDataBreakpoints',breakpoints=[
+                    {'dataId':info['dataId'],'condition':'score >= 22','accessType':'write'}
+                ])['breakpoints'][0]
+                assert data['verified'], data
+                client.request('continue',threadId=pid)
+                assert client.event('output')['output'].strip() == 'passing 19'
+                hit = client.event('stopped')
+                assert hit['reason']=='data breakpoint' and hit['hitBreakpointIds']==[data['id']], hit
+                assert evaluate('score') == '22'
+                client.request('setDataBreakpoints',breakpoints=[])
+                client.request('stepBack',threadId=pid)
+                assert client.event('stopped')['reason']=='step'
+                assert evaluate('score') == '19'
+                client.request('reverseContinue',threadId=pid)
+                hit = client.event('stopped')
+                assert hit['hitBreakpointIds'] == [rules[1]['id']], hit
+                assert evaluate('score') == '16'
+                client.request('setBreakpoints',**location,breakpoints=[])
             client.request('next',threadId=pid)
             assert client.event('stopped')['reason']=='step'
             client.request('disconnect',terminateDebuggee=False)
@@ -132,4 +192,4 @@ with sync_playwright() as pw:
     page.wait_for_function('n=>dapStops.length>n',arg=before)
     assert not errors, errors
     browser.close()
-    print('Running game attach, breakpoints, inspection, stepping, detach and reattach passed')
+    print('Attach, remote edits, watches, source/data rules, logpoints, reverse and reattach passed')

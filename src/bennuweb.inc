@@ -29,10 +29,41 @@ void BennuPanel::externalCommand(const QJsonObject &args) {
   if (!debugging || !running || !trial.target.isEmpty())
     return;
   const auto action = args["command"].toString();
+  // Only evaluate against the selected frame. Never execute client code.
+  if (action == "evaluate" && paused) {
+    auto result = Bennu::DebugExpression(values, args["expression"].toString()).evaluate();
+    if (result.isValid()) {
+      auto json = QJsonDocument(QJsonArray{QJsonValue::fromVariant(result)})
+                      .toJson(QJsonDocument::Compact);
+      EM_ASM({ globalThis.fpgBennu.result = JSON.parse(UTF8ToString($0))[0]; },
+             json.constData());
+    }
+    return;
+  }
   if (action == "pause")
     return pauseProgram();
   if (!paused)
     return;
+  if (action == "back") {
+    if (!faulted && reverseDepth < 2 && machine.step <= 1)
+      return;
+    liveReverse('b');
+    EM_ASM({ globalThis.fpgBennu.result = Boolean($0); }, int(!paused));
+    return;
+  }
+  if (action == "edit" || action == "toggle") {
+    const auto scope = args["scope"].toString();
+    const auto name = args["name"].toString();
+    const auto value = args["value"].toString();
+    if (faulted || !values.contains(scope.toUpper() + "." + name) ||
+        value.contains('\n') || value.contains('\r') || value.contains(QChar::Null) ||
+        value.toUtf8().size() > 250)
+      return;
+    dapArguments = {{"scope", scope}, {"name", name}, {"value", value}};
+    sendDebug(action == "edit" ? "e" : "d");
+    EM_ASM({ globalThis.fpgBennu.result = true; });
+    return;
+  }
   if (action == "process" || action == "frame") {
     dapArguments = {{"id", args["id"].toInt()}};
     return sendDebug(action == "process" ? "i" : "f");
@@ -55,8 +86,10 @@ EM_JS(void, webBennuStart, (int job,const char* json), {
   const bytes=(type!==1)?new TextEncoder().encode(value):value;
   const ptr=_malloc(bytes.length+1);
   HEAPU8.set(bytes,ptr);
+  if(type===6)task.result=undefined;
   _bennuEvent(job,type,ptr,bytes.length);
   _free(ptr);
+  if(type===6)return task.result;
  }
  import('./bennu/runner.js').then(function(runtime){
   if(globalThis.fpgBennu===task)task.stop=runtime.launch(request,emit);

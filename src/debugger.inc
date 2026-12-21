@@ -268,7 +268,14 @@ bool BennuPanel::debugRecord(const QStringList &fields) {
         armPoints('s');
       bool lineHit = std::exchange(hit, false);
       auto rule = armed.value(QString::number(stopLine) + ":" + stopPath);
-      if (skipPoint(rule) && lineHit) {
+      bool skip = skipPoint(rule) && lineHit;
+#ifdef Q_OS_WASM
+      // Merge both clients before deciding to resume a filtered stop.
+      skip = EM_ASM_INT({
+        return globalThis.fpgBennu.stop.external.filter(Boolean($0), Boolean($1)) ? 1 : 0;
+      }, int(skip), int(lineHit && !rule.key.isEmpty() && !skip));
+#endif
+      if (skip) {
         sendDebug("r\n");
         return true;
       }

@@ -39,6 +39,16 @@ function createBennuAdapter(send, start) {
       case 'F': (view.stackFrames ??= []).push({name:a,id:Number(b),source:{path:c},line:Number(d)}); break;
       case 'V': (view.variables ??= []).push({scope:a,name:b,value:row.slice(3).join('\t')}); break;
       case 'W': case 'L': case 'POINT': (view.metadata ??= []).push(row); break;
+      case 'D':
+        reason = 'data breakpoint';
+        (view.changed ??= []).push([a,b,c].join(':'));
+        records.push(row);
+        break;
+      case 'STEP': view.stepTarget = true; break;
+      case 'K': view.depth = Number(a); records.push(row); break;
+      case 'VM': view.statement = Number(a); records.push(row); break;
+      case 'R': view.reverse = a; records.push(row); break;
+      case 'X': case 'Y': view.rejected = true; records.push(row); break;
       case 'H': reason = 'breakpoint'; break;
       case 'M': reason = 'pause'; break;
       case 'FAULT': fault = a; break;
@@ -51,7 +61,6 @@ function createBennuAdapter(send, start) {
         reason = 'step';
         break;
       default:
-        if (tag === 'D') reason = 'data breakpoint';
         if (!records.length) queueMicrotask(flush);
         records.push(row);
         size += line.length;

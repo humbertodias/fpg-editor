@@ -477,7 +477,7 @@ that player and leaves the original game paused.
 ### Attach an external IDE to the web player
 
 Start the game with F5 in the browser. Use the same sources locally.
-In VS Code with the BennuGD64 extension 0.2.0 or later, open the game root,
+In VS Code with the BennuGD64 extension 0.3.0 or later, open the game root,
 run **BennuGD64: Attach to div-ide in Browser** from the command palette and
 choose **Copy pairing code**. In div-ide select **Debug → External debugger…**
 (Alt+Shift+D), paste the code and accept the browser's localhost permission
@@ -486,9 +486,8 @@ if prompted. Pair only with a trusted IDE. Each code works once for two minutes.
 The connection pauses a running game. Continue, pause, step and inspect
 threads, stack frames and variables from the external IDE. Line breakpoints
 are combined with div-ide's own breakpoints. Editing them while running
-requests a pause. Keep using div-ide for advanced watches, variable edits,
-snapshots, reverse execution, profiling and visual inspection. To detach,
-use Disconnect in the IDE or select the same div-ide menu item again.
+requests a pause. Use div-ide for snapshot management, profiling and visual
+inspection. Disconnect from either IDE to keep the browser game open.
 F9 runs without debug hooks. Use F5 to start a debuggable session.
 
 Other DAP clients can launch the Node.js bridge in BennuGD64's
@@ -497,6 +496,32 @@ that directory. Use an attach configuration with `webRoot` pointing to
 the local game directory and read the pairing code from stderr. The
 browser connects to one loopback WebSocket on the same machine. No
 debugging service runs on the web host. Use HTTPS or a localhost server.
+
+### Remote debugging controls
+
+Use the **Variables** panel to change numeric values, strings, fields or
+array elements. The selected frame determines the scope. VM locals are
+read-only. Use **Watch** or the Debug Console for expressions such as
+`global.items[score % 4] * (score + 2)`. The Qt evaluator supports
+arithmetic, comparisons, logical operators and scope prefixes. It cannot
+call functions or execute assignments. Expressions are limited to 512
+characters.
+
+- Enter `score >= 10 && lives > 0` as a breakpoint condition. Hit counts
+  accept `5`, `==5`, `>=5` and `%5` (every fifth visit).
+- Add a logpoint with `hit {$hit}, score {score}, next {score + 1}`.
+  Literal braces use `{{` and `}}`. A separate matching breakpoint on
+  the same line can still stop the game.
+- In **Variables**, select **Break on Value Change** to watch a write.
+  The VM compares values between statements and supports 32 data points
+  shared with div-ide. Session-specific targets must be reselected after
+  attaching again. Private targets expire with their process.
+- **Step Back** reverses one statement of the active process. Manual edits
+  made at that statement can be undone together with it. **Reverse Continue**
+  searches up to 64 previous statements per request for an external source
+  or data breakpoint. Repeat to search farther when VM history permits.
+  Reverse traversal does not emit logpoints or increment hit counters.
+  Numeric undo and verified VM replay have the same limits as local debugging.
 
 ### Integration tests
 
