@@ -55,13 +55,22 @@ pool_obj = obj.with_name('strings' + obj.name)
 pool_line = next(x for x in commands if 'bgdrtm.dir/strings.c.o -c ' in x)
 run([*arguments(pool_line), '-I', here, '-I', original.parent, '-c', pool, '-o', pool_obj])
 extra = []
-for module, name in [('modules/mod_grproc','mod_grproc'), ('modules/librender','g_frame'), ('modules/librender','g_instance'), ('modules/mod_sound','mod_sound'), ('modules/libgrbase','g_grlib'), ('core/common','files')]:
+for module, name in [('modules/mod_map','mod_map'), ('modules/mod_flic','mod_flic'),
+                     ('modules/mod_wm','mod_wm'), ('modules/libgrbase','g_pal'),
+                     ('modules/mod_grproc','mod_grproc'), ('modules/librender','g_frame'), ('modules/librender','g_instance'), ('modules/mod_sound','mod_sound'), ('modules/libgrbase','g_grlib'), ('core/common','files')]:
     line = next(x for x in commands if f'/{name}.c.o -c ' in x)
     unit = obj.with_name(name + obj.name)
     run([*arguments(line), '-I', here, '-I', src / module, '-c', out / (name + '.c'), '-o', unit])
     extra.append(unit)
-archive = 'core/bgdrtm/src/libbgdrtm.a'
-local = target.with_suffix('.wasm.a' if web else '.a')
-shutil.copyfile(build / archive, local)
-subprocess.run(['emar' if web else 'ar', 'd', local, 'interpreter.c.o', 'dcbr.c.o', 'strings.c.o'], check=True)
-run([obj, reader_obj, pool_obj, *extra, *(local if a == archive else a for a in arguments(link_line)), '-o', target])
+replacements = {}
+for archive, members in {
+    'core/bgdrtm/src/libbgdrtm.a': ['interpreter', 'dcbr', 'strings'],
+    'modules/libgrbase/libgrbase.a': ['g_pal', 'g_grlib'],
+}.items():
+    local = out / (('wasm-' if web else '') + Path(archive).name)
+    shutil.copyfile(build / archive, local)
+    subprocess.run(['emar' if web else 'ar', 'd', local,
+                    *(name + '.c.o' for name in members)], check=True)
+    replacements[archive] = local
+run([obj, reader_obj, pool_obj, *extra,
+     *(replacements.get(a, a) for a in arguments(link_line)), '-o', target])

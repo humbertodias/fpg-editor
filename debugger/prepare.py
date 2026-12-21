@@ -77,6 +77,27 @@ static int editor_execute(INSTANCE *r)"""
         raise RuntimeError('Unsupported GET_REAL_POINT outputs')
     (out / 'mod_grproc.c').write_text(
         '/* Modified for FPG Editor debugging */\nextern void editor_native_move(void);\n' + motion)
+    # Observe individual native output stores, including aliased output
+    # pointers. Keep conditional writes inside their original guards.
+    for unit, expected in [('mod_map',4), ('mod_wm',8), ('mod_flic',9)]:
+        body = (src / 'modules' / unit / (unit + '.c')).read_text()
+        pattern = (r'(?m)^([ \t]*)(\*\( int32_t \* \)bgd_ptr\( params\[\d\] \) = [^;\n]+;)'
+                   if unit == 'mod_map' else
+                   r'(?m)^([ \t]*if \(.*? )(\*\(\( int \* \).*?params\[.*? = [^;\n]+;)')
+        body, count = re.subn(pattern, r'\1{ \2 editor_native_move(); }', body)
+        if count != expected:
+            raise RuntimeError(f"Unsupported {unit} outputs: {count}")
+        (out / (unit + '.c')).write_text(
+            '/* Modified for FPG Editor debugging */\nextern void editor_native_move(void);\n' + body)
+    palette = (src / 'modules/libgrbase/g_pal.c').read_text()
+    start = palette.index('void _get_rgba(')
+    end = palette.index('void _get_rgb(',start)
+    colors,count = re.subn(r'(?m)^([ \t]*)(\( \*[rgb] \) = [^;\n]+;)',
+                           r'\1\2 editor_color_output();',palette[start:end])
+    if count != 6:
+        raise RuntimeError("Unsupported color outputs")
+    (out / 'g_pal.c').write_text('/* Modified for FPG Editor debugging */\n'
+        'extern void editor_color_output(void);\n' + palette[:start] + colors + palette[end:])
     frame = (src / 'modules/librender/g_frame.c').read_text()
     skip = 'if ( jump ) return ;'
     if frame.count(skip) != 1:

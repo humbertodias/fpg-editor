@@ -129,11 +129,44 @@ end
     assert int(stats["MAP_PUT_PIXEL"][0])==3 and "SET_MODE" in stats, stats
     print("Native call counters and stationary pixel changes passed")
 
+    # Every test has disjoint endpoint masks. Only the intermediate
+    # transformation should touch the one-pixel target.
+    def transformed(tx, ty, pixel, move, mode="~^"):
+        game = source[:source.index("    result = collision")]
+        game = game.replace("x = 100;\n    y = 80;", f"x = {tx-1};\n    y = {ty};", 1)
+        game = game.replace("graph, 8, 8, -1", f"graph, {pixel}, 8, -1")
+        game += f"    {move}\n    result = 77;\nend\n"
+        (work / "main.prg").write_text(game)
+        subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work,
+                       check=True, stdout=subprocess.DEVNULL)
+        line = game.splitlines().index("    result = 77;")+1
+        output = run_debug(runtime, work, env, f"c!0,0{mode}\t{line}:main.prg\t\n")
+        assert "@dbg\tVHIT\t" not in output, move
+        return output
+
+    assert "@dbg\tVSWEEP" not in transformed(120,90,8,"x = 140;")
+    for tx, ty, pixel, move, mode in [
+        (120,90,8,"x = 140;","~^*"),
+        (100,74,13,"angle = 180000;","~^"),
+        (110,80,13,"size_x = 300;","~^"),
+        (110,80,13,"size = 300;","~^"),
+    ]:
+        output = transformed(tx,ty,pixel,move,mode)
+        assert output.count("@dbg\tVSTOP\t")==1, move
+        assert field(output,"VSWEEP")[2:4]==[str(tx),str(ty)], move
+        assert "@dbg\tVSHAPE\t" in output
+        print("Transformed sweep passed",move)
+
     # The first store hits the sparse target, the second moves away.
     # No PRG statement or FRAME boundary separates those two stores.
     for expression in ("result = x++ + x--;", "xadvance(45000, 2);",
-                       "advance(4);", "get_real_point(1, &x, &y);"):
+                       "advance(4);", "get_real_point(1, &x, &y);",
+                       "get_point(0,graph,1,&x,&y);",
+                       "get_point(0,graph,1,&x,&x);",
+                       "get_rgb(rgb(101,100,3),&x,&y,&result);"):
         setup = "    angle = 45000;\n" if expression.startswith("advance") else ""
+        if expression.startswith("get_point"):
+            setup = "    set_point(0, graph, 1, 101, 100);\n"
         if expression.startswith("get_real_point"):
             setup = "    set_point(0, graph, 1, 9, 10);\n"
         game = source[:source.index("    result = collision")] + setup + (

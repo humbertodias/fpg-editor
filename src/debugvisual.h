@@ -27,6 +27,9 @@ class DebugVisual final : public QDialog {
   QElapsedTimer segment;
   int interval = 200;
   QCheckBox *continuous = new QCheckBox(loc("Continuous"));
+  QCheckBox *curves = new QCheckBox(loc("Curves"));
+  QStringList transform;
+  QMap<double, QHash<QString, QStringList>> shapes;
   QTreeWidget *native;
   QHash<QString, QTreeWidgetItem *> nativeRows;
   QMap<double, QList<QStringList>> impacts;
@@ -43,12 +46,24 @@ class DebugVisual final : public QDialog {
     for (auto &row : result.sprites) {
       const auto *old = start.value(row[2]);
       if (!old || (*old)[3] != row[3] || (*old)[4] != row[4] ||
-          (*old)[5] != row[5] || (*old)[13] != row[13] || (*old)[14] != row[14])
+          (*old)[5] != row[5] || (*old)[13] != row[13])
         continue;
-      for (int column : {6, 7, 9, 10, 11, 12}) {
+      // A subsegment of a quadratic has its bend scaled by the squared
+      // parameter span. This keeps replay aligned with stored impacts.
+      const bool moving = (*old)[6] != row[6] || (*old)[7] != row[7];
+      double span = (to.fraction ? to.fraction : 1) - from.fraction;
+      for (int column : {6, 7, 9, 10, 11, 12, 14, 15, 16}) {
+        if (column >= row.size() || column >= old->size())
+          continue;
         double a = (*old)[column].toDouble(), b = row[column].toDouble();
-        if (a != b)
-          row[column] = QString::number(qRound64(a + (b - a) * t));
+        double bend = 0;
+        if (column < 14 && moving) {
+          int axis = column < 9 ? column - 6 : (column - 9) % 2;
+          bend = row.value(17 + axis).toDouble() * span * span;
+        }
+        if (a != b || bend != 0)
+          row[column] =
+              QString::number(qRound64(a + (b - a) * t + t * (1 - t) * bend));
       }
     }
     return result;
@@ -163,6 +178,16 @@ class DebugVisual final : public QDialog {
       for (auto it = impacts.cbegin(); it != impacts.cend(); ++it) {
         Scene impact =
             between(latest.axis ? beforeAxis : latest, pending, it.key());
+        const auto geometry = shapes.value(it.key());
+        for (auto &row : impact.sprites) {
+          auto found = geometry.constFind(row[2]);
+          if (found == geometry.cend())
+            continue;
+          const auto &v = found.value();
+          int index = 5;
+          for (int col : {6, 7, 14, 15, 16, 9, 10, 11, 12})
+            row[col] = v[index++];
+        }
         impact.hits = it.value();
         for (const auto &hit : std::as_const(impact.hits)) {
           impact.contacts[hit[2]].append(hit[3]);
@@ -241,6 +266,7 @@ class DebugVisual final : public QDialog {
       return;
     QHash<QString, QPointF> previous;
     const auto &samples = timeline();
+    double previousFraction = 0;
     int end = scene.serial ? scene.serial : serial;
     for (const auto &sample : samples) {
       if (sample.axis && sample.serial != end)
@@ -265,12 +291,22 @@ class DebugVisual final : public QDialog {
         QPen pen(tint, 2);
         pen.setCosmetic(true);
         p.setPen(pen);
-        p.drawLine(previous.value(id), at);
+        double span =
+            (sample.fraction ? sample.fraction : 1) - previousFraction;
+        QPointF bend(r.value(17).toDouble(), r.value(18).toDouble());
+        if (bend.isNull())
+          p.drawLine(previous.value(id), at);
+        else {
+          QPainterPath path(previous.value(id));
+          path.quadTo((previous.value(id) + at + bend * span * span) * 0.5, at);
+          p.drawPath(path);
+        }
         pen.setWidth(4);
         p.setPen(pen);
         p.drawPoint(at);
       }
       previous.swap(current);
+      previousFraction = sample.fraction;
     }
   }
   void draw() {
@@ -306,6 +342,16 @@ class DebugVisual final : public QDialog {
         if (box.isValid())
           p.drawRect(box);
         QPointF at(row[6].toInt(), row[7].toInt());
+        if (focus) {
+          p.save();
+          p.translate(at);
+          p.rotate(-row[14].toDouble() / 1000);
+          p.drawLine(QPointF(),
+                     QPointF(10 * row.value(15).toDouble() / 100, 0));
+          p.drawLine(QPointF(),
+                     QPointF(0, 10 * row.value(16).toDouble() / 100));
+          p.restore();
+        }
         p.drawLine(at - QPointF(3, 0), at + QPointF(3, 0));
         p.drawLine(at - QPointF(0, 3), at + QPointF(0, 3));
       }
@@ -356,7 +402,8 @@ class DebugVisual final : public QDialog {
       auto item = new QTreeWidgetItem(
           sprites, {r[2], r[3], key(r, 4), r[6], r[7], r[8],
                     scene.contacts.value(r[2]).join(", "), bounds, r[13],
-                    QString::number(r[14].toDouble() / 1000)});
+                    QString::number(r[14].toDouble() / 1000), r.value(15) + "%",
+                    r.value(16) + "%"});
       if (r[2] == pid)
         sprites->setCurrentItem(item);
     }
@@ -389,6 +436,8 @@ class DebugVisual final : public QDialog {
 public:
   QByteArray options() const {
     QByteArray motion = continuous->isChecked() ? "~^" : "~";
+    if (continuous->isChecked() && curves->isChecked())
+      motion += "*";
     if (!stopContact->isChecked())
       return isVisible() ? motion : QByteArray();
     return QByteArray("!") + QByteArray::number(first->value()) + "," +
@@ -407,6 +456,9 @@ public:
     continuous->setChecked(true);
     continuous->setObjectName("Continuous");
     bar->addWidget(continuous);
+    curves->setObjectName("Curves");
+    bar->addWidget(curves);
+    connect(continuous, &QCheckBox::toggled, curves, &QWidget::setEnabled);
     bar->addStretch();
     for (auto key : {QString("Debug / Continue"), QString("Pause")}) {
       auto button =
@@ -471,9 +523,9 @@ public:
       tabs->addTab(tree, loc(name));
       return tree;
     };
-    sprites =
-        table("Sprites", {"PID", loc("Process"), loc("File/Map"), "X", "Y", "Z",
-                          loc("Contact PIDs"), "X1, Y1, X2, Y2", "CTYPE", "°"});
+    sprites = table("Sprites", {"PID", loc("Process"), loc("File/Map"), "X",
+                                "Y", "Z", loc("Contact PIDs"), "X1, Y1, X2, Y2",
+                                "CTYPE", "°", loc("Scale X"), loc("Scale Y")});
     maps = table("Maps", {loc("File/Map"), "W", "H", "bpp"});
     maps->setIconSize({40, 40});
     audio = table("Audio", {loc("Channel"), loc("State"), loc("Sample frame"),
@@ -556,7 +608,7 @@ public:
     move(10, 55);
     EM_ASM({
       document.documentElement.style.setProperty("--bennu-visual-width",
-                                                 "30vw");
+                                                 "27vw");
     });
 #endif
     render();
@@ -596,6 +648,8 @@ public:
       delta = false;
       removed.clear();
       impacts.clear();
+      shapes.clear();
+      transform.clear();
     }
     if (t == "VNATIVE") {
       if (f.size() == 7) {
@@ -618,6 +672,15 @@ public:
     } else if (t == "VSOURCE") {
       if (receiving)
         pending.source = f.value(2);
+    } else if (t == "VTRANS") {
+      if (receiving && f.size() == 7)
+        transform = f;
+    } else if (t == "VSHAPE") {
+      if (receiving && f.size() == 14 && f[3].toInt() > 0) {
+        double tHit = double(f[2].toInt()) / f[3].toInt();
+        if (impacts.contains(tHit) && shapes[tHit].size() < 512)
+          shapes[tHit].insert(f[4], f);
+      }
     } else if (t == "VSWEEP") {
       if (receiving && f.size() == 8) {
         int k = f[6].toInt(), n = f[7].toInt();
@@ -672,8 +735,15 @@ public:
         acceptScene();
       }
     } else if (t == "VSPR") {
-      if (receiving && f.size() == 15 && pending.sprites.size() < 512)
-        pending.sprites.append(f);
+      if (receiving && f.size() == 15 && pending.sprites.size() < 512) {
+        auto row = f;
+        if (transform.size() == 7 && transform[2] == f[2])
+          row.append(transform.mid(3));
+        else
+          row.append(QStringList{"100", "100", "0", "0"});
+        pending.sprites.append(row);
+        transform.clear();
+      }
     } else if (t == "VMAP") {
       if (receiving && f.size() >= 7 && pending.maps.size() < 513)
         pending.maps.append(f);

@@ -13,6 +13,9 @@ typedef struct {
   unsigned pid;
   int dx, dy;
   REGION swept;
+  int angle, sx, sy, begin_angle, begin_sx, begin_sy;
+  int bend_x, bend_y, travel;
+  unsigned flags;
 } VisualSprite;
 static VisualSprite visible[512];
 static unsigned visible_count;
@@ -22,14 +25,9 @@ static unsigned visible_count;
 // the source's flags, so give them a private descriptor over read-only pixels.
 static void editor_mask(VisualSprite *s, GRAPH *dest, REGION *clip, int x,
                         int y) {
-  INSTANCE *i = s->instance;
   GRAPH source = *s->map;
-  int sx = LOCINT32(librender, i, GRAPHSIZEX);
-  int sy = LOCINT32(librender, i, GRAPHSIZEY);
-  if (sx == 100 && sy == 100)
-    sx = sy = LOCINT32(librender, i, GRAPHSIZE);
-  int angle = LOCINT32(librender, i, ANGLE);
-  unsigned flags = LOCDWORD(librender, i, FLAGS) & (B_HMIRROR | B_VMIRROR);
+  int sx = s->sx, sy = s->sy, angle = s->angle;
+  unsigned flags = s->flags;
   memset(dest->data, 0, (size_t)dest->pitch * dest->height);
   if (angle || sx != 100 || sy != 100)
     gr_rotated_blit(dest, clip, s->x - x, s->y - y, flags, angle, sx, sy,
@@ -62,6 +60,16 @@ static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r,
           extern void editor_pixel_hit(unsigned, unsigned, int, int, unsigned,
                                        unsigned);
           editor_pixel_hit(a->pid, b->pid, r.x + x, r.y + y, step, steps);
+          if (steps && (a->travel || b->travel)) {
+            VisualSprite *sprites[2] = {a, b};
+            for (int n = 0; n < 2; ++n) {
+              VisualSprite *v = sprites[n];
+              printf("@dbg\tVSHAPE\t%u\t%u\t%u\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%"
+                     "d\t%d\n",
+                     step, steps, v->pid, v->x, v->y, v->angle, v->sx, v->sy,
+                     v->bounds.x, v->bounds.y, v->bounds.x2, v->bounds.y2);
+            }
+          }
           hit = 1;
           break;
         }
@@ -102,6 +110,16 @@ static int clip_axis(int64_t low, int64_t high, int velocity, double *lo,
 }
 
 static VisualSprite along(VisualSprite s, double t) {
+  if (s.travel) {
+    s.x = (int)round(s.x - (1 - t) * s.dx + t * (1 - t) * s.bend_x);
+    s.y = (int)round(s.y - (1 - t) * s.dy + t * (1 - t) * s.bend_y);
+    s.angle = (int)round(s.begin_angle + t * ((double)s.angle - s.begin_angle));
+    s.sx = (int)round(s.begin_sx + t * ((double)s.sx - s.begin_sx));
+    s.sy = (int)round(s.begin_sy + t * ((double)s.sy - s.begin_sy));
+    gr_get_bbox(&s.bounds, &regions[0], s.x, s.y, s.flags, s.angle, s.sx, s.sy,
+                s.map);
+    return s;
+  }
   int x = (int)round(s.x - (1 - t) * s.dx) - s.x;
   int y = (int)round(s.y - (1 - t) * s.dy) - s.y;
   s.x += x;
@@ -136,13 +154,17 @@ static int check_path(VisualSprite *a, VisualSprite *b, unsigned *budget,
     return end;
   int vx = a->dx - b->dx, vy = a->dy - b->dy;
   int steps = abs(vx) > abs(vy) ? abs(vx) : abs(vy);
+  int nonlinear = a->travel || b->travel;
+  if (nonlinear)
+    steps += a->travel + b->travel;
   if (steps < 2)
     return 0;
   double lo = 0, hi = 1;
-  if (!clip_axis((int64_t)b->bounds.x - a->bounds.x2 + vx,
-                 (int64_t)b->bounds.x2 - a->bounds.x + vx, vx, &lo, &hi) ||
-      !clip_axis((int64_t)b->bounds.y - a->bounds.y2 + vy,
-                 (int64_t)b->bounds.y2 - a->bounds.y + vy, vy, &lo, &hi))
+  if (!nonlinear &&
+      (!clip_axis((int64_t)b->bounds.x - a->bounds.x2 + vx,
+                  (int64_t)b->bounds.x2 - a->bounds.x + vx, vx, &lo, &hi) ||
+       !clip_axis((int64_t)b->bounds.y - a->bounds.y2 + vy,
+                  (int64_t)b->bounds.y2 - a->bounds.y + vy, vy, &lo, &hi)))
     return 0;
   // A pair already touching at the start is separating, not entering.
   extern int editor_previous_hit(unsigned, unsigned);
@@ -191,10 +213,11 @@ void editor_collisions(void) {
 // format carries only changed rows, keyed by PID even if list order changes.
 typedef struct {
   unsigned pid;
-  int fields[11];
+  int fields[14];
+  int last_dx, last_dy;
   const void *proc;
   int retained;
-  int origin[11];
+  int origin[14];
 } VisualRow;
 static VisualRow published[2][512];
 static unsigned short slots[2][65536];
@@ -212,7 +235,7 @@ void editor_end_sprites(unsigned count, int delta) {
 }
 
 void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta,
-                   int sweep) {
+                   int sweep, int curves) {
   published[bank_index][slot].pid = 0;
   if (!i->locdata || librender_locals_fixup[GRAPHID].size <= 0)
     return;
@@ -226,7 +249,12 @@ void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta,
   REGION box = {0, 0, -1, -1};
   if (g)
     instance_get_bbox(i, g, &box);
-  int values[11] = {file,
+  int sx = LOCINT32(librender, i, GRAPHSIZEX),
+      sy = LOCINT32(librender, i, GRAPHSIZEY);
+  if (sx == 100 && sy == 100)
+    sx = sy = LOCINT32(librender, i, GRAPHSIZE);
+  unsigned flags = LOCDWORD(librender, i, FLAGS) & (B_HMIRROR | B_VMIRROR);
+  int values[14] = {file,
                     code,
                     x,
                     y,
@@ -236,31 +264,106 @@ void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta,
                     box.x2,
                     box.y2,
                     LOCINT32(librender, i, CTYPE),
-                    LOCINT32(librender, i, ANGLE)};
+                    LOCINT32(librender, i, ANGLE),
+                    sx,
+                    sy,
+                    (int)flags};
   unsigned oldIndex = slots[!bank_index][pid & 65535];
   VisualRow *old = &published[!bank_index][oldIndex];
   int known = oldIndex < previous_count && old->pid == pid;
+  int bend_x = 0, bend_y = 0, last_dx = 0, last_dy = 0;
   if (g && g->data && visible_count < 512 && !region_is_empty(&box)) {
     VisualSprite *v = &visible[visible_count++];
-    *v = (VisualSprite){i, g, box, x, y, values[9], pid, 0, 0, box};
+    *v = (VisualSprite){.instance = i,
+                        .map = g,
+                        .bounds = box,
+                        .x = x,
+                        .y = y,
+                        .type = values[9],
+                        .pid = pid,
+                        .swept = box,
+                        .angle = values[10],
+                        .sx = sx,
+                        .sy = sy,
+                        .flags = flags};
     const int *f = sweep == 3 ? old->origin : old->fields;
-    if (sweep && sweep != 2 && known && old->proc == i->proc && file == f[0] &&
-        code == f[1] && values[9] == f[9] && values[10] == f[10]) {
+    if (known && old->proc == i->proc && file == f[0] && code == f[1] &&
+        values[9] == f[9] && values[13] == f[13] && f[7] >= f[5]) {
+      last_dx = old->last_dx;
+      last_dy = old->last_dy;
       int64_t dx = (int64_t)x - f[2], dy = (int64_t)y - f[3];
-      if (llabs(dx) > 1000000 || llabs(dy) > 1000000)
+      if (sweep && sweep != 2 && (llabs(dx) > 1000000 || llabs(dy) > 1000000))
         puts("@dbg\tVLIMIT");
-      else if (box.x - dx == f[5] && box.y - dy == f[6] &&
-               box.x2 - dx == f[7] && box.y2 - dy == f[8]) {
+      else if (sweep && sweep != 2) {
         v->dx = (int)dx;
         v->dy = (int)dy;
-        if (dx > 0)
-          v->swept.x = f[5];
-        else
-          v->swept.x2 = f[7];
-        if (dy > 0)
-          v->swept.y = f[6];
-        else
-          v->swept.y2 = f[8];
+        // Quadratic bend from the previous direction, projected onto the
+        // normal of the new chord. Bound sagitta to 1/4 chord length.
+        if (curves && (dx || dy) && (last_dx || last_dy)) {
+          double len = hypot(dx, dy);
+          double cross =
+              (dx * last_dy - dy * last_dx) / (len * hypot(last_dx, last_dy));
+          bend_x = (int)round(-dy * cross);
+          bend_y = (int)round(dx * cross);
+        }
+        if (dx || dy) {
+          last_dx = (int)dx;
+          last_dy = (int)dy;
+        }
+        if (bend_x || bend_y || values[10] != f[10] || sx != f[11] ||
+            sy != f[12]) {
+          v->bend_x = bend_x;
+          v->bend_y = bend_y;
+          v->begin_angle = f[10];
+          v->begin_sx = f[11];
+          v->begin_sy = f[12];
+          // Use the farthest possible corner about the actual pivot to
+          // bound both the swept volume and the speed of a rotating pixel.
+          double cx = g->width * .5, cy = g->height * .5;
+          if (g->ncpoints && g->cpoints[0].x != CPOINT_UNDEFINED) {
+            cx = g->cpoints[0].x;
+            cy = g->cpoints[0].y;
+          }
+          double rx = fmax(fabs(cx), fabs(g->width - cx)) + 1;
+          double ry = fmax(fabs(cy), fabs(g->height - cy)) + 1;
+          double radius =
+              hypot(rx * fmax(fabs((double)sx), fabs((double)f[11])),
+                    ry * fmax(fabs((double)sy), fabs((double)f[12]))) /
+                  100 +
+              2;
+          double speed =
+              radius * fabs((double)v->angle - f[10]) * 3.141592653589793 /
+                  180000 +
+              hypot(rx * ((double)sx - f[11]), ry * ((double)sy - f[12])) /
+                  100 +
+              hypot(bend_x, bend_y);
+          double margin = ceil(radius + hypot(bend_x, bend_y) * .25);
+          if (speed > 1000000 || margin > 1000000 ||
+              fabs((double)x) + margin > 2000000 ||
+              fabs((double)y) + margin > 2000000 ||
+              fabs((double)f[2]) + margin > 2000000 ||
+              fabs((double)f[3]) + margin > 2000000 || sx <= 0 || sy <= 0 ||
+              f[11] <= 0 || f[12] <= 0) {
+            puts("@dbg\tVLIMIT");
+            v->dx = v->dy = bend_x = bend_y = 0;
+          } else {
+            v->travel = (int)ceil(speed * 2) + 2;
+            v->swept = (REGION){
+                (int)(fmin(x, f[2]) - margin), (int)(fmin(y, f[3]) - margin),
+                (int)(fmax(x, f[2]) + margin), (int)(fmax(y, f[3]) + margin)};
+          }
+        } else if (box.x - dx == f[5] && box.y - dy == f[6] &&
+                   box.x2 - dx == f[7] && box.y2 - dy == f[8]) {
+          if (dx > 0)
+            v->swept.x = f[5];
+          else
+            v->swept.x2 = f[7];
+          if (dy > 0)
+            v->swept.y = f[6];
+          else
+            v->swept.y2 = f[8];
+        } else
+          v->dx = v->dy = 0;
       }
     }
   }
@@ -273,11 +376,14 @@ void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta,
   row->pid = pid;
   row->proc = i->proc;
   row->retained = 0;
+  row->last_dx = last_dx;
+  row->last_dy = last_dy;
   if (sweep == 2)
     memcpy(row->origin, known ? old->fields : values, sizeof values);
   memcpy(row->fields, values, sizeof values);
   if (delta && same)
     return;
+  printf("@dbg\tVTRANS\t%u\t%d\t%d\t%d\t%d\n", pid, sx, sy, bend_x, bend_y);
   printf("@dbg\tVSPR\t%u\t%.96s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",
          pid, i->proc->name ? i->proc->name : "", file, code, x, y, values[4],
          box.x, box.y, box.x2, box.y2, values[9], values[10]);

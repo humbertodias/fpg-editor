@@ -95,11 +95,13 @@ static void profile_resume(void) {
 #include "native.h"
 extern void editor_maps(void);
 extern void editor_channels(void);
-extern void editor_sprite(INSTANCE *, unsigned, unsigned, int, int);
+extern void editor_sprite(INSTANCE *, unsigned, unsigned, int, int, int);
 extern void editor_end_sprites(unsigned, int);
 extern void editor_collisions(void);
 static double scene_time, maps_time;
+static int reading_scene;
 static void editor_scene(int full) {
+  reading_scene = 1;
   scene_time = trace_clock();
   if (full || scene_time - maps_time >= 500) {
     editor_maps();
@@ -122,7 +124,7 @@ static void editor_scene(int full) {
   INSTANCE *i = first_instance;
   for (; i && count < 512; i = i->next, ++count)
     editor_sprite(i, LOCDWORD(i, PROCESS_ID), count, delta,
-                  scanning_frame && continuous ? native_axis + 1 : 0);
+                  scanning_frame && continuous ? native_axis + 1 : 0, curves);
   editor_end_sprites(count, delta);
   if (i)
     puts("@dbg\tVLIMIT");
@@ -131,6 +133,7 @@ static void editor_scene(int full) {
   if (full)
     native_flush();
   puts("@dbg\tVEND");
+  reading_scene = 0;
 }
 static void profile_sample(int force) {
   if (!profiling || profile_waiting)
@@ -213,6 +216,13 @@ void editor_native_move(void) {
   if (changed || native_axis == 2)
     capture_transition(2);
   native_axis = native_axis == 1 && changed ? 2 : 0;
+}
+// Palette conversion is also used inside debugger previews. Only inspect
+// direct native output arguments, never recurse into scene collection.
+void editor_color_output(void) {
+  if (!reading_scene && native_active &&
+      vm_named("GET_RGB GET_RGBA RGB_GET RGBA_GET", native_active))
+    visual_statement();
 }
 static void visual_store(INSTANCE *r, uintptr_t address) {
   if (!track_motion || profile_waiting)

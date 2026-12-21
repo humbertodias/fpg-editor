@@ -43,7 +43,9 @@ begin
         x = 70;
         xadvance(45000, 2);
         y = 100;
+        size_y = 240;
         x = 270;
+        size_y = 100;
         x = 160;
         angle += 1000;
         frame;
@@ -67,11 +69,12 @@ end
     prefix = "build-tools/visual" if visual else "build-tools/profiler"
     page.screenshot(path=prefix + "-first.png")
     if visual:
-        page.mouse.click(384, 113)  # Break on contact
+        page.mouse.click(485, 79)  # Curved interpolation
+        page.mouse.click(452, 113)  # Break on contact
         page.keyboard.press("F5")
         page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length===2")
         page.wait_for_timeout(300)
-        page.mouse.click(384, 113)  # Allow stepping through re-entry
+        page.mouse.click(452, 113)  # Allow stepping through re-entry
         page.mouse.click(280, 113)  # Next frame
         page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length===3")
         stops = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSTOP\t'))")
@@ -90,6 +93,10 @@ end
             tag => events.filter(s=>s.split('\t')[1]===tag).length)""")
         print("Scene updates, contacts, profiler samples", counts)
         assert counts[0] > counts[2] and counts[1] > 0, counts
+        transforms = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVTRANS\t'))")
+        assert any(row.split("\t")[4]=="240" for row in transforms)
+        assert any(row.split("\t")[6]=="199" for row in transforms), transforms[-10:]
+        assert page.evaluate(r"events.some(s=>s.startsWith('@dbg\tVSHAPE\t'))")
         sprites = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSPR\t'))")
         assert any("\t71\t100\t-5\t" in s for s in sprites), sprites[-5:]
         assert any("\t71\t99\t-5\t" in s for s in sprites), sprites[-5:]

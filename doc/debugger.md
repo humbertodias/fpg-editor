@@ -535,8 +535,8 @@ The debugger never writes interpolated positions to the game.
 - **Observed** marks an overlap at an actual recorded position.
 - **Interpolated** marks a pass-through. Select the row to inspect the
   estimated impact position. The percentage in **Frame** is the fraction
-  of the displacement toward the destination sample. It is not a measured
-  fraction of the frame duration.
+  of the interpolation interval toward the destination sample. It does
+  not measure elapsed frame time.
 - **Continuous** also animates the diagram between samples during replay.
   ADVANCE and XADVANCE use the diagonal between the call's entry and exit.
   Their internal X-only write remains available for inspection. Playback
@@ -544,9 +544,33 @@ The debugger never writes interpolated positions to the game.
 - For teleports, uncheck **Continuous** before resuming. This also turns
   off interpolation during playback. Previously recorded hits are retained.
 
-Sweeps assume linear translation of the same graphic, coordinate type,
-orientation and translated bounds. They do not simulate rotation, shape
-changes or subpixel physics. The scan budget includes 8,192 intermediate
+#### Curves, rotation and scale
+
+Enable **Curves** with **Continuous** before resuming to estimate turns.
+The debugger projects the previous movement direction onto the normal
+of the next segment and uses it to bend a quadratic path. The maximum
+deviation is one quarter of the segment length. The first movement and
+collinear moves stay straight. Curves are off by default because two positions
+alone cannot establish the actual route. Disable them for sharp corners.
+The trail and contact replay use the recorded bend.
+
+Continuous scans also interpolate the raw BennuGD angle in thousandths
+of a degree and positive X and Y scale percentages. A change from 0 to
+360000 represents a full turn. A change from 359000 to 1000 follows the
+numeric difference. The runtime uses SIZE when both SIZE_X and SIZE_Y
+are 100. The **Sprites** table shows effective scale on both axes. Select
+a sprite to see its local axes in the diagram.
+
+For these scans the debugger bounds the motion around the graphic's
+pivot and chooses a probe count from the translation, bend, angular travel
+and scale change. At each probe it recalculates bounds and renders pixel
+masks using the engine. Select an interpolated hit to see the tested bounds,
+position, angle and scale. Diagram frames between hits are visual estimates.
+The scan assumes the same process, graphic, coordinate type and mirror flags.
+It cannot reconstruct arbitrary shape changes or guarantee every subpixel
+contact. Nonpositive scale transitions are unsupported.
+
+The scan budget includes 8,192 intermediate
 probes per scene, a maximum displacement of 1,000,000 pixels per axis
 and up to 32 distinct impact fractions per transition. **Partial scan**
 flags truncated results. Overlaps at a destination remain observed hits.
@@ -565,10 +589,17 @@ The debugger displays up to 1,024 distinct codes.
 The dispatcher checks sprite changes when each call returns. Map writes,
 drawing primitives and control-point changes also request a fresh pixel
 scan, even when the sprite stays still. **Function** in the contact history
-identifies the originating native call when available. ADVANCE, XADVANCE
-and GET_REAL_POINT also expose intermediate axis writes. Temporary changes
-fully undone within other native calls, direct buffer writes and asynchronous
-callbacks may go unobserved. Instrumentation does not make unsupported
+identifies the originating native call when available.
+
+The instrumented runtime also checks sprite state after individual output
+writes in ADVANCE, XADVANCE, GET_REAL_POINT, GET_POINT, RGB and RGBA
+component getters, GET_WINDOW_POS, GET_WINDOW_SIZE, GET_DESKTOP_SIZE
+and FLI_GETINFO. For example, passing the same X variable to both outputs
+of GET_POINT can briefly cause a collision before the second write restores
+the original X. Inspect the earlier sample even if the pause shows clear
+sprites. This records changes to tracked sprite state, not arbitrary native
+memory. Other internal writes, direct buffer edits and asynchronous callbacks
+may go unobserved. Instrumentation does not make unsupported
 native calls safe to restore from a snapshot.
 
 ### Inspection performance
