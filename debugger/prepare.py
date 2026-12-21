@@ -55,6 +55,17 @@ static int editor_execute(INSTANCE *r)"""
         raise RuntimeError("Unsupported runtime diagnostics")
     reader = (runtime / "dcbr.c").read_text().replace(
         'dcb.sourcefiles[n] = 0 ;', 'dcb.sourcefiles[n] = (uint8_t *)strdup(filename);')
+    # Embedded files retain the underlying FILE*. Standalone bytecode
+    # without embedded assets no longer needs its stream after loading.
+    reader = reader.replace('return dcb_load_from( fp, filename, 0 );',
+        """int loaded = dcb_load_from(fp, filename, 0);
+    if (!loaded || !dcb.data.NFiles) file_close(fp);
+    return loaded;""")
+    main = (src / 'core/bgdi/src/main.c').read_text()
+    marker = 'if ( !appexefullpath ) appexefullpath = strdup( "" );'
+    if main.count(marker) != 1:
+        raise RuntimeError('Unsupported runtime executable path setup')
+    main = main.replace(marker, 'free(arg0);\n    ' + marker)
     pool = (runtime / "strings.c").read_text() + '\n#include "pool.h"\n'
     out.mkdir(parents=True, exist_ok=True)
     for module, unit, header in [('librender','g_instance','sprites'), ('mod_sound','mod_sound','devices'), ('libgrbase','g_grlib','surfaces')]:
@@ -119,7 +130,7 @@ static int editor_execute(INSTANCE *r)"""
     }
 ''' + marker)
     (out / 'files.c').write_text('/* Modified for FPG Editor debugging */\n' + files)
-    for name, data in [('interpreter', code), ('dcbr', reader), ('strings', pool)]:
+    for name, data in [('main', main), ('interpreter', code), ('dcbr', reader), ('strings', pool)]:
         (out / (name + '.c')).write_text('/* Modified for FPG Editor debugging */\n' + data)
 
 

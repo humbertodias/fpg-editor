@@ -624,7 +624,7 @@ native calls safe to restore from a snapshot.
 
 The runtime sorts sprite bounds by their left edge and skips disjoint
 intervals before doing pixel tests. Dense stacks of overlapping sprites
-can still exhaust the scan budget. Between complete frames or pauses,
+can still exhaust the scan budget. Between full samples and pauses,
 the runtime sends changed sprite rows and removed process IDs. The editor
 reconstructs each sample before adding it to the review timeline.
 
@@ -633,6 +633,33 @@ measure traffic and elapsed time with 200 stationary sprites and one moving
 sprite. The regression test checks row counts and the final scene. Elapsed
 time includes process startup and protocol collection, excluding compilation
 and Qt rendering.
+
+### Desktop stress and memory checks
+
+Run a longer headless session from the repository root with the following command.
+
+```sh
+python3 tests/debug_soak.py /path/to/bgdc /path/to/bgdi-debug --frames 5400
+```
+
+The game keeps 2,048 workers with sprites alive and creates another 64
+every 30 frames for 15 frames. It targets 60 FPS. The test streams the
+protocol, checks that profiler overflow and partial scans are reported,
+and limits the average number of sprite rows sent per frame. It exercises
+the existing 512-instance inspection limit. Collisions outside the inspected
+set can be missed. The desktop runtime polls for manual pause every 64
+statements and on the first statement after a frame.
+
+The test compares median resident memory in the second and last quarters
+of the run. Growth of 16 MiB or more fails the check. This is a regression
+signal and cannot rule out smaller leaks. On macOS add `--leaks` to compare
+the final pause against a memory graph taken before the first game statement.
+The comparison flags new leaks during play. It excludes allocations already
+present at startup, including DCB metadata. The temporary graph is deleted
+when the test exits. The desktop release workflow runs 360 iterations on
+pushes and pull requests and 5,400 when manually dispatched, with the
+additional leaks comparison on manual macOS runs. Increase `--frames` for
+longer local runs.
 
 ### Redraws during replay
 

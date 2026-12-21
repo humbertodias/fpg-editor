@@ -42,6 +42,7 @@ fi
 cmake --preset "$preset" "${options[@]}" -B build -DBENNUGD_VERSION="$2"
 cmake --build build --parallel 4
 cmake --install build --prefix "$PWD/tools"
+cp instrumented/main.c core/bgdi/src/
 cp instrumented/{interpreter,dcbr,strings}.c instrumented/*.h core/bgdrtm/src/
 cp instrumented/mod_map.c modules/mod_map/
 cp instrumented/mod_flic.c modules/mod_flic/

@@ -73,6 +73,9 @@ typedef struct {
 } EditorCost;
 #define EDITOR_COST_LIMIT 512
 static EditorCost costs[EDITOR_COST_LIMIT + 1];
+// Stable one-based slot indices, with at most 50% hash table occupancy.
+// Keep costs[] addresses valid across nested calls and sample boundaries.
+static unsigned short cost_index[EDITOR_COST_LIMIT * 2];
 static unsigned cost_count, profile_frames;
 static EditorCost *executing;
 static double switched_at, sample_start, cpu_start;
@@ -113,7 +116,9 @@ static void editor_scene(int full) {
     printf("@dbg\tVPOSE\t%u\t%u\n", visual_frame, ++pose_index);
   else if (scanning_frame)
     printf("@dbg\tVFRAME\t%u\n", visual_frame);
-  int delta = scanning_frame == 2;
+  // Full samples and pauses resynchronize the client. Intermediate
+  // frames still run every collision check and send all contact records.
+  int delta = scanning_frame != 0 && !full;
   if (delta)
     puts("@dbg\tVDELTA");
   if (native_active)
@@ -244,6 +249,7 @@ static void visual_store(INSTANCE *r, uintptr_t address) {
 static void profile_frame(void) {
   if (!profiling || profile_waiting)
     return;
+  pause_ticks = 0;
   profile_frames++;
   // Even a one-frame contact must survive UI throttling.
   ++visual_frame;
@@ -262,13 +268,21 @@ static EditorCost *profile_enter(INSTANCE *r) {
   EditorCost *parent = executing;
   profile_charge(trace_clock());
   unsigned pid = (r->proc->flags & PROC_FUNCTION) ? 0 : LOCDWORD(r, PROCESS_ID);
-  unsigned i = 0;
-  while (i < cost_count && (costs[i].pid != pid || costs[i].proc != r->proc))
-    ++i;
+  unsigned mask = EDITOR_COST_LIMIT * 2 - 1;
+  unsigned key = (pid ^ (unsigned)((uintptr_t)r->proc >> 4)) & mask;
+  unsigned i = cost_count;
+  while (cost_index[key]) {
+    unsigned slot = cost_index[key] - 1;
+    if (costs[slot].pid == pid && costs[slot].proc == r->proc) {
+      i = slot;
+      break;
+    }
+    key = (key + 1) & mask;
+  }
   if (i == cost_count && i < EDITOR_COST_LIMIT) {
     costs[i].proc = r->proc;
     costs[i].pid = pid;
-    ++cost_count;
+    cost_index[key] = ++cost_count;
   }
   executing = &costs[i];
   if (!profile_waiting)

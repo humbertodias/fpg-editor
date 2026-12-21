@@ -62,7 +62,10 @@ for module, name in [('modules/mod_map','mod_map'), ('modules/mod_flic','mod_fli
     unit = obj.with_name(name + obj.name)
     run([*arguments(line), '-I', here, '-I', src / module, '-c', out / (name + '.c'), '-o', unit])
     extra.append(unit)
-replacements = {}
+main_obj = obj.with_name('main' + obj.name)
+main_line = next(x for x in commands if 'bgdi.dir/main.c.o -c ' in x)
+run([*arguments(main_line), '-I', src / 'core/bgdi/src', '-c', out / 'main.c', '-o', main_obj])
+replacements = {'core/bgdi/src/CMakeFiles/bgdi.dir/main.c.o': main_obj}
 for archive, members in {
     'core/bgdrtm/src/libbgdrtm.a': ['interpreter', 'dcbr', 'strings'],
     'modules/libgrbase/libgrbase.a': ['g_pal', 'g_grlib'],

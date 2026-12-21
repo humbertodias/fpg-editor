@@ -151,7 +151,9 @@ class DebugVisual final : public QDialog {
   void acceptScene() {
     // The runtime always sends complete contact and audio sets. Sprite
     // updates between frames only replace the specified process rows.
-    if (delta) {
+    if (delta && pending.sprites.isEmpty() && removed.isEmpty()) {
+      pending.sprites = latest.sprites;
+    } else if (delta) {
       auto changes = std::move(pending.sprites);
       pending.sprites = latest.sprites;
       if (!removed.isEmpty())

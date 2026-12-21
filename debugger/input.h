@@ -51,3 +51,15 @@ static int editor_pause_requested(void) {
   return 0;
 }
 #endif
+
+// Avoid a syscall per statement in tight loops. Always poll on the first
+// statement after a frame, even in games with very few statements per frame.
+static unsigned pause_ticks;
+static int editor_poll_pause(void) {
+#ifdef __EMSCRIPTEN__
+  // The browser already throttles yielding and must keep processing events.
+  return editor_pause_requested();
+#else
+  return (pause_ticks++ & 63) == 0 && editor_pause_requested();
+#endif
+}

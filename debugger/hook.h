@@ -61,7 +61,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
     arrived = vm_target && vm.step == vm_target;
     if (vm_target && !arrived) {
       locations[current & 65535] = pc;
-      if (editor_pause_requested())
+      if (editor_poll_pause())
         vm_barrier();
       return ip;
     }
@@ -73,7 +73,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
     for (unsigned j = 0; j < count; j++)
       if (targets[j] == current)
         step = 1;
-    if (editor_pause_requested()) {
+    if (editor_poll_pause()) {
       puts("@dbg\tM");
       step = 1;
     }
