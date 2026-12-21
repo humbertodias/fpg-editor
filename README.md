@@ -1,3 +1,8 @@
+[![Publish web editor](https://github.com/humbertodias/fpg-editor-qt/actions/workflows/pages.yml/badge.svg)](https://github.com/humbertodias/fpg-editor-qt/actions/workflows/pages.yml)
+[![Desktop release](https://github.com/humbertodias/fpg-editor-qt/actions/workflows/release.yml/badge.svg)](https://github.com/humbertodias/fpg-editor-qt/actions/workflows/release.yml)
+[![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-blue?logo=bookstack)](https://deepwiki.com/humbertodias/fpg-editor-qt)
+![GitHub all releases](https://img.shields.io/github/downloads/humbertodias/fpg-editor-qt/total)
+
 # FPG Editor Qt
 
 FPG Editor Qt is a C++17 and Qt 6 port of the Lazarus FPG Editor.
