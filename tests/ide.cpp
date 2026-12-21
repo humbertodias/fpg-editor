@@ -1,0 +1,247 @@
+#include "prgeditor.h"
+#include "projectasset.h"
+#include <QtTest>
+#include <iostream>
+
+#define CHECK(x)                                                               \
+  do {                                                                         \
+    if (!(x)) {                                                                \
+      std::cerr << __LINE__ << " failed " << #x << "\n";                       \
+      return 1;                                                                \
+    }                                                                          \
+  } while (false)
+int main(int argc, char **argv) {
+  QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+  QApplication app(argc, argv);
+  QTemporaryDir dir;
+  CHECK(dir.isValid());
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+  const auto tools = qEnvironmentVariable("TEST_BENNU_DIR");
+  if (!tools.isEmpty()) {
+    qputenv("PATH", tools.toLocal8Bit() + QDir::listSeparator().toLatin1() +
+                        qgetenv("PATH"));
+    // A preview run must explicitly select its own headless video driver.
+    qputenv("SDL_VIDEO_DRIVER", "invalid-host-driver");
+    qputenv("SDL_AUDIO_DRIVER", "dummy");
+  }
+  QStringList assets = {"demo32.fpg", "demo32.map", "letters.fnt",
+                        "letters32.fnx"};
+  for (auto name : assets)
+    CHECK(QFile::copy("samples/" + name, dir.filePath(name)));
+  CHECK(QFile::copy("samples/catch.prg", dir.filePath("main.prg")));
+  QFile file(dir.filePath("main.prg"));
+  CHECK(file.open(QIODevice::ReadOnly));
+  QTemporaryDir parent;
+  CHECK(parent.isValid());
+  auto maker = openIde();
+  auto action = maker->findChild<QAction *>("newProject");
+  CHECK(action);
+  action->trigger();
+  auto name = maker->findChild<QLineEdit *>("projectNameInput");
+  auto location = maker->findChild<QLineEdit *>("projectParent");
+  CHECK(name && location);
+  location->setText(parent.path());
+  name->setText("../invalid");
+  QTest::keyClick(name, Qt::Key_Return);
+  CHECK(name->isVisible());
+  name->setText("My Game");
+  QTest::keyClick(name, Qt::Key_Return);
+  QTest::qWait(50);
+  QDir gameDir(parent.filePath("My Game"));
+  CHECK(gameDir.exists("code") && gameDir.exists("assets"));
+  QFile entry(gameDir.filePath("main.prg"));
+  CHECK(entry.open(QIODevice::ReadWrite));
+  CHECK(entry.readAll().contains("Hello from div-ide!"));
+  CHECK(entry.write("// keep") == 7);
+  entry.close();
+  auto createdTree = maker->findChild<QTreeWidget *>("projectFiles");
+  auto docs = maker->findChild<QTabWidget *>("documents");
+  CHECK(createdTree && docs && docs->tabText(docs->currentIndex()) == "main.prg");
+  CHECK(createdTree->topLevelItem(0)->childCount() == 2);
+  CHECK(createdTree->topLevelItem(1)->childCount() == 1);
+  auto folderAction = [&](QString path, int index) {
+    for (QTreeWidgetItemIterator it(createdTree); *it; ++it) {
+      if ((*it)->data(0, Qt::UserRole).toString() != path)
+        continue;
+      createdTree->customContextMenuRequested(createdTree->visualItemRect(*it).center());
+      auto popup = qobject_cast<QMenu *>(app.activePopupWidget());
+      if (!popup || popup->actions().size() <= index)
+        return false;
+      popup->actions()[index]->trigger();
+      popup->close();
+      return true;
+    }
+    return false;
+  };
+  CHECK(folderAction("code/", 0));
+  auto filename = maker->findChild<QInputDialog *>();
+  CHECK(filename);
+  filename->setTextValue("helper.inc");
+  filename->accept();
+  QTest::qWait(50);
+  CHECK(gameDir.exists("code/helper.inc"));
+  CHECK(docs->tabText(docs->currentIndex()) == "helper.inc");
+  CHECK(folderAction("assets/", 1));
+  auto picker = maker->findChild<QFileDialog *>();
+  CHECK(picker && picker->fileMode() == QFileDialog::ExistingFiles);
+  picker->setDirectory(dir.path());
+  QTest::qWait(100);
+  auto edit = picker->findChild<QLineEdit *>("fileNameEdit");
+  CHECK(edit);
+  edit->setText(R"("demo32.map" "demo32.fpg")");
+  CHECK(picker->selectedFiles().size() == 2);
+  static_cast<QDialog *>(picker)->accept();
+  QTest::qWait(50);
+  QFile imported(gameDir.filePath("assets/demo32.map"));
+  QFile original(dir.filePath("demo32.map"));
+  CHECK(imported.open(QIODevice::ReadOnly) && original.open(QIODevice::ReadOnly));
+  CHECK(gameDir.exists("assets/demo32.fpg"));
+  CHECK(imported.readAll() == original.readAll());
+  CHECK(folderAction("assets/", 0));
+  auto duplicate = maker->findChild<QInputDialog *>();
+  CHECK(duplicate);
+  duplicate->setTextValue("demo32.map");
+  duplicate->accept();
+  QTest::qWait(50);
+  auto warning = maker->findChild<QMessageBox *>();
+  CHECK(warning);
+  warning->accept();
+  CHECK(imported.seek(0) && original.seek(0));
+  CHECK(imported.readAll() == original.readAll());
+  CHECK(createdTree->findItems("demo32.map", Qt::MatchRecursive).size() == 1);
+  action->trigger();
+  name = maker->findChild<QLineEdit *>("projectNameInput");
+  CHECK(name);
+  maker->findChild<QLineEdit *>("projectParent")->setText(parent.path());
+  name->setText("My Game");
+  QTest::keyClick(name, Qt::Key_Return);
+  CHECK(name->isVisible() && entry.open(QIODevice::ReadOnly));
+  CHECK(entry.readAll().endsWith("// keep"));
+  QTest::keyClick(name, Qt::Key_Escape);
+  maker->close();
+  QTest::qWait(30);
+  auto single = openIde({file.fileName()});
+  QTest::qWait(100);
+  auto singleTree = single->findChild<QTreeWidget *>("projectFiles");
+  auto singleTabs = single->findChild<QTabWidget *>("documents");
+  CHECK(singleTabs && singleTabs->count() == 1 && singleTree);
+  CHECK(singleTree->topLevelItem(0)->childCount() == 1);
+  CHECK(singleTree->topLevelItem(1)->childCount() == 0);
+  singleTabs->tabCloseRequested(0);
+  QTest::qWait(50);
+  CHECK(singleTabs->count() == 0);
+  single->close();
+  QTest::qWait(30);
+  auto selected =
+      openIde({dir.filePath("demo32.fpg"), dir.filePath("letters.fnt")});
+  QTest::qWait(100);
+  auto selectedTree = selected->findChild<QTreeWidget *>("projectFiles");
+  auto selectedTabs = selected->findChild<QTabWidget *>("documents");
+  CHECK(selectedTabs && selectedTabs->count() == 2 && selectedTree);
+  CHECK(selectedTree->topLevelItem(0)->childCount() == 0);
+  CHECK(selectedTree->topLevelItem(1)->childCount() == 2);
+  selectedTabs->tabCloseRequested(1);
+  selectedTabs->tabCloseRequested(0);
+  QTest::qWait(50);
+  CHECK(selectedTabs->count() == 0);
+  selected->close();
+  QTest::qWait(30);
+  auto ide = openIde();
+  auto open = ide->findChild<QToolButton *>("openDocument");
+  CHECK(open && open->menu());
+  auto folder = open->menu()->findChild<QAction *>("openProjectFolder");
+  CHECK(folder);
+  folder->trigger();
+  auto chooser = ide->findChild<QFileDialog *>();
+  CHECK(chooser && chooser->fileMode() == QFileDialog::Directory);
+  chooser->setDirectory(dir.path());
+  QTest::qWait(60);
+  static_cast<QDialog *>(chooser)->accept();
+  // The offscreen platform has no window manager to reactivate the parent.
+  ide->activateWindow();
+  CHECK(QTest::qWaitForWindowActive(ide));
+  QTest::qWait(120);
+  CHECK(ide && ide->windowTitle() == "div-ide");
+  CHECK(!app.activeModalWidget() && ide->isVisible() && ide->isWindow());
+  auto tree = ide->findChild<QTreeWidget *>("projectFiles");
+  auto tabs = ide->findChild<QTabWidget *>("documents");
+  CHECK(tree && tabs && tree->topLevelItemCount() == 2 && tabs->count() == 1);
+  for (auto name : assets + assets) {
+    auto items = tree->findItems(name, Qt::MatchExactly | Qt::MatchRecursive);
+    CHECK(items.size() == 1);
+    auto item = items.front();
+    tree->scrollToItem(item);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, {},
+                      tree->visualItemRect(item).center());
+    QTest::qWait(40);
+    auto asset = dynamic_cast<AssetTab *>(tabs->currentWidget());
+    CHECK(asset && asset->path == dir.filePath(name) && asset->widget());
+  }
+  CHECK(tabs->count() == 5);
+  auto game = ide->findChild<QWidget *>("Game preview");
+  auto console = ide->findChild<QPlainTextEdit *>("console");
+  CHECK(game && game->isVisible() && console && console->isVisible());
+  if (!tools.isEmpty()) {
+    auto run = ide->findChild<QPushButton *>("Run");
+    CHECK(run);
+    for (bool debug : {false, true}) {
+      if (debug) {
+        tabs->setCurrentIndex(0);
+        auto inspector = ide->findChild<QSplitter *>("Debug panes");
+        CHECK(inspector);
+        QTest::keyClick(ide, Qt::Key_F5);
+        CHECK(QTest::qWaitFor([&] { return inspector->isVisible(); }, 10000));
+        QTest::keyClick(ide, Qt::Key_F5);
+      } else
+        run->click();
+      bool frame = false;
+      for (int i = 0; i < 500 && !frame; i++) {
+        QTest::qWait(20);
+        auto img = game->grab().toImage();
+        for (int x = 0; x < img.width(); x += 2)
+          for (int y = 0; y < img.height(); y += 2) {
+            auto c = img.pixelColor(x, y);
+            if (c.green() > 180 && c.red() < 120 && c.blue() > 120)
+              frame = true;
+          }
+      }
+      if (!frame)
+        std::cerr << console->toPlainText().toStdString();
+      CHECK(frame);
+      auto player = ide->findChild<QProcess *>();
+      CHECK(player &&
+            player->processEnvironment().value("SDL_VIDEO_DRIVER") == "dummy");
+      CHECK(player->processEnvironment().contains("FPG_PLAYER_FILE"));
+      CHECK(player->program().contains(debug ? "bgdi-debug" : "bgdi"));
+      if (debug) {
+        auto stop = ide->findChild<QPushButton *>("Stop");
+        CHECK(stop && stop->isEnabled());
+        stop->click();
+        CHECK(QTest::qWaitFor(
+            [&] { return player->state() == QProcess::NotRunning; }));
+        continue;
+      }
+      QTest::keyPress(game, Qt::Key_Escape);
+      for (int i = 0; i < 200 && !run->isEnabled(); ++i)
+        QTest::qWait(20);
+      CHECK(run->isEnabled() &&
+            console->toPlainText().contains("Exit code: 0"));
+    }
+  }
+  auto create = ide->findChild<QToolButton *>("newDocument");
+  CHECK(create && create->menu());
+  for (auto action : create->menu()->actions().mid(0, 6)) {
+    action->trigger();
+    QApplication::processEvents();
+    auto ext = action->text().toLower();
+    CHECK(tabs->tabText(tabs->currentIndex()).contains("." + ext));
+    if (auto a = dynamic_cast<AssetTab *>(tabs->currentWidget())) {
+      CHECK(a->loose && a->dirty && !a->serialize().isEmpty());
+      a->dirty = false;
+    }
+  }
+  CHECK(tabs->count() == 11);
+  ide->close();
+  QTest::qWait(20);
+}

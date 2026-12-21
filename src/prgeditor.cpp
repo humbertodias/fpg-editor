@@ -1,7 +1,14 @@
 #include "prgeditor.h"
 #include "bennupanel.h"
+#include "bitmapfont.h"
+#include "fonteditor.h"
+#include "idestyle.h"
+#include "import.h"
 #include "language.h"
 #include "projectasset.h"
+#include "projectfolder.h"
+#include "projecttemplate.h"
+#include "projecttree.h"
 
 namespace {
 class PrgEditor final : public QDialog {
@@ -14,6 +21,18 @@ class PrgEditor final : public QDialog {
   QLabel *position = new QLabel, *feedback = new QLabel;
   QWidget *search = new QWidget;
   int serial = 0;
+  QPointer<PrgPage> starter;
+  void removeStarter() {
+    if (!starter || tabs->count() < 2 || starter == page())
+      return;
+    auto blank = starter.data();
+    starter.clear();
+    if (blank->path.isEmpty() && blank->document()->isEmpty() &&
+        !blank->document()->isModified() && blank->breakpoints.isEmpty()) {
+      tabs->removeTab(tabs->indexOf(blank));
+      blank->deleteLater();
+    }
+  }
   PrgPage *page() const {
     return dynamic_cast<PrgPage *>(tabs->currentWidget());
   }
@@ -74,28 +93,36 @@ class PrgEditor final : public QDialog {
     p->setFocus();
     updateStatus();
   }
+#ifndef Q_OS_WASM
+#include "desktopproject.inc"
+#endif
+#include "idedocuments.inc"
   void openFiles() {
 #ifdef Q_OS_WASM
-    QFileDialog::getOpenFileContent(
-        "BennuGD (*.prg *.PRG *.inc *.INC)",
-        [guard = QPointer<PrgEditor>(this)](QString name, QByteArray data) {
-          if (guard && !name.isEmpty())
-            guard->add(name, data);
-        },
-        this);
+    chooseFiles(this, FilePicker::Documents,
+                [this](const QString &path, const QByteArray &bytes) {
+                  openDocument(path, bytes);
+                },
+                []{});
 #else
     for (auto path : QFileDialog::getOpenFileNames(
-             this, loc("Open PRG"), {}, "BennuGD (*.prg *.PRG *.inc *.INC)")) {
-      QFile file(path);
-      if (file.size() > 16 * 1024 * 1024 || !file.open(QIODevice::ReadOnly)) {
-        error(loc("Cannot open file. Check encoding and size."));
-        continue;
-      }
-      add(path, file.readAll(), path);
-    }
+             this, loc("Open"), {},
+             "BennuGD (*.prg *.PRG *.inc *.INC *.fpg *.FPG *.map *.MAP *.fnt "
+             "*.FNT *.fnx *.FNX *.gz *.GZ)"))
+      openDocument(path, {});
 #endif
   }
   void save(bool as) {
+    if (auto asset = dynamic_cast<AssetTab *>(tabs->currentWidget())) {
+#ifdef Q_OS_WASM
+      if (!asset->loose) {
+        bennu->saveProject();
+        return;
+      }
+#endif
+      saveStandalone(asset, as);
+      return;
+    }
 #ifdef Q_OS_WASM
     if (!page() && bennu) {
       bennu->saveProject();
@@ -169,6 +196,7 @@ class PrgEditor final : public QDialog {
     p->filename = QFileInfo(path).fileName();
     p->document()->setModified(false);
     updateStatus();
+    includeSavedFile(path);
 #endif
   }
   void confirm(QString names, std::function<void()> action) {
@@ -191,31 +219,25 @@ class PrgEditor final : public QDialog {
     box->open();
   }
   void closeTab(int i) {
-    auto p = dynamic_cast<PrgPage *>(tabs->widget(i));
-    if (auto asset = dynamic_cast<AssetTab *>(tabs->widget(i))) {
-      confirm(asset->dirty ? asset->path : QString(), [this, asset] {
-        tabs->removeTab(tabs->indexOf(asset));
-        asset->deleteLater();
-#ifdef Q_OS_WASM
-        if (bennu)
-          bennu->scheduleSave();
-#endif
-        if (!tabs->count())
-          add();
-      });
+    auto widget = tabs->widget(i);
+    auto source = dynamic_cast<PrgPage *>(widget);
+    auto asset = dynamic_cast<AssetTab *>(widget);
+    if (!source && !asset)
       return;
-    }
-    if (!p)
-      return;
-    confirm(p->document()->isModified() ? p->filename : QString(), [this, p] {
-      tabs->removeTab(tabs->indexOf(p));
-      p->deleteLater();
-#ifdef Q_OS_WASM
+    QString dirty;
+    if (source && source->document()->isModified())
+      dirty = source->filename;
+    if (asset && asset->dirty)
+      dirty = asset->path;
+    confirm(dirty, [this, widget] {
+      tabs->removeTab(tabs->indexOf(widget));
+      widget->deleteLater();
+#ifndef Q_OS_WASM
+      refreshTree();
+#else
       if (bennu)
         bennu->scheduleSave();
 #endif
-      if (!tabs->count())
-        add();
     });
   }
   void reject() override {
@@ -272,7 +294,11 @@ class PrgEditor final : public QDialog {
 public:
   PrgEditor(QWidget *parent, QString name, QByteArray bytes) : QDialog(parent) {
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(loc("PRG editor") + " • BennuGD");
+    setWindowTitle("div-ide");
+    setObjectName("ide");
+    setStyleSheet(ideStyle);
+    tabs->setObjectName("documents");
+    tabs->tabBar()->setObjectName("documentBar");
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(7, 6, 7, 6);
     auto tools = new QToolBar;
@@ -283,12 +309,37 @@ public:
       connect(a, &QAction::triggered, this, fn);
       return a;
     };
-    action("New", QKeySequence::New, [this] { add(); });
-    action("Open", QKeySequence::Open, [this] { openFiles(); });
-    action("Save", QKeySequence::Save, [this] { save(false); });
+    setupDocuments(tools);
+    auto open = new QToolButton;
+    open->setObjectName("openDocument");
+    open->setText(loc("Open"));
+    open->setPopupMode(QToolButton::InstantPopup);
+    auto openMenu = new QMenu(open);
+    auto filesAction =
+        openMenu->addAction(loc("Open files…"), this, [this] { openFiles(); });
+    filesAction->setShortcut(QKeySequence::Open);
+    addAction(filesAction);
+#ifndef NO_BENNU_WEB
+    auto folderAction =
+        openMenu->addAction(loc("Open folder as project…"), this, [this] {
+#ifdef Q_OS_WASM
+          bennu->openProjectFolder();
+#else
+      chooseProjectFolder();
+#endif
+        });
+    folderAction->setObjectName("openProjectFolder");
+    connect(openMenu, &QMenu::aboutToShow, this,
+            [this, folderAction] { folderAction->setEnabled(!bennu->busy()); });
+#endif
+    open->setMenu(openMenu);
+    tools->addWidget(open);
+    auto saveAction = action("Save", QKeySequence::Save, [this] { save(false); });
     QList<QAction *> textActions;
+
+    auto saveAs =
+        action("Save as", QKeySequence::SaveAs, [this] { save(true); });
     const int firstText = tools->actions().size();
-    action("Save as", QKeySequence::SaveAs, [this] { save(true); });
     tools->addSeparator();
     action("Undo", {}, [this] { page()->undo(); });
     action("Redo", {}, [this] { page()->redo(); });
@@ -325,11 +376,10 @@ public:
     code->setMenu(bennu->codeMenu(code));
     code->setPopupMode(QToolButton::InstantPopup);
     tools->addWidget(code);
+    workspace->insertWidget(0, desktopExplorer(layout));
 #endif
 #ifdef Q_OS_WASM
     workspace->insertWidget(0, bennu->explorer());
-    workspace->setStretchFactor(1, 1);
-    workspace->setSizes({210, 730});
 
     bennu->openSource = [this](QString path, QByteArray bytes) {
       add(path, bytes, path);
@@ -337,19 +387,45 @@ public:
     action("Project", QKeySequence("Ctrl+Shift+O"),
            [this] { bennu->projectDialog(); });
 #endif
+    workspace->addWidget(bennu->playerPane());
+    workspace->setStretchFactor(1, 1);
+    workspace->setHandleWidth(4);
+    workspace->setSizes({208, 625, 385});
 #endif
+    auto languages = new QToolButton;
+    languages->setText(loc("Language"));
+    languages->setPopupMode(QToolButton::InstantPopup);
+    auto choices = new QMenu(languages);
+    for (int i = 0; i < Language::names.size(); ++i)
+      choices->addAction(Language::names[i], this, [this, i] {
+        Language::choose(i);
+        feedback->setText(loc("Restart to apply language."));
+      });
+    languages->setMenu(choices);
+    tools->addWidget(languages);
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
-    connect(tabs, &QTabWidget::currentChanged, this, [this, textActions] {
-      for (auto a : textActions)
-        a->setEnabled(page() != nullptr);
-      if (!page()) {
-        search->hide();
-        position->clear();
-      }
-      output->setEnabled(page() != nullptr);
-      feedback->clear();
-      updateStatus();
-    });
+    connect(
+        tabs, &QTabWidget::currentChanged, this, [this, textActions, saveAs, saveAction] {
+          saveAction->setEnabled(tabs->currentWidget() != nullptr);
+          if (starter)
+            QTimer::singleShot(0, this, [this] { removeStarter(); });
+          auto asset = dynamic_cast<AssetTab *>(tabs->currentWidget());
+          saveAs->setEnabled(
+              page() ||
+              (asset && (asset->loose || QFileInfo(asset->path).isAbsolute())));
+#ifndef Q_OS_WASM
+          QTimer::singleShot(0, this, [this] { refreshTree(); });
+#endif
+          for (auto a : textActions)
+            a->setEnabled(page() != nullptr);
+          if (!page()) {
+            search->hide();
+            position->clear();
+          }
+          output->setEnabled(page() != nullptr);
+          feedback->clear();
+          updateStatus();
+        });
     auto panel = new QGridLayout(search);
     panel->setContentsMargins(0, 0, 0, 0);
     query->setPlaceholderText(loc("Find"));
@@ -413,15 +489,48 @@ public:
     add(name, bytes);
     if (!page())
       add();
-    resize(950, 670);
+    resize(
+        QSize(1380, 890).boundedTo(screen()->availableSize() - QSize(24, 48)));
     QTimer::singleShot(0, this, [this] {
       if (page())
         page()->setFocus();
     });
+  }
+  void launch(const QStringList &paths) {
+    starter = page();
+    if (starter)
+      connect(starter, &QPlainTextEdit::textChanged, this,
+              [this] { starter.clear(); });
+    setWindowFlags(Qt::Window);
+    installIdeDrops();
+    showMaximized();
+#ifndef Q_OS_WASM
+    for (auto path : paths) {
+      auto info = QFileInfo(path);
+      if (info.isDir())
+        openFolder(info.absoluteFilePath());
+      else
+        openDocument(info.absoluteFilePath(), {});
+    }
+#endif
+  }
+  void keyPressEvent(QKeyEvent *event) override {
+    if (!parentWidget() && event->key() == Qt::Key_Escape &&
+        !search->isVisible()) {
+      event->accept();
+      return;
+    }
+    QDialog::keyPressEvent(event);
   }
 };
 } // namespace
 void showPrgEditor(QWidget *parent, const QString &name,
                    const QByteArray &data) {
   (new PrgEditor(parent, name, data))->open();
+}
+
+QDialog *openIde(const QStringList &paths) {
+  auto ide = new PrgEditor(nullptr, {}, {});
+  ide->launch(paths);
+  return ide;
 }

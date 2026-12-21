@@ -13,7 +13,23 @@ commands from the repository root.
     cmake -S . -B build
     cmake --build build
     ctest --test-dir build --output-on-failure
-    ./build/editor
+    ./build/div-ide
+
+To enable the embedded desktop player, build the matching tools from a
+BennuGD64 checkout and point CMake at them. On macOS, run the following
+commands. Substitute `linux` or `windows` for the Docker-based tool builds.
+
+    bash scripts/build-bennu-desktop.sh ../BennuGD64 macos
+    cmake -S . -B build -DBENNUGD_TOOLS_DIR=build-tools/bennu-macos
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+    ./build/div-ide samples/catch.prg
+
+CMake automatically checks `build-tools/bennu-<platform>` when
+`BENNUGD_TOOLS_DIR` is unset. A packaged build also stages the tools next
+to the executable, including in the macOS app bundle before installation.
+The build modifies only an isolated copy of the runtime. The desktop release
+workflow packages the matching tools automatically.
 
 ## Qt Widgets in the browser
 
@@ -49,6 +65,8 @@ Open [the editor](http://127.0.0.1:8175/editor.html).
 
 To run the Chrome tests, open a second terminal at the repository root.
 
+    build-tools/env/bin/python tests/startup_web.py
+    build-tools/env/bin/python tests/ide_web.py
     build-tools/env/bin/python tests/browser.py
     build-tools/env/bin/python tests/features.py
     build-tools/env/bin/python tests/menus.py
@@ -119,9 +137,9 @@ Each release includes `SHA256SUMS` for the three downloads.
 
 | Target | Archive | Launch after extraction |
 | --- | --- | --- |
-| Windows x64 | ZIP | `bin/FPG-Editor.exe` |
-| Linux x64 (Ubuntu 24.04 build) | tar.gz | `bin/FPG-Editor` |
-| macOS Apple Silicon | ZIP | `FPG-Editor.app` |
+| Windows x64 | ZIP | `bin/div-ide.exe` |
+| Linux x64 (Ubuntu 24.04 build) | tar.gz | `bin/div-ide` |
+| macOS Apple Silicon | ZIP | `div-ide.app` |
 
 Keep the extracted files together. Packages include Qt, examples,
 documentation and the matching BennuGD64 tools. The Windows build is
@@ -144,7 +162,7 @@ cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build-release
 ctest --test-dir build-release --output-on-failure
 cmake --install build-release
-python3 tests/desktop_tools.py package/FPG-Editor.app/Contents/Helpers
+python3 tests/desktop_tools.py package/div-ide.app/Contents/Helpers
 ```
 
 For Linux or Windows replace `macos` with `linux` or `windows` in the

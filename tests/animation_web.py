@@ -9,7 +9,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.add_init_script("delete window.showOpenFilePicker; delete window.showSaveFilePicker")
-    page.goto("http://127.0.0.1:8175/editor.html")
+    page.goto("http://127.0.0.1:8175/editor.html?classic=1")
     page.wait_for_timeout(3100)
     original = Path("samples/demo32.fpg")
     with page.expect_file_chooser() as picker:

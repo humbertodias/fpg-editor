@@ -13,6 +13,8 @@ with sync_playwright() as pw:
     page.wait_for_timeout(3200)
     with page.expect_file_chooser() as picker:
         page.mouse.click(120, 47)
+        page.wait_for_timeout(200)
+        page.mouse.click(126, 84)
     visual = "--visual" in sys.argv
     if visual:
         picker.value.set_files({"name": "sprite.prg", "mimeType": "text/plain",

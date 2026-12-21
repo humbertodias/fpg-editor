@@ -2,9 +2,9 @@
 
 [Back to README](../README.md)
 
-Choose **PRG → New PRG** or **PRG → Open PRG**, or use **File → Open** with a
-.prg or .inc file. The PRG window keeps the FPG/MAP document open in the
-background. Try samples/FPGsTester.prg from the original Lazarus project.
+Use **New → PRG** or **New → INC**, or select **Open** to load existing
+sources alongside graphics and font tabs. Try `samples/FPGsTester.prg`
+from the original Lazarus project.
 
 - Use the PRG toolbar to open additional tabs, create, save and save as.
   Drag tabs to reorder them. An asterisk marks modified files. Closing a
@@ -88,17 +88,16 @@ Try **Project → Open folder** with `samples/navigation`. Place the cursor on
 
 Open `samples/hello.prg` and press **Run** (F9). The console should show
 `Hello from BennuGD!` and exit code 0. **Compile** (Ctrl+F9) builds only.
-Run always compiles the current buffer first. **Save DCB** exports the last
+Run compiles the selected main program or the active standalone source. **Save DCB** exports the last
 successful build. **Stop** interrupts compilation or execution. Double-click
 a diagnostic to visit its line in an open tab.
 
 Desktop packages include matching `bgdc`, `bgdi` and `bgdi-debug` binaries.
 The editor prefers its bundled tools. Use **Tools** to override the compiler
-or normal interpreter with an absolute path. For development builds without
-the bundle, install matching tools on PATH. The editor compiles a temporary copy of the active
-tab. Save included files to disk first. The working directory defaults to
-the source folder. For a relative include the editor searches ancestors
-for the first folder containing it. Unsaved new files use a temporary folder.
+or normal interpreter with an absolute path. If the selected interpreter
+lacks preview support, the editor tries the bundled player and reports the
+choice in the console. A standalone installation of BennuGD may lack this
+feature. [Build the matching runtime](build.md#desktop) for local development. See the [project workspace](projects.md) for preview support and how to select the working directory. Unsaved new files use a temporary folder.
 Run trusted programs only. Desktop programs have your local permissions.
 CTest adds a real integration test when both tools are available at configure time.
 

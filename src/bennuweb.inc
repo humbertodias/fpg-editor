@@ -47,6 +47,13 @@ void BennuPanel::start(bool runAfter) {
   if (active)
     return;
   source = dynamic_cast<PrgPage *>(tabs->currentWidget());
+  if(entry.isEmpty() && mainChoice && mainChoice->count()){
+    for(int i=0;i<tabs->count();++i)
+      if(auto p=dynamic_cast<PrgPage*>(tabs->widget(i));p&&p->filename==mainChoice->currentText()){
+        source=p;
+        break;
+      }
+  }
   if (!entry.isEmpty() && !saveProject())
     return;
   if (!source && entry.isEmpty())

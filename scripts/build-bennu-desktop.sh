@@ -9,6 +9,7 @@ mkdir -p build-tools
 work=$(mktemp -d "$PWD/build-tools/runtime.XXXXXXXX")
 git -C "$src" archive HEAD | tar -xf - -C "$work"
 python3 debugger/prepare.py "$work" "$work/instrumented"
+python3 scripts/desktop-player.py "$work"
 if [[ -n "${BENNUGD_DEPS_DIR:-}" ]]; then
   mkdir "$work/deps"
   cp -R "$BENNUGD_DEPS_DIR"/{sdl3,sdl3_mixer,zlib,libpng}-src "$work/deps/"
@@ -61,4 +62,4 @@ cp LICENSE "$out/BennuGD64-LICENSE"
 for dll in tools/*.dll; do
   if [[ -f "$dll" ]]; then cp "$dll" "$out/"; fi
 done
-printf 'bgdi-debug includes FPG Editor debugger modifications.\n' >> "$out/BUILD_INFO.txt"
+printf 'bgdi includes the optional Qt preview bridge.\nbgdi-debug includes div-ide debugger modifications.\n' >> "$out/BUILD_INFO.txt"

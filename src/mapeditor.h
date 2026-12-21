@@ -245,7 +245,7 @@ public:
     auto position = new QLabel("X 0   Y 0");
     controls->addWidget(position);
     auto buttons = new QDialogButtonBox;
-    buttons->addButton(loc(tab ? "Save to project" : "Apply"),
+    buttons->addButton(loc(tab ? (tab->loose ? "Save" : "Save to project") : "Apply"),
                        QDialogButtonBox::AcceptRole);
     if (!tab)
       buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);

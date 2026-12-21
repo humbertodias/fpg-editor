@@ -34,6 +34,9 @@ int main(int argc, char **argv) {
   tabs->addTab(page, page->filename);
   auto panel = new BennuPanel(tabs, &parent);
   auto console = panel->findChild<QPlainTextEdit *>("console");
+  // Run the snapshot and replay suite with a live preview mapping.
+  if (!tools.isEmpty())
+    panel->playerPane()->setParent(&parent);
   QHash<QString, QString> snapshot = {{"TEAM[1].SCORES[2]", "40"}, {"I", "1"}};
   CHECK(Bennu::DebugExpression(snapshot, "team[i].scores[1+1] + 2")
             .evaluate()

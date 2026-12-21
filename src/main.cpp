@@ -21,6 +21,7 @@ static QImage image(const Bytes &bytes, int w, int h) {
 
 class Editor : public QWidget {
   friend class Workspace;
+  friend class AssetTab;
   Archive doc;
   AssetTab *projectWriter;
   bool standalone = false;
@@ -242,14 +243,14 @@ class Editor : public QWidget {
     int i = workspace->indexOf(this);
     if (i < 0)
       return;
-    auto title = filename.isEmpty() ? QString("FPG Editor") : filename;
+    auto title = filename.isEmpty() ? QString("div-ide") : filename;
     workspace->setTabText(i, title.replace("&", "&&") + (modified() ? " *" : ""));
     workspace->setTabToolTip(i, filename + " • " + depthLabel());
     if (workspace->currentWidget() == this)
       workspace->setWindowTitle(
           (filename.isEmpty() ? QString()
                               : filename + (modified() ? " *" : "") + " — ") +
-          "FPG Editor");
+          "div-ide");
   }
   QTabWidget *tabs() const {
     if (workspace)
@@ -800,6 +801,14 @@ class Editor : public QWidget {
     bind(images, visuals, "Export", "Export PNG", &png);
     bind(images, visuals, "Remove", "Remove image", &del);
     bind(images, visuals, "Animate", "Play or stop", &play);
+    if (!projectWriter) {
+      visuals->addSeparator();
+      auto ide = visuals->addAction("BennuGD");
+      connect(ide, &QAction::triggered, this, [this] {
+        stop();
+        showPrgEditor(this);
+      });
+    }
     images->addSeparator();
     batchExport = images->addAction("Export selection");
     connect(batchExport, &QAction::triggered, this, &Editor::exportDialog);
@@ -1239,7 +1248,7 @@ public:
       writer->serialize = [this] {
         return AssetBytes::encode(doc.data(), gzipAction->isChecked());
       };
-    setWindowTitle("FPG Editor");
+    setWindowTitle("div-ide");
     auto root = new QVBoxLayout(this);
     root->setContentsMargins(6, 4, 6, 4);
     root->setSpacing(4);
@@ -1427,7 +1436,7 @@ public:
 };
 class Workspace final : public QTabWidget {
   bool exiting = false;
-  void blank() { addTab(new Editor(nullptr, this), "FPG Editor"); }
+  void blank() { addTab(new Editor(nullptr, this), "div-ide"); }
   void confirm(QString title, std::function<void()> discard) {
     auto box =
         new QMessageBox(QMessageBox::Warning, title, loc("Discard changes?"),
@@ -1528,6 +1537,7 @@ bool AssetTab::load(const QByteArray &data) {
   gzip = AssetBytes::compressed(data);
   const auto ext = QFileInfo(AssetBytes::basePath(path)).suffix().toLower();
   Bytes bytes(data.begin(), data.end());
+  setObjectName("projectAsset");
   setWidgetResizable(true);
   setFrameShape(QFrame::NoFrame);
   if (ext == "fnt" || ext == "fnx") {
@@ -1557,16 +1567,36 @@ bool AssetTab::load(const QByteArray &data) {
     if (ext != "fpg" || !doc.open(std::move(bytes)))
       return false;
     auto editor = new Editor(this);
+    imageDrop = [editor]{return editor->droppedFiles();};
     editor->openArchive(std::move(doc), path);
     setWidget(editor);
   }
+  widget()->setObjectName("assetBody");
   return true;
 }
 
-int main(int argc, char **argv) {
+int runEditor(int argc, char **argv) {
   QApplication app(argc, argv);
+  QCoreApplication::setApplicationName("div-ide");
+  QGuiApplication::setApplicationDisplayName("div-ide");
+#ifdef Q_OS_WASM
+  EM_ASM({ document.title = 'div-ide'; });
+#endif
   Language::init();
-  Workspace editor;
-  editor.show();
+#ifdef Q_OS_WASM
+  const bool classic = EM_ASM_INT({
+    return new URLSearchParams(location.search).get('classic') === '1' ? 1 : 0;
+  });
+  QStringList paths;
+#else
+  auto paths = app.arguments().mid(1);
+  const bool classic = paths.removeAll("--classic") > 0;
+#endif
+  if (classic) {
+    Workspace editor;
+    editor.show();
+    return app.exec();
+  }
+  openIde(paths);
   return app.exec();
 }

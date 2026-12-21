@@ -183,7 +183,7 @@ export function relocate(source,target,entry) {
   globalThis.bennuDirs=next.dirs;
 }
 
-export function library(labels,accept) {
+export function library(labels,accept,folderFiles=null) {
   const dialog=document.createElement('dialog');
   dialog.style.cssText='font:16px system-ui;color:#192635;border:1px solid #99aabb;border-radius:8px;width:min(520px,85vw);padding:22px;box-shadow:0 8px 44px #0004';
   const element=(tag,text,parent=dialog)=>{
@@ -240,19 +240,24 @@ export function library(labels,accept) {
   }
   button(actions,labels.folder,()=>pick(true));
   button(actions,labels.zip,()=>pick(false));
-  button(actions,labels.newProject,()=>{
-    const name=prompt(labels.newProject)?.trim();
-    if(!name)return;
-    open(()=>{
+  function createProject(name) {
+    return open(()=>{
       const project=empty(name);
-      add(project,'main.prg',new Blob(['program main;\nbegin\n    frame;\nend\n']));
+      for (const dir of labels.directories) add(project,dir,null);
+      add(project,'main.prg',new Blob([labels.mainSource],{type:'text/plain'}));
       return project;
     });
+  }
+  button(actions,labels.newProject,()=>{
+    const name=prompt(labels.newProject)?.trim();
+    if(name)createProject(name);
   });
   button(dialog,labels.close,()=>dialog.close());
   dialog.onclose=()=>dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
+  if (labels.createName) return createProject(labels.createName);
+  if (folderFiles) return open(()=>fromFolder(folderFiles));
   read('catalog').then(rows=>{
     for(const {id,root,entry,updated} of rows.sort((a,b)=>b.updated-a.updated)){
       const b=button(list,root+'  ·  '+entry+'  ·  '+new Date(updated).toLocaleString(),

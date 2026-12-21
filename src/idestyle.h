@@ -1,0 +1,29 @@
+#pragma once
+static constexpr auto ideStyle = R"(
+QDialog#ide {background:#101520;color:#dbe5f6}
+#ide QToolBar {background:#151c2b;border:none;spacing:3px;padding:3px}
+#ide QToolBar QToolButton, #ide QPushButton, #ide QToolButton, #ide QComboBox {
+ background:#20293b;color:#d8e3f5;border:1px solid #303d54;border-radius:4px;padding:5px 8px}
+#ide QToolButton:hover, #ide QPushButton:hover {background:#304364}
+#ide QPushButton:disabled, #ide QToolButton:disabled {color:#79859b}
+#ide QPushButton#Run:enabled {background:#486fe6;color:white;border-color:#608afa;font-weight:bold}
+#ide > QLabel, #ide QWidget#projectBar QLabel {color:#b5c6df}
+#ide QWidget#assetBody, #ide QScrollArea#projectAsset, #ide #assetBody QGroupBox,
+#ide #assetBody QMenuBar, #ide #assetBody QCheckBox, #ide #assetBody QLabel {
+ background:#141c2c;color:#c9d7ec}
+#ide #assetBody QMenuBar::item:selected {background:#304364}
+#ide #assetBody QLineEdit, #ide #assetBody QSpinBox, #ide #assetBody QDoubleSpinBox,
+#ide #assetBody QListWidget {background:#0d1421;color:#dce5f3;selection-background-color:#314e80}
+#ide #assetBody QToolButton {padding:3px}
+#ide #assetBody QToolButton:checked {background:#375d9e}
+#ide QLabel#paneTitle {background:#192132;font-weight:bold;padding:8px;color:#e2edff}
+#ide QTreeWidget#projectFiles {background:#121927;color:#dae3f4;border:none;outline:none}
+#ide QTreeWidget#projectFiles::item {height:29px;padding:0 3px}
+#ide QTreeWidget#projectFiles::item:selected {background:#293e61;color:#edf4ff}
+#ide QTreeWidget#projectFiles::item:hover {background:#21314b}
+#ide QSplitter::handle {background:#28334a}
+#ide QTabWidget#documents::pane {border:0;background:#0d111b}
+#ide QTabBar#documentBar::tab {background:#171e2c;color:#a9bad2;border-right:1px solid #293245;padding:8px 10px;border-top:2px solid transparent}
+#ide QTabBar#documentBar::tab:selected {background:#0d111b;color:white;border-top-color:#628fff}
+#ide QPlainTextEdit#console {background:#111824;color:#b8c9df;border:0;padding:5px}
+)";

@@ -1,0 +1,91 @@
+<!doctype html><html lang=en><meta charset=utf-8><title>div-ide · Layout preview</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1018;color:#dce3f1;font:14px system-ui;--line:1px solid #283040;--dim:#91a0bb;display:grid;height:100vh;grid-template-rows:56px 1fr 27px;min-width:900px}
+header,footer,.bar,nav,button,.row{display:flex;align-items:center;gap:12px}header,footer,.bar,nav{background:#151a26;border-bottom:var(--line);padding:0 18px}header{gap:24px}header strong{font-size:17px;letter-spacing:-.6px}header svg{vertical-align:middle;margin-right:9px}small,span{color:var(--dim)}.push{margin-left:auto}button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;padding:8px 11px;border-radius:5px}button:hover{background:#252d40}button.on{background:#253856;color:#cfe0ff}#run{background:#507afa;color:white;padding:8px 19px;font-weight:600}
+main{display:grid;grid-template-columns:clamp(195px,17%,275px) minmax(0,1fr) 35%;min-height:0}aside,article{background:#121722;overflow:auto}aside,section{border-right:var(--line)}aside{padding:20px 12px}aside button{width:100%;text-align:left;margin-bottom:3px}h4{font-size:11px;color:#99a8c2;letter-spacing:1.5px;margin:24px 9px 11px}h4:first-child{margin-top:0}.project{font-weight:600;border-bottom:var(--line);padding:5px 8px 21px}.tag{font:10px monospace;letter-spacing:1px;color:#86b1ff;background:#203252;padding:3px 5px;border-radius:4px;margin-left:auto}i{font: bold 13px monospace;color:#85adff;width:19px;text-align:center}i.fpg{color:#c49afa}i.map{color:#69decd}i.fnt{color:#f5bd77}
+section{display:grid;grid-template-rows:43px 38px 1fr;min-height:0}nav{padding:0;gap:0;overflow:auto}nav button{border-radius:0;height:100%;border-right:var(--line);white-space:nowrap;color:var(--dim);font-size:13px}nav button.on{background:#0d1018;box-shadow:inset 0 2px #7097ff}nav b{color:#8491aa;font-size:16px;font-weight:400}.bar{height:43px;font-weight:550;font-size:13px}#crumb{background:transparent;color:#a0afc9;font-size:12px;height:38px;font-weight:400}#editor{overflow:auto;padding:14px 0}pre{font:14px/1.72 Menlo,monospace;margin:0;outline:none;tab-size:4;counter-reset:l}pre div:before{counter-increment:l;content:counter(l);display:inline-block;width:36px;text-align:right;margin-right:23px;color:#586884;user-select:none}pre div:hover{background:#192134}em{font-style:normal;color:#c19bf8}u{text-decoration:none;color:#82baff}mark{background:none;color:#ffc087}article{display:flex;flex-direction:column}.screen{padding:17px;background:#0d1018;flex:1;display:grid;align-content:center}canvas{image-rendering:pixelated;max-width:100%}#game{width:100%;outline:var(--line)}.console{border-top:var(--line);height:33%;min-height:150px}.log{font:12px/2 monospace;padding:16px;color:#aab7cf}.ok{color:#60dbb1}footer{border-top:var(--line);font-size:12px;color:#99aac8}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(129px,1fr));gap:12px;padding:18px}.grid button{background:#171e2c;display:block;text-align:left;font-size:12px;border:1px solid #2b3548}.grid .on{border-color:#699aff;background:#20304b}.tile{height:105px;display:grid;place-items:center;background:repeating-conic-gradient(#171e2b 0 25%,#1e2635 0 50%) 0/20px 20px;margin-bottom:10px;font:36px monospace}.tile canvas{width:80px}.info{margin:12px 20px;color:#b8c5da;font-size:13px}.big{height:55%;margin:20px}.big canvas{width:240px}
+</style>
+<header><strong><svg width="26" height="26" viewBox="0 0 24 24"><path fill="#578afa" d="M1 1h22v6H7v4h11v6H7v6H1z"/><path fill="#7de3dc" d="M18 18h5v5h-5z"/></svg>div-ide</strong><span> / </span> Star Patrol <small class=push>Interactive preview</small><button id=run>▶　Run</button></header>
+<main><aside id=tree></aside><section><nav id=tabs></nav><div class=bar id=crumb></div><div id=editor></div></section>
+<article><div class=bar>Game preview <small class=push>320 × 180</small></div><div class=screen><canvas id=game width=320 height=180></canvas></div><div class=console><div class=bar>Console <span class=push>BennuGD</span></div><div class=log id=log></div></div></article></main>
+<footer><span>◆　Star Patrol</span><span class=push id=status></span>　 Layout preview</footer>
+<script>
+const files=['main.prg','player.prg','enemies.prg','sprites.fpg','ship.map','pilot.fnt','score.fnx'],icons=['{}','{}','{}','▦','◩','Aa','Aa'],types=['Code','Code','Code','FPG','MAP','Font','Font'],ext=i=>files[i].split('.')[1],label=i=>'<i class="'+(i>4?'fnt':ext(i))+'">'+icons[i]+'</i>'+files[i];
+let opened=[0,3,4],current=0,playing=true;
+const sources=[`// Star Patrol
+PROGRAM star_patrol;
+
+IMPORT "mod_video";
+IMPORT "mod_map";
+IMPORT "mod_proc";
+IMPORT "mod_key";
+
+GLOBAL
+    int sprites;
+    int score = 0;
+END
+
+BEGIN
+    set_mode(320, 180);
+    sprites = load_fpg("sprites.fpg");
+
+    player();
+    spawn_enemies();
+
+    WHILE (!key(_esc))
+        FRAME;
+    END
+END
+
+INCLUDE "player.prg";
+INCLUDE "enemies.prg";`,`PROCESS player()
+BEGIN
+    file = sprites;
+    graph = 1;
+    x = 160;
+    y = 150;
+    LOOP
+        IF (key(_left)) x -= 2; END
+        IF (key(_right)) x += 2; END
+        FRAME;
+    END
+END`,`PROCESS spawn_enemies()
+BEGIN
+    file = sprites;
+    graph = 2;
+    x = 160;
+    y = 40;
+    LOOP
+        FRAME;
+    END
+END`];
+const shapes=['000010000/000121000/000121000/001222100/101222101/112232211/122222221/120313021/100303001','010000010/001000100/011111110/112111211/111111111/101111101/101000101/000101000','000111000/001222100/011232110/112333211/011232110/001222100/000111000','0001000/0101010/0011100/1112111/0011100/0101010/0001000','0011100/0122210/1212111/1221111/0111110/0011100','010/121/121/010','0011100/0122210/1211121/1211121/1211121/0122210/0011100','0100010/0010100/1112111/0010100/0100010','0011100/0121210/1221221/0121210/0011100'];
+function sprite(c,i,x,y,s){let a=['538cff','ef5979','ad6bfc','ffba43','79849b','68efff','57daa1','fb8548','ffcc5c'][i];shapes[i].split('/').forEach((r,j)=>[...r].forEach((v,k)=>{if(+v){c.fillStyle=['','#'+a,'#e0f6ff','#ffb446'][v];c.fillRect(x+k*s,y+j*s,s,s)}}))}
+function preview(){
+let c=game.getContext('2d'),g=c.createLinearGradient(0,0,0,180);g.addColorStop(0,'#090f2b');g.addColorStop(1,'#302157');c.fillStyle=g;c.fillRect(0,0,320,180);
+for(let i=1;i<220;i++){c.fillStyle=['#6d629c','#969bcc','#46437a'][i%3];c.fillRect((i*73)%320,i*i*31%179,1,1)}
+c.fillStyle='#eeeaff';c.font='bold 9px monospace';c.fillText('SCORE  002450',10,15);c.fillText('WAVE  03',265,15);
+for(let i=0;i<10;i++)sprite(c,i<5?1:2,94+i%5*30,35+Math.floor(i/5)*26,2);
+sprite(c,0,151,143,2);sprite(c,5,159,117,1);sprite(c,5,159,97,1);sprite(c,4,33,85,3);sprite(c,4,256,110,2);sprite(c,3,210,93,2);
+if(!playing){c.fillStyle='#080c1de0';c.fillRect(0,0,320,180);c.fillStyle='white';c.fillText('Preview stopped',120,90)}
+run.textContent=playing?'■　Stop':'▶　Run';log.innerHTML='› bgdc main.prg<br><span class=ok>✓ Compilation succeeded</span><br>› bgdi main.dcb<br>'+(playing?'Loaded sprites.fpg · 9 sprites':'Program stopped');
+}
+run.onclick=()=>{playing=!playing;preview()};preview();
+function show(i){
+current=i;if(i>=0&&!opened.includes(i))opened.push(i);
+tree.innerHTML='<h4>PROJECT</h4><div class="row project"><i>◈</i> Star Patrol</div>'+files.map((f,j)=>(j===0?'<h4>CODE</h4>':j===3?'<h4>ASSETS</h4>':'')+'<button class="'+(i===j?'on':'')+'" onclick="show('+j+')">'+label(j)+(j===0?'<span class=tag>MAIN</span>':'')+'</button>').join('');
+tabs.innerHTML=opened.map(j=>'<button class="'+(i===j?'on':'')+'" onclick="show('+j+')">'+label(j)+'<b onclick="event.stopPropagation();closeTab('+j+')">×</b></button>').join('');
+tabs.querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+crumb.textContent=i<0?'Star Patrol':'Star Patrol　 /　 '+(i<3?'Code':'Assets')+'　 /　 '+files[i];
+document.getElementById('status').textContent=i<0?'':types[i]+' editor　 ·　 '+(i<3?'UTF-8':i===3?'9 sprites　 ·　 32-bit':i===4?'18 × 18　 ·　 32-bit':'Bitmap font');
+editor.scrollTop=0;
+if(i<0){editor.innerHTML='<div class=info>Select a file to open its editor.</div>';return}
+if(i<3){editor.innerHTML='<pre>'+sources[i].split('\n').map(l=>'<div>'+l.replace(/\/\/.*|".*?"|\b[A-Z_]+\b|\b\d+\b|\b\w+(?=\()/g,m=>m.startsWith('/')?'<span class=ok>'+m+'</span>':/^["0-9]/.test(m)?'<mark>'+m+'</mark>':m===m.toUpperCase()?'<em>'+m+'</em>':'<u>'+m+'</u>')+'</div>').join('')+'</pre>';return}
+let names=i===3?'Ship Drone Orb Star Rock Laser Shield Blast Coin'.split(' '):i===4?['Ship']:[...(i===5?'ABCDEFGHIJKLMNOPQRSTUVWXYZ':'0123456789')];
+editor.innerHTML='<div class=info>'+types[i]+' editor　 ·　 '+(i===3?'9 sprites':i===4?'18 × 18 pixels':'Glyphs')+'</div>'+(i===4?'<div class="tile big"><canvas width=18 height=18></canvas></div><div class=info>Control point 0　　 X　9　　 Y　9</div>':'<div class=grid>'+names.map((n,k)=>'<button onclick="pick(this,'+k+')"><div class=tile>'+(i===3?'<canvas width=18 height=18></canvas>':n)+'</div><span>'+String(i===3?k+1:n.charCodeAt(0)).padStart(3,'0')+'</span>　'+n+'</button>').join('')+'</div><div class=info id=details></div>');
+editor.querySelectorAll('canvas').forEach((el,k)=>sprite(el.getContext('2d'),k,0,0,2));editor.querySelector('button')?.click()
+}
+function pick(b,k){editor.querySelector('.on')?.classList.remove('on');b.classList.add('on');details.textContent=current===3?'Code　'+(k+1)+'　　 18 × 18 px　　 Center　9, 9':'Glyph　'+b.firstChild.textContent+'　　 Advance　8 px'}
+function closeTab(j){opened=opened.filter(v=>v!==j);show(current===j?opened.at(-1)??-1:current);opened=opened.filter(v=>v>=0)}
+show(0)
+</script></html>

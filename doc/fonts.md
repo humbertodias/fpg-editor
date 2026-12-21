@@ -2,13 +2,14 @@
 
 [Back to README](../README.md)
 
-In Qt Widgets, **Fonts → Open font** or **File → Open** loads plain or
+In the workspace, **Open** loads plain or
 gzip-compressed FNT and FNX files without replacing the active FPG/MAP.
 **Save with gzip** defaults to the input compression mode and applies to
 font exports and project saves. See [gzip compatibility](fpg.md#gzip-compression).
 Try samples/letters.fnt or
-samples/letters32.fnx. **New font** starts with 256 blank slots in FNX 32-bit.
-**Generate font** rasterizes printable characters from a Qt font or a local
+samples/letters32.fnx. Choose **New → FNT** or **New → FNX** to start with
+256 blank slots.
+**New → Generate font** rasterizes printable characters from a Qt font or a local
 TTF/OTF. You can choose the size, bold, italic and character set. In the
 browser, Qt's built-in fonts and fonts loaded from files are available.
 

@@ -1,6 +1,7 @@
 QWidget *BennuPanel::explorer() {
   buildRow = tabs->cornerWidget();
   projectBar = new QWidget;
+  projectBar->setObjectName("projectBar");
   auto bar = new QHBoxLayout(projectBar);
   bar->setContentsMargins(0, 0, 0, 0);
   bar->addWidget(new QLabel(loc("Main program")));
@@ -16,13 +17,17 @@ QWidget *BennuPanel::explorer() {
   code->setPopupMode(QToolButton::InstantPopup);
   bar->addWidget(code);
   connect(mainChoice, &QComboBox::activated, this, [this](int index) {
+    if (entry.isEmpty())
+      return;
     entry = mainChoice->itemText(index);
     rebuild();
     scheduleSave();
   });
   static_cast<QVBoxLayout *>(parentWidget()->layout())
       ->insertWidget(1, projectBar);
-  projectBar->hide();
+  tabs->setCornerWidget(nullptr);
+  bar->addWidget(buildRow);
+  buildRow->show();
   sidebar = new QWidget;
   sidebar->setMinimumWidth(175);
   sidebar->setMaximumWidth(380);
@@ -52,15 +57,58 @@ QWidget *BennuPanel::explorer() {
     return item ? item->data(0, Qt::UserRole).toString() : QString();
   };
   auto menu = new QMenu(treeView);
-  menu->addAction(loc("Open"), this,
-                  [this, selected] { openPath(selected()); });
+  auto openAction = menu->addAction(loc("Open"), this,
+                                    [this, selected] { openPath(selected()); });
+  auto folderAction = [this, menu](bool importing) {
+    const auto folder = menu->property("folder").toString();
+    if (restoring || active || entry.isEmpty() || !folder.endsWith('/'))
+      return;
+    auto store = [this, token = projectGeneration](QString path,
+                                                   const QByteArray &data) {
+      if (token != projectGeneration || projectOwner != this || restoring ||
+          paths.contains(path + "/") ||
+          !createItem(path.toUtf8().constData(), data.constData(), data.size(),
+                      false))
+        return false;
+      if (isSource(path))
+        cacheSource(path, data);
+      paths << path;
+      return true;
+    };
+    if (importing) {
+      ProjectFolder::importFiles(treeView, folder, store,
+                                 [this](QStringList added) {
+                                   paths.sort();
+                                   rebuild();
+                                   ProjectTree::select(treeView, added.first());
+                                   scheduleSave();
+                                 });
+    } else {
+      ProjectFolder::create(
+          treeView, folder,
+          [this, store](QString path, const QByteArray &bytes) {
+            if (!store(path, bytes))
+              return false;
+            paths.sort();
+            rebuild();
+            openPath(path);
+            scheduleSave();
+            return true;
+          });
+    }
+  };
+  auto newFile = menu->addAction(loc("New file"), this,
+                                 [folderAction] { folderAction(false); });
+  auto importFiles = menu->addAction(loc("Import files…"), this,
+                                     [folderAction] { folderAction(true); });
   menu->addSeparator();
   auto button = [&](QString key, int index, auto fn) {
     auto b = new QPushButton(loc(key));
     b->setAutoDefault(false);
     row->addWidget(b, index / 2, index % 2);
+    b->setEnabled(false);
     connect(b, &QPushButton::clicked, this, fn);
-    menu->addAction(loc(key), this, fn);
+    return menu->addAction(loc(key), this, fn);
   };
   auto create = [this, selected](bool folder) {
     const auto path = selected();
@@ -68,93 +116,100 @@ QWidget *BennuPanel::explorer() {
       return;
     newItem(nullptr, path.endsWith('/') ? path : QString(), folder);
   };
-  button("New file", 0, [create] { create(false); });
+  auto rootFile = button("New file", 0, [create] { create(false); });
   button("New folder", 1, [create] { create(true); });
   button("Rename", 2, [this] { editPath("Rename"); });
   button("Move", 3, [this] { editPath("Move"); });
   button("Delete", 4, [this] { editPath("Delete"); });
   button("Export ZIP", 5, [this] { saveProject(true); });
   connect(treeView, &QTreeWidget::customContextMenuRequested, this,
-          [this, menu](QPoint pos) {
+          [=](QPoint pos) {
+            if (entry.isEmpty())
+              return;
             treeView->setCurrentItem(treeView->itemAt(pos));
+            auto path = selected();
+            bool folder = path.endsWith('/');
+            menu->setProperty("folder", path);
+            newFile->setVisible(folder);
+            importFiles->setVisible(folder);
+            newFile->setEnabled(!active && !restoring);
+            importFiles->setEnabled(!active && !restoring);
+            openAction->setVisible(!folder);
+            rootFile->setVisible(!folder);
             menu->popup(treeView->viewport()->mapToGlobal(pos));
           });
-  connect(treeView, &QTreeWidget::itemActivated, this,
-          [this, selected] { openPath(selected()); });
+  ProjectTree::setup(treeView, [this](QString path) { openPath(path); });
   saveStatus = new QLabel;
-  saveStatus->setStyleSheet("color:#256351");
+  saveStatus->setStyleSheet("color:#72d2ab");
   autosave.setSingleShot(true);
   connect(&autosave, &QTimer::timeout, this, [this] { saveProject(); });
   connect(tabs, &QTabWidget::currentChanged, this, [this] {
     scheduleSave();
-    const auto path = tabPath(tabs->currentWidget());
-    if (path.isEmpty())
+    if (entry.isEmpty()) {
+      QTimer::singleShot(0, this, [this] {
+        if (entry.isEmpty())
+          rebuild();
+      });
       return;
-    for (QTreeWidgetItemIterator it(treeView); *it; ++it)
-      if ((*it)->data(0, Qt::UserRole).toString() == path) {
-        treeView->setCurrentItem(*it);
-        break;
-      }
+    }
+    ProjectTree::select(treeView, tabPath(tabs->currentWidget()));
   });
   connect(tabs->tabBar(), &QTabBar::tabMoved, this, &BennuPanel::scheduleSave);
-  sidebar->hide();
+  heading->setText(loc("Project"));
+  ProjectTree::populate(treeView, {}, {}, {});
   return sidebar;
 }
 void BennuPanel::rebuild() {
-  if (projectBar->isHidden()) {
-    tabs->setCornerWidget(nullptr);
-    projectBar->layout()->addWidget(buildRow);
-    buildRow->show();
-    projectBar->show();
-  }
+  auto previous = mainChoice->currentText();
   mainChoice->clear();
+  for (auto button : sidebar->findChildren<QPushButton *>())
+    button->setVisible(!entry.isEmpty());
+  mainChoice->setEnabled(!entry.isEmpty());
+  if (entry.isEmpty()) {
+    QStringList names;
+    for (int i = 0; i < tabs->count(); ++i)
+      if (auto p = dynamic_cast<PrgPage *>(tabs->widget(i)))
+        names << p->filename;
+      else if (auto asset = dynamic_cast<AssetTab *>(tabs->widget(i)))
+        names << asset->path;
+    auto current = dynamic_cast<PrgPage *>(tabs->currentWidget());
+    auto asset = dynamic_cast<AssetTab *>(tabs->currentWidget());
+    auto name = current ? current->filename : asset ? asset->path : QString();
+    for (const auto &file : names)
+      if (file.endsWith(".prg", Qt::CaseInsensitive))
+        mainChoice->addItem(file);
+    mainChoice->setEnabled(mainChoice->count() > 1);
+    mainChoice->setCurrentText(
+        current && name.endsWith(".prg", Qt::CaseInsensitive) ? name
+                                                              : previous);
+    ProjectTree::populate(treeView, names, mainChoice->currentText(), name);
+    heading->setText(loc("Project"));
+    heading->setToolTip({});
+    return;
+  }
   mainChoice->addItems(paths.filter(QRegularExpression(
       "\\.prg$", QRegularExpression::CaseInsensitiveOption)));
   mainChoice->setCurrentText(entry);
   heading->setText(root);
   heading->setToolTip(root + " • " + entry);
-  treeView->clear();
-  QHash<QString, QTreeWidgetItem *> dirs;
-  dirs.insert("", treeView->invisibleRootItem());
-  for (const auto &path : paths) {
-    QString prefix;
-    auto parts = path.split('/', Qt::SkipEmptyParts);
-    for (int i = 0; i < parts.size(); ++i) {
-      auto parent = dirs.value(prefix);
-      bool folder = i + 1 < parts.size() || path.endsWith('/');
-      prefix += parts[i] + (folder ? "/" : "");
-      if (dirs.contains(prefix))
-        continue;
-      auto item = new QTreeWidgetItem(parent, {parts[i]});
-      dirs.insert(prefix, item);
-      item->setData(0, Qt::UserRole, prefix);
-      item->setToolTip(0, prefix);
-      item->setIcon(0, style()->standardIcon(folder ? QStyle::SP_DirIcon
-                                             : prefix == entry
-                                                 ? QStyle::SP_MediaPlay
-                                                 : QStyle::SP_FileIcon));
-      if (prefix == entry) {
-        auto font = item->font(0);
-        font.setBold(true);
-        item->setFont(0, font);
-      }
-      if (prefix == tabPath(tabs->currentWidget()))
-        treeView->setCurrentItem(item);
-    }
-  }
-  treeView->expandToDepth(0);
+  ProjectTree::populate(treeView, paths, entry, tabPath(tabs->currentWidget()));
   sidebar->show();
 }
 void BennuPanel::openPath(QString path) {
   if (restoring || !editable(path))
     return;
   for (int i = 0; i < tabs->count(); ++i) {
-    if (tabPath(tabs->widget(i)) == path) {
+    auto page = dynamic_cast<PrgPage *>(tabs->widget(i));
+    auto asset = dynamic_cast<AssetTab *>(tabs->widget(i));
+    if (entry.isEmpty()
+            ? (page && page->filename == path) || (asset && asset->path == path)
+            : tabPath(tabs->widget(i)) == path) {
       tabs->setCurrentIndex(i);
       return;
     }
   }
-  requestSource(path);
+  if (!entry.isEmpty())
+    requestSource(path);
 }
 void BennuPanel::editPath(QString command) {
   if (restoring || !treeView->currentItem())
@@ -285,8 +340,6 @@ void BennuPanel::applyPath(QString from, QString to) {
     tabs->setTabText(i, title);
     tabs->setTabToolTip(i, next);
   }
-  if (!tabs->count())
-    openSource({}, {});
   rebuild();
   saveProject();
 }

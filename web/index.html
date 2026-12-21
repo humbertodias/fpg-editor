@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FPG Editor</title>
+<title>div-ide</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:4vw;background:#10141d;color:#eef1fa;font:15px system-ui}
 header,nav,form,button{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -20,7 +20,7 @@ canvas{image-rendering:pixelated;max-width:100%}
 #status{color:#a6b7d3;overflow-wrap:anywhere}
 @media(max-width:680px){main{grid-template-columns:1fr}#list{max-height:180px}}
 </style>
-<header><h1>FPG Editor</h1><select id="language" aria-label="Language"></select><button id="demo" disabled>Demo</button><button id="open" disabled>Open</button><label><input type="checkbox" id="gzip">gzip</label><button id="save" disabled>Save copy</button></header>
+<header><h1>div-ide</h1><select id="language" aria-label="Language"></select><button id="demo" disabled>Demo</button><button id="open" disabled>Open</button><label><input type="checkbox" id="gzip">gzip</label><button id="save" disabled>Save copy</button></header>
 <input type="file" id="file" accept=".fpg,.gz" hidden>
 <p id="status" role="status">WebAssembly…</p>
 <main>

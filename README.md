@@ -3,12 +3,16 @@
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-blue?logo=bookstack)](https://deepwiki.com/humbertodias/fpg-editor-qt)
 ![GitHub all releases](https://img.shields.io/github/downloads/humbertodias/fpg-editor-qt/total)
 
-# FPG Editor Qt
+# div-ide
 
-FPG Editor Qt is a C++17 and Qt 6 port of the Lazarus FPG Editor.
+div-ide is a C++17 and Qt 6 port of the Lazarus FPG Editor.
 Edit graphics, bitmap fonts and BennuGD programs on desktop or in the
 browser with WebAssembly. Both versions share the Qt Widgets interface
 and process files locally.
+
+Both open directly in the [BennuGD workspace](doc/projects.md). Use **New → New project** to start a game,
+or **Open → Open files…** to edit documents in tabs. Choose
+**Open → Open folder as project…** to load an entire project.
 
 ## Desktop quick start
 
@@ -18,12 +22,11 @@ From the repository root, run
 ```sh
 cmake -S . -B build
 cmake --build build
-./build/editor
+./build/div-ide
 ```
 
 Open [samples/demo32.fpg](samples/demo32.fpg), select an image and
-export it as a PNG. English is the default. Use **Language** to switch
-languages.
+export it as a PNG. English is the default. Choose **Language** and restart the editor to apply a new language.
 
 ## Browser quick start
 
@@ -46,7 +49,7 @@ Open [the editor](http://127.0.0.1:8175/editor.html) in your browser.
 | [MAP editor](doc/map.md) | Pixel editing and MAP export |
 | [Bitmap fonts](doc/fonts.md) | FNT and FNX glyphs, metrics and export |
 | [BennuGD editor](doc/bennugd.md) | PRG editing, navigation, compiler and runtime setup |
-| [Browser projects](doc/projects.md) | Project files, ZIP backups and session recovery |
+| [BennuGD workspace](doc/projects.md) | Code and asset tabs, integrated preview, ZIP backups and session recovery |
 | [Debugger](doc/debugger.md) | Breakpoints, watches, reverse stepping, session replay and [live profiling](doc/debugger.md#live-profiler) |
 
 ## License

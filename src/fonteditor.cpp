@@ -495,7 +495,7 @@ QWidget *fontTab(AssetTab *tab, BitmapFont font) {
   return editor;
 }
 
-void generateFont(QWidget *parent) {
+void generateFont(QWidget *parent, std::function<void(QByteArray)> generated) {
   auto dialog = new QDialog(parent);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(loc("Generate font"));
@@ -600,7 +600,11 @@ void generateFont(QWidget *parent) {
       g.advanceY = metrics.height();
     }
     dialog->accept();
-    showFontEditor(parent, std::move(font), f.family());
+    if (generated) {
+      auto data=font.save(32);
+      generated(QByteArray(reinterpret_cast<const char *>(data.data()),data.size()));
+    } else
+      showFontEditor(parent, std::move(font), f.family());
   });
   dialog->resize(510, 270);
   dialog->open();

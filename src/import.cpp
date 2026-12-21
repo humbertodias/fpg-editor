@@ -18,7 +18,7 @@ receiveImage(unsigned id, const char *name, const char *data, int length) {
   auto picker = pending.value(id);
   if (picker.owner)
     picker.receive(QString::fromUtf8(name),
-                   QByteArray::fromRawData(data, length));
+                   data ? QByteArray::fromRawData(data, length) : QByteArray());
 }
 
 // QFileDialog::getOpenFileContent only returns one file. Read in picker order.
@@ -27,7 +27,7 @@ EM_JS(void, chooseMultipleFiles, (unsigned id, int documents), {
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.multiple = true;
-  picker.accept = documents ? '.fpg,.map,.fnt,.fnx,.gz,.prg,.inc'
+  picker.accept = documents === 2 ? "" : documents ? '.fpg,.map,.fnt,.fnx,.gz,.prg,.inc'
                             : '.png,.bmp,.jpg,.jpeg,.gif,.ico,.map,.gz';
   picker.oncancel = function() { _receiveImage(id, 0, 0, 0); };
   picker.onchange = () => Module.readFpgFiles(id, Array.from(picker.files));
@@ -60,7 +60,7 @@ EM_JS(void, listenForFiles, (), {
           if (file.size > 67108864)
             throw Error();
           const bytes = new Uint8Array(await file.arrayBuffer());
-          ptr = _malloc(bytes.length);
+          ptr = _malloc(bytes.length || 1);
           if (!ptr)
             throw Error();
           HEAPU8.set(bytes, ptr);
@@ -108,7 +108,11 @@ static QByteArray localBytes(const QString &path) {
   if (!QFileInfo(path).isFile() || file.size() > 67108864 ||
       !file.open(QIODevice::ReadOnly))
     return {};
-  return file.read(qMin<qint64>(file.size(), 67108865));
+  const auto size = file.size();
+  if (size == 0)
+    return QByteArray("");
+  auto data = file.read(size);
+  return data.size() == size ? data : QByteArray();
 }
 class LocalDrops final : public QObject {
   DropTarget target;
@@ -157,12 +161,18 @@ void chooseFiles(QWidget *owner, FilePicker picker, ImportHandler receive,
 #ifdef Q_OS_WASM
   unsigned id = ++generation;
   pending.insert(id, FileBatch{owner, std::move(receive), std::move(finish)});
-  chooseMultipleFiles(id, picker == FilePicker::Documents);
+  chooseMultipleFiles(id, static_cast<int>(picker));
 #else
+  const bool project = picker == FilePicker::Project;
   const bool documents = picker == FilePicker::Documents;
   auto dialog = new QFileDialog(
-      owner, loc(documents ? "Open" : "Import images"), QString(),
-      documents
+      owner,
+      loc(project     ? "Import files…"
+          : documents ? "Open"
+                      : "Import images"),
+      QString(),
+      project ? QString("*")
+      : documents
           ? QString(
                 "FPG / MAP / FNT / FNX / PRG (*.fpg *.FPG *.map *.MAP *.fnt "
                 "*.FNT *.fnx *.FNX *.gz *.GZ *.prg *.PRG *.inc *.INC)")

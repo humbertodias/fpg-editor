@@ -4,6 +4,10 @@
 
 ## Usage and compatibility
 
+Choose **New → FPG** to start a 32-bit archive in a workspace tab.
+Use **Convert FPG** to change its depth. The standalone archive interface
+is available in [classic mode](projects.md#classic-archive-mode).
+
 Open an archive from `samples/` or another FPG (plain or gzip-compressed). Select a
 thumbnail to rename, export or remove the image. Raster imports use the first
 available code from 1 to 999. Removing an image updates the in-memory

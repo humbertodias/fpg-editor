@@ -105,6 +105,10 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
     return finishTrial(false);
   auto env = QProcessEnvironment::systemEnvironment();
   env.insert("FPG_REPLAY_DIR", candidateDir->path());
+  if (game && !game->prepare(candidateDir->filePath("player.bin"), env)) {
+    trial.failure = loc("Cannot initialize the game preview.");
+    return finishTrial(false);
+  }
   candidate = new QProcess(this);
   candidate->setProcessEnvironment(env);
   candidate->setWorkingDirectory(folder);
@@ -210,6 +214,12 @@ void BennuPanel::finishTrial(bool success) {
       { globalThis.fpgBennu ?.stop ?.resolveTrial(Boolean($0)); },
       int(success));
 #else
+  if (game) {
+    if (success)
+      game->activate(false);
+    else
+      game->discardPending();
+  }
   auto discard = success ? process : candidate;
   if (discard) {
     discard->disconnect(this);

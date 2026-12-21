@@ -64,7 +64,7 @@ jobs:
             runner: macos-15
             arch: clang_64
     env:
-      PACKAGE: fpg-editor-qt-${{ matrix.platform }}
+      PACKAGE: div-ide-${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -176,10 +176,11 @@ jobs:
 
       - name: Exercise installed compiler, player and exception handling
         env:
-          TOOLS: ${{ runner.os == 'macOS' && 'package/FPG-Editor.app/Contents/Helpers' || 'package/bin/bennu' }}
+          TOOLS: ${{ runner.os == 'macOS' && 'package/div-ide.app/Contents/Helpers' || 'package/bin/bennu' }}
         shell: bash
         run: |
           python tests/desktop_tools.py "$TOOLS"
+          python tests/player.py "$TOOLS"
           ext=""
           if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
           python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
@@ -212,7 +213,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (!(Test-Path package/bin/FPG-Editor.exe) -or !(Test-Path package/bin/Qt6Widgets.dll)) {
+          if (!(Test-Path package/bin/div-ide.exe) -or !(Test-Path package/bin/Qt6Widgets.dll)) {
             throw "Missing editor or Qt runtime"
           }
           Compress-Archive -Path package/* -DestinationPath "$env:PACKAGE.zip"
@@ -220,7 +221,7 @@ jobs:
       - name: Package Linux
         if: runner.os == 'Linux'
         run: |
-          test -x package/bin/FPG-Editor
+          test -x package/bin/div-ide
           test -f package/lib/libQt6Widgets.so.6
           test -f package/plugins/platforms/libqxcb.so
           tar -czf "$PACKAGE.tar.gz" -C package .
@@ -228,8 +229,8 @@ jobs:
       - name: Package macOS
         if: runner.os == 'macOS'
         run: |
-          app=package/FPG-Editor.app
-          test -x "$app/Contents/MacOS/FPG-Editor"
+          app=package/div-ide.app
+          test -x "$app/Contents/MacOS/div-ide"
           test -d "$app/Contents/Frameworks/QtWidgets.framework"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
@@ -252,7 +253,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: fpg-editor-qt-*
+          pattern: div-ide-*
           path: dist
           merge-multiple: true
 
@@ -261,7 +262,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(fpg-editor-qt-windows-x64.zip fpg-editor-qt-linux-x64.tar.gz fpg-editor-qt-macos-arm64.zip)
+          files=(div-ide-windows-x64.zip div-ide-linux-x64.tar.gz div-ide-macos-arm64.zip)
           sha256sum "${files[@]}" > SHA256SUMS
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi

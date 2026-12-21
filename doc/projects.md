@@ -1,13 +1,69 @@
-# Browser projects
+# BennuGD workspace and projects
 
 [Back to README](../README.md)
 
+The Qt editor opens directly in the workspace on desktop and WebAssembly.
+Choose **New → New project**, enter a project name and select **Create project**.
+On desktop, choose a parent folder. The IDE creates a new subfolder and
+refuses to overwrite an existing one. In the browser, the project is stored
+locally in IndexedDB. Export a ZIP to take it to another device.
+
+Both versions open `main.prg` at the project root, with empty `code/` and
+`assets/` folders for additional sources and resources. Press **F9** to run
+the greeting in Game Preview and **Stop** to end it.
+
+Right-click a folder such as `code/` or `assets/` in the explorer.
+**New file** creates a PRG, INC, FPG, MAP, FNT or FNX in that folder and opens
+it in a tab. **Import files…** copies one or more files (up to 64 MiB each)
+into the folder, including images, sounds and other game resources. Existing
+files are skipped and reported. Close the last tab to leave the workspace
+empty. Click a supported file in the explorer to reopen it.
+
+Use **New** to create PRG, INC, FPG, MAP, FNT or FNX files. **Generate font**
+also opens its result in a tab. **Open → Open files…** accepts multiple documents (Ctrl+O or Cmd+O).
+**Open → Open folder as project…** opens the directory picker directly. You can
+also drop files onto the workspace. An untouched starter tab closes when
+the first document opens. Use **Save** for the selected document. Standalone
+browser files download separately and stay outside the saved project.
+
+The left pane
+groups PRG and INC files under **Code** and resources under **Assets**.
+The grouping keeps original paths intact. A folder containing both kinds of
+files appears in both groups. Click a file once to open its editor or return
+to its existing tab. FPG, MAP, FNT and FNX use their respective asset editors,
+including gzip variants. Other browser resources remain available to the game.
+
+Choose **Main program** and press **F9** to run it from any project tab.
+The right pane shows the game above the console. Click the game for input,
+drag either divider to resize the panes, and use **Stop** to end execution.
+Double-click a compiler error to navigate to its source.
+
+## Desktop
+
+**Open files…** lists only the files you select. Saving a standalone document or
+dropping files into the workspace also leaves neighboring files untouched.
+Choose **Open folder** to list supported files in that directory and its
+subdirectories. The main PRG opens automatically if one exists. One or more documents or a project directory can be supplied on the
+command line, for example `./build/div-ide samples/catch.prg`.
+**Save** writes the active file to disk. If other project tabs have unsaved
+changes, compiling prompts before writing them. The main source is compiled
+from a temporary copy. The project root is the working directory.
+
+The integrated preview needs [the matching desktop runtime](build.md#desktop).
+The bundled player shares a frame buffer with Qt and accepts common keyboard
+and mouse controls. The buffer holds up to 4096 × 2160 pixels. Both
+**Run** (F9) and **Debug / Continue** (F5) use **Game preview**. F5 pauses
+at the first statement. Press F5 again to continue. Replay uses a separate
+buffer until the restored state has been verified. Only run trusted desktop projects.
+
+## Browser projects
+
 Set up the [BennuGD web runtime](bennugd.md#compile-and-run-bennugd64) before running a project.
 
-1. Open the PRG editor and click **Project** (Ctrl+Shift+O). Choose **Open folder**
+1. Choose **Open → Open folder as project…**
    and select a project folder, for example `samples/pulse`, and confirm the browser picker.
 2. Select **Main program**. The default is the root `main.prg`, or the first
-   PRG in filename order. Double-click a PRG or INC in the tree to edit it.
+   PRG in filename order. Click a PRG or INC in the tree to edit it.
 3. Press **F9**. The selected program runs even when editing an include.
    Pulse displays a rotating icon and plays a short chord sequence.
    Use **Stop** to return to editing.
@@ -33,7 +89,7 @@ dependencies. A diagnostic can open the corresponding source in the tree.
 
 Choose **Project → New project** for a starter with `main.prg`, or import
 a folder or ZIP containing a PRG. Each import creates an independent local
-copy. After reloading, open the PRG editor and select **Project**, then
+copy. After reloading, select **Project**, then
 choose the saved entry by name, main file and timestamp. IndexedDB is local
 to the browser profile and site origin, including its port. Clearing site
 data removes these copies. Keep ZIP backups of important work.
@@ -54,7 +110,7 @@ data removes these copies. Keep ZIP backups of important work.
 ## Explorer, editor tabs and session recovery
 
 In the Qt WebAssembly build the explorer stays beside the open project.
-Drag the divider to change its width. Double-click an editable file or select
+Drag the divider to change its width. Click an editable file or select
 it and press Enter. PRG, INC, FPG, MAP, FNT and FNX share one tab strip.
 Opening the same file again selects its tab. Drag tabs to reorder them.
 
@@ -81,3 +137,10 @@ With the web server on port 8175, run `build-tools/env/bin/python tests/project.
 to check folder import, compilation, graphics and audio. Run
 `build-tools/env/bin/python tests/library.py` for IndexedDB, ZIP and resource editors.
 Run `build-tools/env/bin/python tests/explorer.py` for file operations and cursor recovery.
+
+
+## Classic archive mode
+
+To start with the standalone archive editor, use `./build/div-ide --classic`
+on desktop or append `?classic=1` to the Qt WebAssembly URL. The default
+workspace opens archives and other documents in the same tab strip.

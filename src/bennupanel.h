@@ -4,6 +4,7 @@
 #include "prgindex.h"
 
 namespace Bennu { class DebugVisual; class DebugProfiler; }
+class GameView;
 class BennuPanel final : public QWidget {
 public:
   BennuPanel(QTabWidget *tabs, QWidget *parent);
@@ -19,6 +20,9 @@ public:
   void attachCode(PrgPage *);
   QMenu *codeMenu(QWidget *);
   void initNavigation();
+  QWidget *playerPane();
+  std::function<PrgPage *()> mainPage;
+  QString projectRoot;
   void cacheSource(QString, QByteArray);
 
 private:
@@ -151,6 +155,8 @@ public:
 #ifdef Q_OS_WASM
   std::function<void(QString, QByteArray)> openSource;
   void projectDialog();
+  void openProjectFolder();
+  void createProject(const QString &name);
   bool importFolder(QString, QStringList, QString, QJsonObject);
   QWidget *explorer();
   void scheduleSave();
@@ -176,7 +182,7 @@ private:
   void openPath(QString);
   void editPath(QString);
   void applyPath(QString, QString);
-  void library();
+  void library(bool folderOnly = false, QString name = {});
   void newItem(QDialog *, QString, bool);
   void detachProject();
   QStringList paths;
@@ -188,6 +194,7 @@ private:
 #endif
   QTabWidget *tabs;
   QPointer<PrgPage> source;
+  GameView *game = nullptr;
   QPlainTextEdit *console;
   QPushButton *compile, *run, *cancel, *save, *tools;
   QByteArray dcb;
