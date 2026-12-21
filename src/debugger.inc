@@ -114,6 +114,10 @@ bool BennuPanel::debugEvent(const QString &text) {
     return false;
   auto fields = text.split('\t');
   auto type = fields.value(1);
+  if (type == "COST" || type == "PERF") {
+    profiler->read(fields);
+    return true;
+  }
   if (machine.read(fields)) {
 #ifndef Q_OS_WASM
     if (type == "MEND")

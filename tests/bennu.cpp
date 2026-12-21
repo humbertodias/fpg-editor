@@ -147,6 +147,24 @@ int main(int argc, char **argv) {
     CHECK(stack->topLevelItemCount() == 3 &&
           processes->topLevelItemCount() == 3);
     CHECK(vars->findItems("POINTS", Qt::MatchExactly).value(0));
+    CHECK(command("Profiler"));
+    auto profile = panel->findChild<QDialog *>("Profiler");
+    CHECK(profile && profile->isVisible());
+    auto costs = profile->findChild<QTreeWidget *>("Profile costs");
+    CHECK(costs &&
+          QTest::qWaitFor([&] { return costs->topLevelItemCount() >= 3; }));
+    auto twice = costs->findItems("TWICE", Qt::MatchExactly).value(0);
+    CHECK(twice && twice->text(1) == "Function" && twice->text(2) == "1");
+    CHECK(!costs->findItems("SHOW_SCORE #", Qt::MatchStartsWith).isEmpty());
+    CHECK(profile->findChild<QWidget *>("Resident memory")
+              ->property("reading")
+              .toDouble() > 0);
+    CHECK(profile->findChild<QWidget *>("CPU")->property("reading").isValid());
+    CHECK(profile->findChild<QWidget *>("FPS")->property("reading").isValid());
+    CHECK(profile->findChild<QLabel *>("Hotspot")->text().contains(
+        costs->topLevelItem(0)->text(0)));
+    CHECK(!console->toPlainText().contains("@dbg"));
+    profile->close();
     stack->itemClicked(stack->topLevelItem(1), 0);
     CHECK(pause(10));
     CHECK(vars->findItems("SCORE", Qt::MatchExactly).value(0));

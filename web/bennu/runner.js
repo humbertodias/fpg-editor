@@ -60,7 +60,7 @@ export function launch(request, emit) {
     frame=document.createElement('iframe');
     frame.title='BennuGD';
     frame.src=new URL(request.debug ? './player.html?debug' : './player.html',import.meta.url);
-    frame.style.cssText='position:fixed;right:4vw;top:17vh;width:min(55vw,720px);height:45vh;z-index:2147483646;border:2px solid #42648c;background:black';
+    frame.style.cssText='position:fixed;right:4vw;top:17vh;width:var(--bennu-player-width,min(55vw,720px));height:45vh;z-index:2147483646;border:2px solid #42648c;background:black';
     window.addEventListener('message',receive);
     frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb,assets,dirs},location.origin);
     document.body.append(frame);

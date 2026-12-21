@@ -47,7 +47,7 @@ Open [the editor](http://127.0.0.1:8175/editor.html) in your browser.
 | [Bitmap fonts](doc/fonts.md) | FNT and FNX glyphs, metrics and export |
 | [BennuGD editor](doc/bennugd.md) | PRG editing, navigation, compiler and runtime setup |
 | [Browser projects](doc/projects.md) | Project files, ZIP backups and session recovery |
-| [Debugger](doc/debugger.md) | Breakpoints, watches, reverse stepping and session replay |
+| [Debugger](doc/debugger.md) | Breakpoints, watches, reverse stepping, session replay and [live profiling](doc/debugger.md#live-profiler) |
 
 ## License
 

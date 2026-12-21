@@ -8,11 +8,22 @@ import sys
 def prepare(src, out):
     runtime = src / "core/bgdrtm/src"
     code = (runtime / "interpreter.c").read_text()
+    # Wrap all returns, including a suspended caller and recursive ONEXIT.
+    wrapper = """static int editor_execute(INSTANCE *r);
+int instance_go(INSTANCE *r) {
+    if (!r) return 0;
+    EditorCost *parent = profile_enter(r);
+    int result = editor_execute(r);
+    profile_leave(parent);
+    return result;
+}
+static int editor_execute(INSTANCE *r)"""
     changes = {
+        'int instance_go( INSTANCE * r )': wrapper,
         '#include "interpreter_p.h"': '#include "interpreter_p.h"\n#include "hook.h"',
         'int result = ( *p->func )( r, r->stack_ptr ) ;': 'int result = vm_syscall(r, p, ptr[1]);',
         '( *p->func )( r, r->stack_ptr ) ;\n                ptr += 2': 'vm_syscall(r, p, ptr[1]);\n                ptr += 2',
-        'handler_hook_list[n].hook();\n            }\n            /* Hook */': 'handler_hook_list[n].hook();\n                vm_frame();\n            }\n            /* Hook */',
+        'handler_hook_list[n].hook();\n            }\n            /* Hook */': 'handler_hook_list[n].hook();\n                vm_frame();\n            }\n            profile_frame();\n            /* Hook */',
         'switch ( *ptr )': 'undo_before(r, *ptr);\n        switch ( *ptr )',
         'trace_sentence     = ptr[1];': 'ptr = editor_sentence(r, ptr);\n                trace_sentence     = ptr[1];',
     }

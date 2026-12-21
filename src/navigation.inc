@@ -266,6 +266,12 @@ void BennuPanel::symbolCommand(QString command) {
       return message(loc("No debug session."));
     return replayDialog({session.program, session.events});
   }
+  if (command == "Profiler") {
+    profiler->show();
+    profiler->raise();
+    profiler->activateWindow();
+    return;
+  }
   if (command == "Execution history")
     return historyDialog();
   if (command == "Export session")
@@ -439,6 +445,7 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Restore snapshot", "Shift+F7"},
     {"Import session", "Alt+Shift+I"},
     {"Replay session", "Alt+Shift+R"},
+    {"Profiler", "Alt+Shift+P"},
     {"Execution history", "Alt+Shift+H"},
     {"Export session", "Alt+Shift+E"},
     {"Watches", "Alt+Shift+W"}};

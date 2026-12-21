@@ -242,3 +242,21 @@ VM replay failed. Original state preserved.	Falha na reprodução da VM. Estado 
 Runtime exception	Exceção em tempo de execução	Excepción de ejecución	Excepció d’execució	Laufzeitfehler	Exekuzio-errorea	Eccezione di esecuzione	Runtimefout
 Restore a snapshot or stop the program.	Restaure um snapshot ou pare o programa.	Restaura una instantánea o detén el programa.	Restaura una instantània o atura el programa.	Momentaufnahme wiederherstellen oder Programm stoppen.	Leheneratu argazkia edo gelditu programa.	Ripristina un’istantanea o arresta il programma.	Herstel een momentopname of stop het programma.
 Interpreter crashed.	O interpretador falhou.	El intérprete falló.	L’intèrpret ha fallat.	Interpreter abgestürzt.	Interpreteak huts egin du.	Interprete arrestato in modo anomalo.	Interpreter gecrasht.
+Profiler	Perfil de desempenho	Perfil de rendimiento	Perfil de rendiment	Profiler	Errendimendu-profila	Profilatore	Prestatieprofiel
+Resident memory	Memória residente	Memoria residente	Memòria resident	Residenter Speicher	Memoria egoiliarra	Memoria residente	Resident geheugen
+Wasm memory	Memória Wasm	Memoria Wasm	Memòria Wasm	Wasm-Speicher	Wasm memoria	Memoria Wasm	Wasm-geheugen
+VM activity	Atividade da VM	Actividad de la VM	Activitat de la VM	VM-Aktivität	MBren jarduera	Attività VM	VM-activiteit
+Highest self time	Maior tempo exclusivo	Mayor tiempo propio	Temps propi més alt	Höchste Eigenzeit	Denbora propio handiena	Tempo proprio più alto	Hoogste eigen tijd
+Whole run	Execução inteira	Ejecución completa	Execució completa	Gesamter Lauf	Exekuzio osoa	Intera esecuzione	Hele uitvoering
+Latest interval	Último intervalo	Último intervalo	Darrer interval	Letztes Intervall	Azken tartea	Ultimo intervallo	Laatste interval
+Routine	Rotina	Rutina	Rutina	Routine	Errutina	Routine	Routine
+Kind	Tipo	Tipo	Tipus	Typ	Mota	Tipo	Type
+Runs	Execuções	Ejecuciones	Execucions	Ausführungen	Exekuzioak	Esecuzioni	Uitvoeringen
+Self (ms)	Exclusivo (ms)	Propio (ms)	Propi (ms)	Eigenzeit (ms)	Propioa (ms)	Proprio (ms)	Eigen (ms)
+Mean (ms)	Média (ms)	Media (ms)	Mitjana (ms)	Mittel (ms)	Batezbest. (ms)	Media (ms)	Gem. (ms)
+Latest (ms)	Último (ms)	Último (ms)	Darrer (ms)	Zuletzt (ms)	Azkena (ms)	Ultimo (ms)	Laatste (ms)
+Share	Participação	Proporción	Proporció	Anteil	Zatia	Quota	Aandeel
+Function	Função	Función	Funció	Funktion	Funtzioa	Funzione	Functie
+Other	Outros	Otros	Altres	Sonstige	Bestelakoak	Altro	Overig
+Self time excludes nested calls and debugger pauses.	O tempo exclusivo exclui chamadas aninhadas e pausas do depurador.	El tiempo propio excluye las llamadas anidadas y las pausas del depurador.	El temps propi exclou les crides niades i les pauses del depurador.	Die Eigenzeit schließt verschachtelte Aufrufe und Debugger-Pausen aus.	Denbora propioak ez ditu barne hartzen habiaratutako deiak eta araztailearen etenak.	Il tempo proprio esclude le chiamate annidate e le pause del debugger.	Eigen tijd is exclusief geneste aanroepen en pauzes van de debugger.
+Frame time	Tempo por quadro	Tiempo por fotograma	Temps per fotograma	Framezeit	Fotogramaren denbora	Tempo per fotogramma	Frametijd

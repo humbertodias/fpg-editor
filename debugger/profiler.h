@@ -1,0 +1,165 @@
+// Runtime-side sampling. trace_clock is monotonic and measured in ms.
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/heap.h>
+#elif defined(_WIN32)
+#include <psapi.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
+#endif
+
+static double profiler_cpu(void) {
+#if defined(__EMSCRIPTEN__)
+  return -1;
+#elif defined(_WIN32)
+  FILETIME create, exit_time, kernel, user;
+  if (!GetProcessTimes(GetCurrentProcess(), &create, &exit_time, &kernel,
+                       &user))
+    return -1;
+  ULARGE_INTEGER k, u;
+  k.LowPart = kernel.dwLowDateTime;
+  k.HighPart = kernel.dwHighDateTime;
+  u.LowPart = user.dwLowDateTime;
+  u.HighPart = user.dwHighDateTime;
+  return (k.QuadPart + u.QuadPart) / 10000.0;
+#else
+  struct rusage r;
+  if (getrusage(RUSAGE_SELF, &r))
+    return -1;
+  return (r.ru_utime.tv_sec + r.ru_stime.tv_sec) * 1000.0 +
+         (r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1000.0;
+#endif
+}
+
+static uint64_t profiler_memory(void) {
+#if defined(__EMSCRIPTEN__)
+  return emscripten_get_heap_size();
+#elif defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS counters;
+  typedef BOOL(WINAPI * MemoryQuery)(HANDLE, PROCESS_MEMORY_COUNTERS *, DWORD);
+  MemoryQuery query = (MemoryQuery)GetProcAddress(
+      GetModuleHandleA("kernel32.dll"), "K32GetProcessMemoryInfo");
+  if (query && query(GetCurrentProcess(), &counters, sizeof counters))
+    return counters.WorkingSetSize;
+#elif defined(__APPLE__)
+  mach_task_basic_info_data_t info;
+  mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+  if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info,
+                &count) == KERN_SUCCESS)
+    return info.resident_size;
+#elif defined(__linux__)
+  FILE *fp = fopen("/proc/self/statm", "r");
+  if (fp) {
+    unsigned long pages = 0;
+    int ok = fscanf(fp, "%*s %lu", &pages);
+    fclose(fp);
+    long size = sysconf(_SC_PAGESIZE);
+    if (ok == 1 && size > 0)
+      return (uint64_t)pages * size;
+  }
+#endif
+  return 0;
+}
+
+// A slot belongs to a process instance or a function definition. PROCDEF
+// lives for the DCB lifetime; never retain an INSTANCE after instance_go.
+typedef struct {
+  PROCDEF *proc;
+  unsigned pid, runs;
+  double ms;
+} EditorCost;
+#define EDITOR_COST_LIMIT 512
+static EditorCost costs[EDITOR_COST_LIMIT + 1];
+static unsigned cost_count, profile_frames;
+static EditorCost *executing;
+static double switched_at, sample_start, cpu_start;
+static int profiling, profile_waiting;
+
+static void profile_charge(double now) {
+  if (executing && !profile_waiting)
+    executing->ms += now - switched_at;
+  switched_at = now;
+}
+
+static void profile_resume(void) {
+  sample_start = switched_at = trace_clock();
+  cpu_start = profiler_cpu();
+  profiling = 1;
+  profile_waiting = 0;
+}
+
+static void profile_sample(int force) {
+  if (!profiling || profile_waiting)
+    return;
+  double now = trace_clock(), elapsed = now - sample_start;
+  if (!force && elapsed < 500)
+    return;
+  profile_charge(now);
+  double cpu = profiler_cpu();
+  long long used = cpu_start < 0 || cpu < cpu_start
+                       ? -1
+                       : (long long)((cpu - cpu_start) * 1000);
+  for (unsigned i = 0; i <= cost_count; i++) {
+    EditorCost *slot = &costs[i];
+    if (!slot->runs && !slot->ms)
+      continue;
+    const char *name = slot->proc ? slot->proc->name : "";
+    printf("@dbg\tCOST\t%u\t%c\t%u\t%llu\t%.255s\n", slot->pid,
+           !slot->proc                           ? 'O'
+           : (slot->proc->flags & PROC_FUNCTION) ? 'F'
+                                                 : 'P',
+           slot->runs, (unsigned long long)(slot->ms * 1000 + 0.5),
+           name ? name : "");
+    slot->ms = 0;
+    slot->runs = 0;
+  }
+  printf("@dbg\tPERF\t%llu\t%lld\t%llu\t%u\n",
+         (unsigned long long)(elapsed * 1000 + 0.5), used,
+         (unsigned long long)profiler_memory(), profile_frames);
+  fflush(stdout);
+  profile_frames = 0;
+  profile_resume();
+}
+static void profile_pause(void) {
+  profile_sample(1);
+  profile_waiting = 1;
+}
+static void profile_tick(void) {
+  static unsigned ticks;
+  if ((++ticks & 255) == 0)
+    profile_sample(0);
+}
+static void profile_frame(void) {
+  if (!profiling || profile_waiting)
+    return;
+  profile_frames++;
+  profile_sample(0);
+}
+static EditorCost *profile_enter(INSTANCE *r) {
+  if (!profiling)
+    profile_resume();
+  EditorCost *parent = executing;
+  profile_charge(trace_clock());
+  unsigned pid = (r->proc->flags & PROC_FUNCTION) ? 0 : LOCDWORD(r, PROCESS_ID);
+  unsigned i = 0;
+  while (i < cost_count && (costs[i].pid != pid || costs[i].proc != r->proc))
+    ++i;
+  if (i == cost_count && i < EDITOR_COST_LIMIT) {
+    costs[i].proc = r->proc;
+    costs[i].pid = pid;
+    ++cost_count;
+  }
+  executing = &costs[i];
+  if (!profile_waiting)
+    executing->runs++;
+  return parent;
+}
+static void profile_leave(EditorCost *parent) {
+  profile_charge(trace_clock());
+  executing = parent;
+  if (!parent && (!first_instance || must_exit))
+    profile_sample(1);
+}

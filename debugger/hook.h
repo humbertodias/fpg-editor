@@ -1,5 +1,6 @@
 #include "input.h"
 #include "values.h"
+#include "profiler.h"
 
 // Resolve each saved watchpoint against the new instance's DCB. Ignore
 // instances that do not yet exist when rewinding across process creation.
@@ -47,6 +48,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       vm_barrier();
       return NULL;
     }
+    profile_pause();
     undo_clear();
     vm_blocked = 1;
     printf("@dbg\tFAULT\t%s\n", fault);
@@ -89,6 +91,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       trace_budget = TRACE_BURST;
       trace_statement(r, pc);
     }
+    profile_pause();
     editor_freeze(1);
     if (arrived)
       bundle_restore();
@@ -251,6 +254,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       break;
   }
   editor_freeze(0);
+  profile_resume();
   // A rejected conditional breakpoint must preserve the pending step.
   if (*input == 'r')
     return ip;
@@ -270,6 +274,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
 }
 
 static int *editor_sentence(INSTANCE *r, int *ip) {
+  profile_tick();
   return editor_stop(r, ip, NULL);
 }
 

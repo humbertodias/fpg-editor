@@ -46,6 +46,45 @@ are tracked across processes. Other values are bound to one instance and
 removed when it exits. Rebuild both debug runtimes after updating the
 debugger protocol.
 
+## Live profiler
+
+Choose **Code tools → Profiler** (Alt+Shift+P) and start a debug run
+with F5. Continue with F5 and pause with F6 from the profiler. Closing
+the window keeps the counters. Starting a new debug session resets them.
+Normal F9 runs do not send telemetry.
+
+The charts show the last 120 samples. The interpreter reports about every
+500 ms while running, at debug stops and at normal termination. Short stops
+can be noisy. A blocking native call can delay a sample. The debugger
+excludes time waiting at the prompt and execution in a candidate VM while
+it seeks a checkpoint. Reversing execution does not rewind the counters.
+
+- **CPU** measures user and kernel time for the desktop interpreter process
+  across all its threads. One busy logical core is 100%. **Resident memory**
+  is the current working set in MiB. Both include runtime and debugger costs.
+- **Wasm memory** is linear memory capacity in MiB, including unused space.
+  The browser player reports mean frame time instead of process CPU usage,
+  which is unavailable. A dash means a measurement is unavailable.
+- **FPS** counts completed scheduler frames per active second.
+  **VM activity** measures elapsed time in process and function execution
+  as a percentage of active time. This includes synchronous module calls and
+  tracing. Frame pacing and other work outside those routines can lower it.
+
+Choose **Latest interval** to investigate a spike, or **Whole run** to find
+sustained costs. The highlighted row has the highest exclusive elapsed time
+for that selection. **Share** uses the sum of exclusive times in the selected
+period. A high share alone does not imply high CPU usage. Compare it with
+VM activity and FPS. **Self** and **Mean** use the entire run. **Latest**
+shows the last interval. A run is a scheduler dispatch or a function entry,
+so a process can have many runs. Functions are grouped by definition and
+processes by name and ID. After 512 runtime entries, additional routines
+share an **Other** row. The profiler is live and separate from session JSON.
+
+Run `python3 tests/debug_profiler.py PATH_TO_BGDC PATH_TO_BGDI_DEBUG`
+to verify nested timing, frame counts and pause exclusion. With the web
+editor served on port 8175, run `build-tools/env/bin/python tests/web_profiler.py`
+to exercise the charts during Catch Lights.
+
 ## Runtime exceptions
 
 During F5 debugging, a fatal interpreter error such as integer division by
