@@ -130,6 +130,17 @@ end
         page.mouse.click(460, 358)
         page.wait_for_timeout(300)
         page.screenshot(path="build-tools/visual-native.png")
+        # The table choice and window geometry use the same storage key
+        # as the paused inspector. Activate a sprite to return to its PRG.
+        prefs = "JSON.parse(localStorage.getItem('debug/layout-v1') || '{}')"
+        assert page.evaluate(prefs).get("table") == 4
+        page.mouse.click(55, 358)
+        page.wait_for_timeout(250)
+        page.mouse.dblclick(103, 407, delay=60)
+        page.wait_for_function(f"Boolean(({prefs})['Visual debugger'])")
+        assert page.evaluate(prefs)["table"] == 0
+        page.wait_for_timeout(300)
+        page.screenshot(path="build-tools/debug-layout.png")
     player.wait_for(state="hidden")
     assert not errors, errors
     browser.close()

@@ -86,7 +86,10 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   tabs->setCornerWidget(row, Qt::TopRightCorner);
   trialTimeout.setSingleShot(true);
   connect(&trialTimeout, &QTimer::timeout, this,
-          [this] { finishTrial(false); });
+          [this] {
+            trial.failure = loc("Replay timed out after 30 seconds.");
+            finishTrial(false);
+          });
   controls(false);
 }
 
@@ -123,6 +126,7 @@ void BennuPanel::controls(bool busy) {
     run->setText(loc("Run"));
     run->setShortcut(Qt::Key_F9);
     run->setToolTip("F9");
+    debugBar->hide();
     inspector->hide();
     console->show();
   }
@@ -341,9 +345,11 @@ void BennuPanel::bindProcess(QProcess *child) {
           [this](QProcess::ProcessError err) {
             if (!active)
               return;
-            log(process->errorString());
-            if (err == QProcess::FailedToStart)
+            log(process->program() + " • " + process->errorString());
+            if (err == QProcess::FailedToStart) {
+              log(loc("Check the executable path in Tools."));
               finish(-1);
+            }
           });
   connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
           this, [this](int code, QProcess::ExitStatus status) {

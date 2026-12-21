@@ -85,10 +85,36 @@ to verify nested timing, frame counts and pause exclusion. With the web
 editor served on port 8175, run `build-tools/env/bin/python tests/web_profiler.py`
 to exercise the charts during Catch Lights.
 
+## Debugger layout and source navigation
+
+While paused, drag the dividers between **Call stack**, **Active processes**
+and **Variables**. The button on the left of the stepping controls shows
+the file, line and selected PID. Click it to return to the paused statement
+after browsing another routine. Its tooltip shows the full source path.
+
+- Use **Code tools** on the pause toolbar to open **Profiler** or **Visual
+  debugger** for the selected PID. The keyboard shortcuts still open these
+  windows without changing their selection.
+- In **Profile costs** or **Sprites**, activate a row with Enter or a
+  double-click to open its PRG definition. **Back** (Alt+Left) returns to
+  the previous cursor position. If there are multiple definitions, choose
+  the intended source from the results.
+- Use **Code tools** inside either window to find the same PID in the other
+  window. Selecting a sprite pauses contact playback. Following a PID opens
+  the Sprites tab on all layers. The current sample may omit a process
+  that ended, has no renderer data or exceeded the inspection budget.
+  Function totals in the profiler have no instance PID.
+- Pane widths, the selected visual tab and the profiler interval are saved
+  when changed. Window positions and sizes are saved when hidden. These
+  preferences are shared across projects in desktop settings or browser
+  local storage. Use **Code tools → Reset debugger layout** on the pause
+  toolbar to restore defaults without changing watches or breakpoints.
+
 ## Runtime exceptions
 
 During F5 debugging, a fatal interpreter error such as integer division by
-zero pauses at the failing statement. Inspect the stack, processes and
+zero pauses at the failing statement. The console identifies the source
+file, line and PID. Double-click the diagnostic to return to that line. Inspect the stack, processes and
 variables, then restore an earlier compatible snapshot with Shift+F7 or
 choose **Restore VM** in a recording. The fault itself is read-only.
 **Step back** (Alt+F8) at a fatal stop tries the most recent compatible

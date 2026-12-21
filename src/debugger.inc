@@ -6,24 +6,14 @@
 #include "debugreplay.inc"
 #include "debugvm.inc"
 #include "debugwatch.inc"
+#include "debuglayout.inc"
 // The debug runtime sends a snapshot between B and E, then blocks until resume.
 void BennuPanel::initDebugger() {
-  inspector = new QWidget(this);
-  auto row = new QHBoxLayout(inspector);
-  row->setContentsMargins(0, 0, 0, 0);
-  auto buttons = new QVBoxLayout;
-  row->addLayout(buttons);
-  for (auto command :
-       {QString("Continue"), QString("Step into"), QString("Step over"),
-        QString("Step out"), QString("Watches")}) {
-    auto button = new QPushButton(loc(command));
-    button->setAutoDefault(false);
-    buttons->addWidget(button);
-    connect(button, &QPushButton::clicked, this, [this, command] {
-      symbolCommand(command == "Continue" ? "Debug / Continue" : command);
-    });
-  }
-  buttons->addStretch();
+  inspector = new QSplitter(Qt::Horizontal, this);
+  inspector->setObjectName("Debug panes");
+  inspector->setChildrenCollapsible(false);
+  inspector->setHandleWidth(6);
+  inspector->setMaximumHeight(175);
   auto tree = [&](QString label) {
     auto view = new QTreeWidget;
     view->setObjectName(label);
@@ -32,7 +22,7 @@ void BennuPanel::initDebugger() {
     view->setMaximumHeight(175);
     view->setMinimumWidth(80);
     view->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-    row->addWidget(view);
+    inspector->addWidget(view);
     return view;
   };
   stack = tree("Call stack");
@@ -69,6 +59,7 @@ void BennuPanel::initDebugger() {
             action->setChecked(item->data(1, Qt::UserRole).toBool());
             menu->popup(variables->viewport()->mapToGlobal(pos));
           });
+  setupDebugLayout();
   layout()->addWidget(inspector);
   inspector->hide();
 }
@@ -143,8 +134,7 @@ bool BennuPanel::debugEvent(const QString &text) {
   if (type == "FAULT") {
     faulted = true;
     destination = nullptr;
-    reason = loc("Runtime exception") + " • " + fields.value(2);
-    log(reason);
+    reason = loc("Runtime exception") + " • " + loc(fields.value(2));
     return true;
   }
   if (type == "POINT") {
@@ -287,6 +277,15 @@ bool BennuPanel::debugEvent(const QString &text) {
     if (reverseEvent == "snapshot" || reverseEvent == "reverse")
       recordPause(reverseEvent);
     reverseEvent.clear();
+    const QString where = QFileInfo(stopPath).fileName() + ":" + QString::number(stopLine);
+    locationButton->setText(where + "  #" + selectedId);
+    locationButton->setToolTip(stopPath + ":" + QString::number(stopLine));
+    if (faulted && newStop) {
+      log(stopPath + ":" + QString::number(stopLine) + ": error • " +
+          reason + " (#" + currentId + ")");
+    }
+    faultHint->setVisible(faulted);
+    debugBar->show();
     debugLocation(stopPath, stopLine);
     console->hide();
     inspector->show();
@@ -356,6 +355,7 @@ void BennuPanel::sendDebug(QByteArray data) {
   if (!QByteArray("ifedbjk").contains(data.at(0))) {
     nextStatement = true;
     reason.clear();
+    debugBar->hide();
     inspector->hide();
     console->show();
     run->setText(loc("Pause"));

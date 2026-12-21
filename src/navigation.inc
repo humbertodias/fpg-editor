@@ -266,18 +266,10 @@ void BennuPanel::symbolCommand(QString command) {
       return message(loc("No debug session."));
     return replayDialog({session.program, session.events});
   }
-  if (command == "Visual debugger") {
-    visual->show();
-    visual->raise();
-    visual->activateWindow();
-    return;
-  }
-  if (command == "Profiler") {
-    profiler->show();
-    profiler->raise();
-    profiler->activateWindow();
-    return;
-  }
+  if (command == "Visual debugger")
+    return showDebugTool(visual);
+  if (command == "Profiler")
+    return showDebugTool(profiler);
   if (command == "Execution history")
     return historyDialog();
   if (command == "Export session")

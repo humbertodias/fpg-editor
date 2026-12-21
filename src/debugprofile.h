@@ -112,11 +112,19 @@ class DebugProfiler final : public QDialog {
     auto ms = [](double us) { return QString::number(us / 1000, 'f', 3); };
     QString top = loc("Waiting");
     table->setUpdatesEnabled(false);
+    const auto selected = table->currentItem()
+                              ? table->currentItem()->data(0, Qt::UserRole)
+                              : QVariant();
     int row = 0;
     for (const auto &c : std::as_const(sorted)) {
       auto item = table->topLevelItem(row);
       if (!item)
         item = new QTreeWidgetItem(table);
+      item->setData(0, Qt::UserRole, QString::number(c.pid) + "/" + c.kind + "/" + c.name);
+      item->setData(0, Qt::UserRole + 1, c.pid ? QString::number(c.pid) : QString());
+      item->setData(0, Qt::UserRole + 2, c.kind == loc("Other") ? QString() : c.name);
+      if (selected.isValid() && selected == item->data(0, Qt::UserRole))
+        table->setCurrentItem(item);
       const auto share = percent(weight(c));
       const auto label =
           c.name + (c.pid ? " #" + QString::number(c.pid) : QString());
@@ -175,6 +183,7 @@ public:
     hotspot->setMinimumWidth(0);
     hotspot->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     order = new QComboBox;
+    order->setObjectName("Profile interval");
     order->addItems({loc("Whole run"), loc("Latest interval")});
     bar->addWidget(hotspot, 1);
     bar->addWidget(order);
@@ -196,6 +205,9 @@ public:
     hint->setWordWrap(true);
     auto footer = new QHBoxLayout;
     footer->addWidget(hint, 1);
+    auto links = new QToolButton;
+    links->setObjectName("Profile links");
+    footer->addWidget(links);
     for (auto key : {QString("Debug / Continue"), QString("Pause")}) {
       auto button =
           new QPushButton(loc(key) + (key == "Pause" ? " (F6)" : " (F5)"));
@@ -214,6 +226,7 @@ public:
     refresh.setInterval(250);
     reset();
   }
+  void refreshTable() { render(); }
   void showEvent(QShowEvent *e) override {
     QDialog::showEvent(e);
 #ifdef Q_OS_WASM

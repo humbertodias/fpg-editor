@@ -25,7 +25,15 @@ private:
   bool debugging = false, paused = false;
   Bennu::DebugVisual *visual;
   Bennu::DebugProfiler *profiler;
-  QWidget *inspector;
+  QSplitter *inspector;
+  QWidget *debugBar;
+  QToolButton *locationButton;
+  QLabel *faultHint;
+
+  void setupDebugLayout();
+  void showDebugTool(QDialog *, QString pid = {});
+  void openRoutine(QString);
+  bool eventFilter(QObject *, QEvent *) override;
   QTreeWidget *stack, *processes, *variables;
   Bennu::DebugSession session;
   void historyDialog();
@@ -48,6 +56,7 @@ private:
     QJsonObject target;
     Machine state;
     QStringList lines;
+    QString failure;
     QByteArray pending;
     bool seeking = false, backward = false;
   } trial;

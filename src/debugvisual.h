@@ -380,7 +380,10 @@ class DebugVisual final : public QDialog {
     QSignalBlocker block(sprites), filter(layers);
     auto z = layers->currentText();
 
-    sprites->clear();
+    // Preserve the item under the pointer between press and activation.
+    // Replacing the entire tree on every frame breaks double-clicks.
+    int row = 0;
+    QTreeWidgetItem *selected = nullptr;
     summary->setText(loc("Pixel collisions") + "  " +
                      QString::number(scene.hits.size()) +
                      (scene.limited ? " · " + loc("Partial scan") : QString()));
@@ -401,14 +404,33 @@ class DebugVisual final : public QDialog {
         continue;
       auto bounds =
           r[11].toInt() < r[9].toInt() ? QString("—") : r.mid(9, 4).join(", ");
-      auto item = new QTreeWidgetItem(
-          sprites, {r[2], r[3], key(r, 4), r[6], r[7], r[8],
-                    scene.contacts.value(r[2]).join(", "), bounds, r[13],
-                    QString::number(r[14].toDouble() / 1000), r.value(15) + "%",
-                    r.value(16) + "%"});
+      QStringList cells{r[2], r[3], key(r, 4), r[6], r[7], r[8],
+                        scene.contacts.value(r[2]).join(", "), bounds, r[13],
+                        QString::number(r[14].toDouble() / 1000), r.value(15) + "%",
+                        r.value(16) + "%"};
+      auto item = sprites->topLevelItem(row);
+      if (item && item->text(0) != r[2]) {
+        delete sprites->takeTopLevelItem(row);
+        item = nullptr;
+      }
+      if (!item) {
+        item = new QTreeWidgetItem(cells);
+        sprites->insertTopLevelItem(row, item);
+        item->setData(0, Qt::UserRole + 1, r[2]);
+      } else {
+        for (int i = 0; i < cells.size(); ++i)
+          if (item->text(i) != cells[i])
+            item->setText(i, cells[i]);
+      }
+      item->setData(0, Qt::UserRole + 2, r[3]);
       if (r[2] == pid)
-        sprites->setCurrentItem(item);
+        selected = item;
+      ++row;
     }
+    while (sprites->topLevelItemCount() > row)
+      delete sprites->takeTopLevelItem(row);
+    if (sprites->currentItem() != selected)
+      sprites->setCurrentItem(selected);
     if (mapsDirty)
       for (const auto &r : scene.maps) {
         auto item = new QTreeWidgetItem(maps, {key(r, 2), r[4], r[5], r[6]});
@@ -515,6 +537,10 @@ public:
     canvas->setMinimumHeight(120);
     layout->addWidget(canvas, 3);
     auto tabs = new QTabWidget;
+    tabs->setObjectName("Visual tables");
+    auto links = new QToolButton;
+    links->setObjectName("Sprite links");
+    tabs->setCornerWidget(links);
     layout->addWidget(tabs, 2);
     auto table = [&](QString name, QStringList headers) {
       auto tree = new QTreeWidget;
@@ -595,12 +621,18 @@ public:
             });
     connect(layers, &QComboBox::currentIndexChanged, this,
             [this] { render(); });
+    connect(sprites, &QTreeWidget::itemPressed, this, [this] { stopReplay(); });
     connect(sprites, &QTreeWidget::itemSelectionChanged, this,
             [this] { draw(); });
   }
   void resizeEvent(QResizeEvent *e) override {
     QDialog::resizeEvent(e);
     draw();
+  }
+  void showSprites() {
+    findChild<QTabWidget *>("Visual tables")->setCurrentIndex(0);
+    layers->setCurrentIndex(0);
+    render();
   }
   void showEvent(QShowEvent *e) override {
     QDialog::showEvent(e);

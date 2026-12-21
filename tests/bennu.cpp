@@ -254,7 +254,57 @@ int main(int argc, char **argv) {
     CHECK(profile->findChild<QLabel *>("Hotspot")->text().contains(
         costs->topLevelItem(0)->text(0)));
     CHECK(!console->toPlainText().contains("@dbg"));
+    costs->itemActivated(twice, 0);
+    CHECK(profile->isHidden() && page->textCursor().selectedText() == "twice");
+    panel->findChild<QToolButton *>("Current statement")->click();
+    CHECK(pause(5));
+    CHECK(command("Profiler"));
+    auto routine = costs->findItems("SHOW_SCORE #", Qt::MatchStartsWith).first();
+    costs->setCurrentItem(routine);
+    auto pid = routine->data(0, Qt::UserRole + 1).toString();
+    // The console-only program has no renderer. Attach a scene with its
+    // live PID to exercise navigation independently of the video driver.
+    auto sceneView = static_cast<Bennu::DebugVisual *>(visual);
+    sceneView->read({"@dbg", "VBEGIN", "320", "200"});
+    sceneView->read({"@dbg", "VSPR", pid, "SHOW_SCORE", "0", "2", "40", "50",
+                     "0", "39", "49", "41", "51", "0", "0"});
+    sceneView->read({"@dbg", "VEND"});
+    auto links = profile->findChild<QToolButton *>("Profile links");
+    links->menu()->actions().last()->trigger();
+    auto sprites = visual->findChild<QTreeWidget *>("Sprites");
+    CHECK(visual->isVisible() && sprites->currentItem() &&
+          sprites->currentItem()->text(0) == pid);
+    visual->findChild<QToolButton *>("Sprite links")->menu()->actions().last()->trigger();
+    CHECK(profile->isVisible() && costs->currentItem() == routine);
+    profile->findChild<QComboBox *>("Profile interval")->setCurrentIndex(1);
     profile->close();
+    {
+      auto split = panel->findChild<QSplitter *>("Debug panes");
+      CHECK(split && split->count() == 3);
+      parent.resize(960, 500);
+      panel->resize(900, 250);
+      parent.show();
+      panel->show();
+      split->refresh();
+      split->setSizes({440, 260, 170});
+      split->splitterMoved(440, 1);
+      auto tables = visual->findChild<QTabWidget *>("Visual tables");
+      tables->setCurrentIndex(2);
+      QTabWidget otherTabs;
+      BennuPanel other(&otherTabs, &parent);
+      CHECK(other.findChild<QComboBox *>("Profile interval")->currentIndex() == 1);
+      CHECK(other.findChild<QTabWidget *>("Visual tables")->currentIndex() == 2);
+      auto restored = other.findChild<QSplitter *>("Debug panes");
+      other.resize(900, 280);
+      other.show();
+      restored->show();
+      restored->refresh();
+      CHECK(split->sizes().first() > split->sizes().last());
+      CHECK(restored->sizes().first() > restored->sizes().last());
+      parent.hide();
+      panel->findChild<QToolButton *>("Debug views")->menu()->actions().last()->trigger();
+      CHECK(tables->currentIndex() == 0);
+    }
     stack->itemClicked(stack->topLevelItem(1), 0);
     CHECK(pause(10));
     CHECK(vars->findItems("SCORE", Qt::MatchExactly).value(0));
@@ -609,6 +659,8 @@ int main(int argc, char **argv) {
           }));
     CHECK(command("Debug / Continue") && pause(5));
     CHECK(vars->headerItem()->text(0).contains("Division by zero"));
+    CHECK(console->toPlainText().contains("my demo.prg:5: error"));
+    CHECK(!panel->findChild<QLabel *>("Fault recovery")->isHidden());
     CHECK(command("Restore snapshot") && pause(4));
     CHECK(armedDivisor());
     CHECK(command("Debug / Continue") && pause(5));

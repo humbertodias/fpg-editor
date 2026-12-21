@@ -65,7 +65,8 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
     return;
   if (target.contains("image") &&
       (!compatible(target) || !Bennu::Replay::intact(target))) {
-    message(loc("VM replay failed. Original state preserved."));
+    message(loc("Invalid debug session.") + "\n" +
+            loc("VM replay failed. Original state preserved."));
     return;
   }
   auto clock = target.value("clock").toString(machine.buildClock);
@@ -108,7 +109,10 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
   candidate->setProcessEnvironment(env);
   candidate->setWorkingDirectory(folder);
   connect(candidate, &QProcess::errorOccurred, this,
-          [this] { finishTrial(false); });
+          [this] {
+            trial.failure = candidate->program() + " • " + candidate->errorString();
+            finishTrial(false);
+          });
   connect(candidate, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
           this, [this] { finishTrial(false); });
   connect(candidate, &QProcess::readyReadStandardOutput, this, [this] {
@@ -129,8 +133,17 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
 void BennuPanel::trialLine(QString text) {
   if (trial.target.isEmpty() || !text.startsWith("@dbg\t"))
     return;
-  if (text.startsWith("@dbg\tZ") || text.startsWith("@dbg\tFAULT"))
+  if (text.startsWith("@dbg\tBARRIER\t")) {
+    trial.failure = loc("VM restore unavailable") + " • " + text.section('\t', 3, 3);
+    return;
+  }
+  if (text.startsWith("@dbg\tZ") || text.startsWith("@dbg\tFAULT")) {
+    if (trial.failure.isEmpty())
+      trial.failure = text.startsWith("@dbg\tFAULT") ?
+        loc("Runtime exception") + " • " + loc(text.section('\t', 2, 2)) :
+        loc("Invalid debug session.") + " (" + text.section('\t', 2, 2) + ")";
     return finishTrial(false);
+  }
   if (!trial.seeking) {
     if (text != "@dbg\tE")
       return;
@@ -182,6 +195,8 @@ void BennuPanel::trialLine(QString text) {
   if (!expected["bundle"].toString().isEmpty())
     ok = ok && trial.state.bundle.toBase64() ==
                    expected["bundle"].toString().toLatin1();
+  if (!ok)
+    trial.failure = loc("The replay diverged from the snapshot.");
   finishTrial(ok);
 }
 
@@ -218,8 +233,12 @@ void BennuPanel::finishTrial(bool success) {
 #endif
   if (!success) {
     paused = active;
-    if (active)
-      message(loc("VM replay failed. Original state preserved."));
+    if (active) {
+      auto detail = loc("VM replay failed. Original state preserved.");
+      if (!result.failure.isEmpty())
+        detail += "\n" + result.failure;
+      message(detail);
+    }
     return;
   }
   faulted = false;
