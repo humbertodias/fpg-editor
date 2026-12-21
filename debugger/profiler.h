@@ -94,7 +94,8 @@ static void profile_resume(void) {
 #include "contacts.h"
 extern void editor_maps(void);
 extern void editor_channels(void);
-extern void editor_sprite(INSTANCE *, unsigned);
+extern void editor_sprite(INSTANCE *, unsigned, unsigned, int);
+extern void editor_end_sprites(unsigned, int);
 extern void editor_collisions(void);
 static double scene_time, maps_time;
 static void editor_scene(int full) {
@@ -109,10 +110,14 @@ static void editor_scene(int full) {
     printf("@dbg\tVPOSE\t%u\t%u\n", visual_frame, ++pose_index);
   else if (scanning_frame)
     printf("@dbg\tVFRAME\t%u\n", visual_frame);
+  int delta = scanning_frame == 2;
+  if (delta)
+    puts("@dbg\tVDELTA");
   unsigned count = 0;
   INSTANCE *i = first_instance;
   for (; i && count < 512; i = i->next, ++count)
-    editor_sprite(i, LOCDWORD(i, PROCESS_ID));
+    editor_sprite(i, LOCDWORD(i, PROCESS_ID), count, delta);
+  editor_end_sprites(count, delta);
   if (i)
     puts("@dbg\tVLIMIT");
   editor_collisions();
@@ -185,6 +190,28 @@ static void capture_transition(int kind) {
 static void visual_statement(void) {
   if (track_motion && !profile_waiting && visual_changed())
     capture_transition(2);
+}
+// Capture intermediate poses only. Breakpoint delivery stays at the next
+// safe PRG statement, outside native calls and partially evaluated operands.
+void editor_native_move(void) {
+  visual_statement();
+}
+static void visual_store(INSTANCE *r, uintptr_t address) {
+  if (!track_motion || profile_waiting)
+    return;
+  if (address - (uintptr_t)r->locdata < dcb.data.SLocal) {
+    visual_statement();
+    return;
+  }
+  // Remote writes use another instance's local block.
+  if (address - (uintptr_t)globaldata < dcb.data.SGlobal ||
+      address - (uintptr_t)r->pridata < r->private_size)
+    return;
+  for (INSTANCE *i = first_instance; i; i = i->next)
+    if (address - (uintptr_t)i->locdata < dcb.data.SLocal) {
+      visual_statement();
+      return;
+    }
 }
 static void profile_frame(void) {
   if (!profiling || profile_waiting)

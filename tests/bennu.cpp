@@ -159,6 +159,13 @@ int main(int argc, char **argv) {
       auto sample = [&](int index) {
         view.read({"@dbg", "VBEGIN", "320", "200"});
         view.read({"@dbg", "VPOSE", "4", QString::number(index)});
+        if (index == 1)
+          view.read({"@dbg", "VSPR", "8", "TARGET", "0", "2", "40", "50",
+                     "-1", "1", "1", "20", "20", "0", "0"});
+        else
+          view.read({"@dbg", "VDELTA"});
+        if (index == 3)
+          view.read({"@dbg", "VDROP", "8"});
         view.read({"@dbg", "VSPR", "7", "PLAYER", "0", "1",
                    QString::number(index * 20), "50", "0", "1", "1", "20", "20",
                    "0", "0"});
@@ -183,6 +190,8 @@ int main(int argc, char **argv) {
       player->click();
       CHECK(sprite->topLevelItem(0)->text(4) == "50");
       CHECK(sprite->topLevelItem(0)->text(3) == "40");
+      CHECK(sprite->topLevelItemCount() == 2);
+      CHECK(sprite->topLevelItem(1)->text(1) == "TARGET");
       CHECK(counter->maximum() == 4);
       CHECK(contacts->topLevelItem(0)->isSelected());
       auto trails = view.findChild<QCheckBox *>("Trails");
@@ -193,6 +202,7 @@ int main(int argc, char **argv) {
       player->click();
       CHECK(QTest::qWaitFor([&] { return counter->value() == 4; }));
       CHECK(contacts->selectedItems().isEmpty());
+      CHECK(sprite->topLevelItemCount() == 1);
       view.reset();
       CHECK(contacts->topLevelItemCount() == 0);
     }

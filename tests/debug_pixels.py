@@ -74,6 +74,36 @@ with tempfile.TemporaryDirectory() as folder:
     assert "@dbg\tVFRAME\t" not in after
     print("Intra-frame entry, filtered breakpoint and separation passed")
 
+    # The first store hits the sparse target, the second moves away.
+    # No PRG statement or FRAME boundary separates those two stores.
+    for expression in ("result = x++ + x--;", "xadvance(45000, 2);",
+                       "advance(4);", "get_real_point(1, &x, &y);"):
+        setup = "    angle = 45000;\n" if expression.startswith("advance") else ""
+        if expression.startswith("get_real_point"):
+            setup = "    set_point(0, graph, 1, 9, 10);\n"
+        game = source[:source.index("    result = collision")] + setup + (
+            f"    {expression}\n    result = 42;\n    x = 300;\nend\n")
+        target_x = "101"
+        if expression.startswith("advance"):
+            # Leave room for the rotated center pixel's extra column.
+            game = game.replace("graph, 9, 8", "graph, 11, 8")
+            target_x = "103"
+        (work / "main.prg").write_text(game)
+        subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work,
+                       check=True)
+        line = game.splitlines().index("    result = 42;")+1
+        output = run_debug(runtime, work, env, f"c!0,0~\t{line}:main.prg\t\n")
+        recent = [row for row in output.splitlines()
+                  if row.startswith(("@dbg\tVSPR", "@dbg\tVHIT"))][-6:]
+        assert output.count("@dbg\tVSTOP\t") == 1, (expression, recent)
+        before, stopped = output.split("@dbg\tVSTOP\t")
+        assert int(field(stopped, "B")[1]) == line, (expression, recent)
+        assert "@dbg\tVHIT\t" not in stopped
+        poses = before.split("@dbg\tVPOSE\t")
+        assert field(poses[-2], "VHIT")[2:] == [target_x, "80"], expression
+        assert "@dbg\tVHIT\t" not in poses[-1]
+        print("Intermediate contact captured:", expression)
+
     # At 120 FPS a single-frame contact is shorter than the UI refresh.
     game = source[:source.index("    result = collision")] + """    x = 101;
     frame;

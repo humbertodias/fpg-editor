@@ -41,6 +41,8 @@ begin
     frame;
     loop
         x = 70;
+        xadvance(45000, 2);
+        y = 100;
         x = 160;
         angle += 1000;
         frame;
@@ -86,6 +88,9 @@ end
         print("Scene updates, contacts, profiler samples", counts)
         assert counts[0] > counts[2] and counts[1] > 0, counts
         sprites = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSPR\t'))")
+        assert any("\t71\t100\t-5\t" in s for s in sprites), sprites[-5:]
+        assert any("\t71\t99\t-5\t" in s for s in sprites), sprites[-5:]
+        assert page.evaluate(r"events.includes('@dbg\tVDELTA')")
         rows = [s.split("\t") for s in sprites if "\t160\t100\t-5\t" in s]
         assert len({r[14] for r in rows}) >= 2, sprites
         assert len({tuple(r[9:13]) for r in rows}) >= 2, rows

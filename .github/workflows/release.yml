@@ -176,6 +176,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
           python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
           python tests/debug_pixels.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
+          python tests/debug_crowd.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
           python tests/debug_profiler.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
 
       - name: Check out replay examples

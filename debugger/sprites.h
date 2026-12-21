@@ -1,6 +1,7 @@
 // Included in g_instance.c. Avoid instance_graph(), which writes mirror flags
 // and dereferences script-owned XGRAPH pointers during direction selection.
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
@@ -69,6 +70,14 @@ static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r) {
   return allocated;
 }
 
+// Sweep the sorted X intervals. Disjoint columns never reach the pixel
+// renderer. A PID tie-break keeps the traversal deterministic.
+static int editor_left_edge(const void *l, const void *r) {
+  const VisualSprite *a = l, *b = r;
+  if (a->bounds.x != b->bounds.x)
+    return a->bounds.x < b->bounds.x ? -1 : 1;
+  return (a->pid > b->pid) - (a->pid < b->pid);
+}
 void editor_collisions(void) {
   unsigned n = visible_count;
   visible_count = 0;
@@ -76,11 +85,15 @@ void editor_collisions(void) {
       (sys_pixel_format->depth != 8 && sys_pixel_format->depth != 16 &&
        sys_pixel_format->depth != 32))
     return;
+  qsort(visible, n, sizeof visible[0], editor_left_edge);
   unsigned budget = 1048576, pairs = 512;
   for (unsigned i = 0; i < n; ++i)
-    for (unsigned j = 0; j < i; ++j) {
+    for (unsigned j = i + 1; j < n; ++j) {
       VisualSprite *a = &visible[i], *b = &visible[j];
-      if (a->type != b->type)
+      if (b->bounds.x > a->bounds.x2)
+        break;
+      if (a->type != b->type || b->bounds.y > a->bounds.y2 ||
+          a->bounds.y > b->bounds.y2)
         continue;
       REGION r = a->bounds;
       region_union(&r, &b->bounds);
@@ -97,7 +110,31 @@ void editor_collisions(void) {
     }
 }
 
-void editor_sprite(INSTANCE *i, unsigned pid) {
+// A full frame or pause refreshes the baseline. Between frames the wire
+// format carries only changed rows, keyed by PID even if list order changes.
+typedef struct {
+  unsigned pid;
+  int fields[11];
+  const void *proc;
+  int retained;
+} VisualRow;
+static VisualRow published[2][512];
+static unsigned short slots[2][65536];
+static unsigned bank_index, previous_count;
+
+void editor_end_sprites(unsigned count, int delta) {
+  if (delta)
+    for (unsigned j = 0; j < previous_count; ++j) {
+      VisualRow *old = &published[!bank_index][j];
+      if (old->pid && !old->retained)
+        printf("@dbg\tVDROP\t%u\n", old->pid);
+    }
+  previous_count = count;
+  bank_index = !bank_index;
+}
+
+void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta) {
+  published[bank_index][slot].pid = 0;
   if (!i->locdata || librender_locals_fixup[GRAPHID].size <= 0)
     return;
   int file = LOCINT32(librender, i, FILEID);
@@ -113,10 +150,35 @@ void editor_sprite(INSTANCE *i, unsigned pid) {
   if (g && g->data && visible_count < 512 && !region_is_empty(&box))
     visible[visible_count++] =
         (VisualSprite){i, g, box, x, y, LOCINT32(librender, i, CTYPE), pid};
+  int values[11] = {file,
+                    code,
+                    x,
+                    y,
+                    LOCINT32(librender, i, COORDZ),
+                    box.x,
+                    box.y,
+                    box.x2,
+                    box.y2,
+                    LOCINT32(librender, i, CTYPE),
+                    LOCINT32(librender, i, ANGLE)};
+  unsigned oldIndex = slots[!bank_index][pid & 65535];
+  VisualRow *old = &published[!bank_index][oldIndex];
+  int known = oldIndex < previous_count && old->pid == pid;
+  if (known)
+    old->retained = 1;
+  int same = known && old->proc == i->proc &&
+             !memcmp(old->fields, values, sizeof values);
+  slots[bank_index][pid & 65535] = slot;
+  VisualRow *row = &published[bank_index][slot];
+  row->pid = pid;
+  row->proc = i->proc;
+  row->retained = 0;
+  memcpy(row->fields, values, sizeof values);
+  if (delta && same)
+    return;
   printf("@dbg\tVSPR\t%u\t%.96s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",
-         pid, i->proc->name ? i->proc->name : "", file, code, x, y,
-         LOCINT32(librender, i, COORDZ), box.x, box.y, box.x2, box.y2,
-         LOCINT32(librender, i, CTYPE), LOCINT32(librender, i, ANGLE));
+         pid, i->proc->name ? i->proc->name : "", file, code, x, y, values[4],
+         box.x, box.y, box.x2, box.y2, values[9], values[10]);
 }
 
 // Compare renderer inputs at PRG statement boundaries. Keep plain values only:

@@ -31,6 +31,17 @@ static int editor_execute(INSTANCE *r)"""
         if code.count(marker) != 1:
             raise RuntimeError(f"Unsupported BennuGD interpreter at {marker}")
         code = code.replace(marker, replacement)
+    # A PRG expression may mutate the same sprite several times. Observe
+    # each completed store before a post-increment overwrites its operand.
+    start = code.index('Direct operations with variables DWORD type')
+    end = code.index('Direct operations with variables WORD type', start)
+    stores, count = re.subn(
+        r'(?m)^ +[^\n]*int32_t [^\n]*stack_ptr\[(-[12])\][^\n]*= [^\n]*;',
+        r'\g<0>\n                visual_store(r, (uintptr_t)r->stack_ptr[\1]);',
+        code[start:end])
+    if count != 18:
+        raise RuntimeError('Unsupported BennuGD DWORD stores')
+    code = code[:start] + stores + code[end:]
     # The upstream runtime prints fatal diagnostics and exits with status 0.
     # Keep the diagnostic, stop for inspection and report failure on continue.
     code, count = re.subn(
@@ -50,6 +61,22 @@ static int editor_execute(INSTANCE *r)"""
         body = (src / 'modules' / module / (unit + '.c')).read_text()
         (out / (unit + '.c')).write_text('/* Modified for FPG Editor debugging */\n' + body +
             f'\n#include "{header}.h"\n')
+    # ADVANCE and XADVANCE update the two axes separately. Record both
+    # actual positions without stopping the VM inside native code.
+    motion = (src / 'modules/mod_grproc/mod_grproc.c').read_text()
+    motion, count = re.subn(
+        r'(?m)^ +LOCINT32\( mod_grproc, my, COORD[XY] \) [+-]= .*?;',
+        r'\g<0>\n    editor_native_move();', motion)
+    if count != 4:
+        raise RuntimeError('Unsupported BennuGD native movement')
+    # Output arguments may alias X and Y of any live instance.
+    motion, count = re.subn(
+        r'(?m)^ +\*\( int \* \)params\[[12]\] = r[xy] ;',
+        r'\g<0>\n    editor_native_move();', motion)
+    if count != 2:
+        raise RuntimeError('Unsupported GET_REAL_POINT outputs')
+    (out / 'mod_grproc.c').write_text(
+        '/* Modified for FPG Editor debugging */\nextern void editor_native_move(void);\n' + motion)
     frame = (src / 'modules/librender/g_frame.c').read_text()
     skip = 'if ( jump ) return ;'
     if frame.count(skip) != 1:

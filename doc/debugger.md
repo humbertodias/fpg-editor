@@ -481,11 +481,14 @@ The panel keeps the last sample until a new debug run starts.
    **Any PID** for all pairs, specify one process to follow it, or enter
    both PIDs in either order. Settings take effect when you resume.
 2. Resume with F5 while the visual debugger is visible or a contact
-   breakpoint is armed. The runtime compares sprite transforms at PRG
-   statement boundaries, including before the first FRAME. A change triggers
-   a pixel scan. If two sprites touch and separate in consecutive statements,
-   both states can be recorded within the same frame. A new contact pauses
-   at the next debuggable statement and reports the frame and PIDs.
+   breakpoint is armed. The runtime checks sprite transforms at PRG
+   statement boundaries and after each 32-bit integer store in an expression.
+   It also checks both coordinate writes inside ADVANCE, XADVANCE and
+   GET_REAL_POINT. This includes changes before the first FRAME. A new
+   pixel contact schedules a pause at the next debuggable statement.
+   The VM finishes evaluating the expression or native call first. If the
+   sprites have already separated, select the earlier sample in **Contact
+   history** to see the contact and the intermediate positions.
    A sustained overlap triggers once until the pair separates and rejoins.
 3. **Next frame** runs to the first debuggable statement after the next
    completed frame. Other breakpoints can interrupt the advance. Disable
@@ -512,10 +515,26 @@ and sound mixer untouched. Audio rows show recorded channel state.
 The rolling history keeps up to 120 frames, 480 samples or 12,000 sprite,
 contact and audio rows, whichever limit is reached first. The table shows
 the latest 512 contact rows. Map previews reuse the latest thumbnail.
-Statement-level tracking adds overhead in busy scenes. To return to
-frame-only capture, clear **Break on contact**, close the visual debugger
-and resume. Changes entirely inside one statement or native call, and
-pixel edits without a transform change, can escape intra-frame detection.
+For example, if X starts at 100, the expression `result = x++ + x--;`
+can record a hit at 101 and a separation at 100 during the same statement.
+The debugger checks actual writes. It does not interpolate a path across
+a single jump. Intermediate writes in other native routines and pixel edits
+without a transform change may go undetected. To return to frame-only
+capture, clear **Break on contact**, close the visual debugger and resume.
+
+### Inspection performance
+
+The runtime sorts sprite bounds by their left edge and skips disjoint
+intervals before doing pixel tests. Dense stacks of overlapping sprites
+can still exhaust the scan budget. Between complete frames or pauses,
+the runtime sends changed sprite rows and removed process IDs. The editor
+reconstructs each sample before adding it to the review timeline.
+
+Run `python3 tests/debug_crowd.py /path/to/bgdc /path/to/bgdi-debug` to
+measure traffic and elapsed time with 200 stationary sprites and one moving
+sprite. The regression test checks row counts and the final scene. Elapsed
+time includes process startup and protocol collection, excluding compilation
+and Qt rendering.
 
 ### Redraws during replay
 

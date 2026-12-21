@@ -63,12 +63,34 @@ class DebugVisual final : public QDialog {
   static int weight(const Scene &s) {
     return s.sprites.size() + s.hits.size() + s.audio.size();
   }
+  bool delta = false;
+  QSet<QString> removed;
   void acceptScene() {
+    // The runtime always sends complete contact and audio sets. Sprite
+    // updates between frames only replace the specified process rows.
+    if (delta) {
+      auto changes = std::move(pending.sprites);
+      pending.sprites = latest.sprites;
+      if (!removed.isEmpty())
+        pending.sprites.removeIf(
+            [this](const auto &r) { return removed.contains(r[2]); });
+      QHash<QString, int> byPid;
+      for (int i = 0; i < pending.sprites.size(); ++i)
+        byPid.insert(pending.sprites.at(i)[2], i);
+      for (const auto &row : std::as_const(changes)) {
+        int i = byPid.value(row[2], -1);
+        if (i >= 0)
+          pending.sprites[i] = row;
+        else if (pending.sprites.size() < 512)
+          pending.sprites.append(row);
+      }
+    }
     latest = std::move(pending);
-    std::stable_sort(latest.sprites.begin(), latest.sprites.end(),
-                     [](const auto &a, const auto &b) {
-                       return a[8].toInt() > b[8].toInt();
-                     });
+    auto above = [](const auto &a, const auto &b) {
+      return a[8].toInt() > b[8].toInt();
+    };
+    if (!std::is_sorted(latest.sprites.cbegin(), latest.sprites.cend(), above))
+      std::stable_sort(latest.sprites.begin(), latest.sprites.end(), above);
     if (latest.frame || latest.pose) {
       latest.serial = ++serial;
       frames.append(latest);
@@ -475,7 +497,17 @@ public:
   }
   bool read(const QStringList &f) {
     const auto t = f.value(1);
-    if (t == "VFAST") {
+    if (t == "VBEGIN" || t == "VFAST") {
+      delta = false;
+      removed.clear();
+    }
+    if (t == "VDELTA") {
+      if (receiving)
+        delta = true;
+    } else if (t == "VDROP") {
+      if (receiving && delta && removed.size() < 512)
+        removed.insert(f.value(2));
+    } else if (t == "VFAST") {
       pending = {};
       pending.size = latest.size;
       pending.maps = latest.maps;
