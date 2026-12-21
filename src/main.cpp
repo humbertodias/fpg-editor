@@ -723,14 +723,7 @@ class Editor : public QWidget {
       choices->addAction(a);
       a->setCheckable(true);
       a->setChecked(i == Language::active);
-      connect(a, &QAction::triggered, this, [this, i] {
-        Language::choose(i);
-        translateUi();
-        if (workspace)
-          for (int n = 0; n < workspace->count(); ++n)
-            if (auto other = at(workspace, n); other && other != this)
-              other->translateUi();
-      });
+      connect(a, &QAction::triggered, this, [i] { Language::choose(i); });
     }
     auto tools = new QHBoxLayout;
     root->addLayout(tools);
@@ -1430,6 +1423,7 @@ public:
       preview.setToolTip(loc("Click to place the active point."));
       palette.setToolTip(loc("Click to edit the palette"));
     });
+    Language::onChange(this, [this] { translateUi(); });
     translateUi();
     resize(950, 720);
   }

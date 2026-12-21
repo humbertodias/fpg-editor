@@ -4,7 +4,7 @@ QWidget *BennuPanel::explorer() {
   projectBar->setObjectName("projectBar");
   auto bar = new QHBoxLayout(projectBar);
   bar->setContentsMargins(0, 0, 0, 0);
-  bar->addWidget(new QLabel(loc("Main program")));
+  bar->addWidget(Language::text(new QLabel, "Main program"));
   mainChoice = new QComboBox;
   mainChoice->setMinimumContentsLength(10);
   mainChoice->setSizeAdjustPolicy(
@@ -23,7 +23,6 @@ QWidget *BennuPanel::explorer() {
   bar->addWidget(buildRow);
   buildRow->show();
   sidebar = new QWidget;
-  sidebar->setMinimumWidth(175);
   sidebar->setMaximumWidth(380);
   sidebar->resize(220, 500);
   auto layout = new QVBoxLayout(sidebar);
@@ -36,6 +35,8 @@ QWidget *BennuPanel::explorer() {
   heading->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   layout->addWidget(heading);
   treeView = new QTreeWidget;
+  // Let the layout grow the sidebar when translated buttons need more space.
+  treeView->setMinimumWidth(175);
   treeView->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
   treeView->setUniformRowHeights(true);
   treeView->setIndentation(14);
@@ -95,14 +96,17 @@ QWidget *BennuPanel::explorer() {
                                  [folderAction] { folderAction(false); });
   auto importFiles = menu->addAction(loc("Import files…"), this,
                                      [folderAction] { folderAction(true); });
+  Language::text(openAction, "Open");
+  Language::text(newFile, "New file");
+  Language::text(importFiles, "Import files…");
   menu->addSeparator();
   auto button = [&](QString key, int index, auto fn) {
-    auto b = new QPushButton(loc(key));
+    auto b = Language::text(new QPushButton, key);
     b->setAutoDefault(false);
     row->addWidget(b, index / 2, index % 2);
     b->setEnabled(false);
     connect(b, &QPushButton::clicked, this, fn);
-    return menu->addAction(loc(key), this, fn);
+    return Language::text(menu->addAction(QString(), this, fn), key);
   };
   auto create = [this, selected](bool folder) {
     const auto path = selected();
@@ -151,6 +155,12 @@ QWidget *BennuPanel::explorer() {
     ProjectTree::select(treeView, tabPath(tabs->currentWidget()));
   });
   connect(tabs->tabBar(), &QTabBar::tabMoved, this, &BennuPanel::scheduleSave);
+  Language::onChange(this, [this] {
+    if (entry.isEmpty())
+      heading->setText(loc("Project"));
+    if (!saveStatus->text().isEmpty())
+      saveStatus->setText(loc(saveStatus->property("statusKey").toString()));
+  });
   heading->setText(loc("Project"));
   ProjectTree::populate(treeView, {}, {}, {});
   return sidebar;

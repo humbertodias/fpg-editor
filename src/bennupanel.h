@@ -91,7 +91,8 @@ private:
   void runToCursor();
   QPointer<PrgPage> destination;
   int destinationLine = 0;
-  QString currentId, rootId, selectedId, reason;
+  QString currentId, rootId, selectedId, reason, reasonKey, reasonSuffix;
+  void setReason(QString key, QString suffix = {});
   QSet<QString> dataPoints;
   using Point = PrgPage::Breakpoint;
   using PointList = QMap<QString, QMap<int, Point>>;

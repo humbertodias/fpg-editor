@@ -26,8 +26,8 @@ class DebugVisual final : public QDialog {
   QTimer replay;
   QElapsedTimer segment;
   int interval = 200;
-  QCheckBox *continuous = new QCheckBox(loc("Continuous"));
-  QCheckBox *curves = new QCheckBox(loc("Curves"));
+  QCheckBox *continuous = Language::text(new QCheckBox, "Continuous");
+  QCheckBox *curves = Language::text(new QCheckBox, "Curves");
   QStringList transform;
   QMap<double, QHash<QString, QStringList>> shapes;
   QTreeWidget *native;
@@ -81,7 +81,7 @@ class DebugVisual final : public QDialog {
       historyDirty = true;
   }
   QToolButton *play = new QToolButton;
-  QCheckBox *trails = new QCheckBox(loc("Trails"));
+  QCheckBox *trails = Language::text(new QCheckBox, "Trails");
   QLabel *stamp = new QLabel;
   const QList<Scene> &timeline() const {
     return review.isEmpty() ? frames : review;
@@ -94,8 +94,8 @@ class DebugVisual final : public QDialog {
   }
   int rows = 0;
   QElapsedTimer refresh;
-  QCheckBox *live = new QCheckBox(loc("Live"));
-  QCheckBox *stopContact = new QCheckBox(loc("Break on contact"));
+  QCheckBox *live = Language::text(new QCheckBox, "Live");
+  QCheckBox *stopContact = Language::text(new QCheckBox, "Break on contact");
   QSpinBox *number = new QSpinBox;
   QSpinBox *first = new QSpinBox, *second = new QSpinBox;
   QTreeWidget *history;
@@ -486,7 +486,7 @@ public:
     bar->addStretch();
     for (auto key : {QString("Debug / Continue"), QString("Pause")}) {
       auto button =
-          new QPushButton(loc(key) + (key == "Pause" ? " (F6)" : " (F5)"));
+          Language::text(new QPushButton, key, key == "Pause" ? " (F6)" : " (F5)");
       button->setObjectName(key);
       button->setAutoDefault(false);
       button->setShortcut(
@@ -497,12 +497,12 @@ public:
     layout->addLayout(controls);
     live->setChecked(true);
     controls->addWidget(live);
-    controls->addWidget(new QLabel(loc("Sample")));
+    controls->addWidget(Language::text(new QLabel, "Sample"));
     number->setObjectName("Visual frame");
     number->setKeyboardTracking(false);
     number->setMinimumWidth(85);
     controls->addWidget(number);
-    auto advance = new QPushButton(loc("Next frame"));
+    auto advance = Language::text(new QPushButton, "Next frame");
     advance->setObjectName("Next frame");
     advance->setAutoDefault(false);
     controls->addWidget(advance);
@@ -547,22 +547,32 @@ public:
       tree->setObjectName(name);
       tree->setRootIsDecorated(false);
       tree->setAlternatingRowColors(true);
-      tree->setHeaderLabels(headers);
+      auto captions = [tree, headers] {
+        QStringList labels;
+        for (const auto &key : headers)
+          labels << loc(key);
+        tree->setHeaderLabels(labels);
+      };
+      captions();
       tabs->addTab(tree, loc(name));
+      Language::onChange(tree, [tree, tabs, name, captions] {
+        captions();
+        tabs->setTabText(tabs->indexOf(tree), loc(name));
+      });
       return tree;
     };
-    sprites = table("Sprites", {"PID", loc("Process"), loc("File/Map"), "X",
-                                "Y", "Z", loc("Contact PIDs"), "X1, Y1, X2, Y2",
-                                "CTYPE", "°", loc("Scale X"), loc("Scale Y")});
-    maps = table("Maps", {loc("File/Map"), "W", "H", "bpp"});
+    sprites = table("Sprites", {"PID", "Process", "File/Map", "X",
+                                "Y", "Z", "Contact PIDs", "X1, Y1, X2, Y2",
+                                "CTYPE", "°", "Scale X", "Scale Y"});
+    maps = table("Maps", {"File/Map", "W", "H", "bpp"});
     maps->setIconSize({40, 40});
-    audio = table("Audio", {loc("Channel"), loc("State"), loc("Sample frame"),
-                            loc("Gain"), loc("Loops")});
+    audio = table("Audio", {"Channel", "State", "Sample frame",
+                            "Gain", "Loops"});
     history = table("Contact history",
-                    {loc("Sample"), loc("Frame"), "PID A", "PID B", "X", "Y",
-                     loc("Contact type"), loc("Function")});
+                    {"Sample", "Frame", "PID A", "PID B", "X", "Y",
+                     "Contact type", "Function"});
     native = table("Native calls",
-                   {loc("Function"), loc("Calls"), "ms", loc("Samples")});
+                   {"Function", "Calls", "ms", "Samples"});
     for (int column : {0, 1, 2, 3, 4, 5, 6})
       history->header()->setSectionResizeMode(column,
                                               QHeaderView::ResizeToContents);
@@ -579,6 +589,14 @@ public:
     connect(trails, &QCheckBox::toggled, this, [this] { draw(); });
     play->setObjectName("Replay contacts");
     stopReplay();
+    Language::onChange(this, [this] {
+      setWindowTitle(loc("Visual debugger"));
+      play->setText(loc(replay.isActive() ? "Pause" : "Replay contacts"));
+      for (auto pid : {first, second})
+        pid->setSpecialValueText(loc("Any PID"));
+      historyDirty = true;
+      render();
+    });
     playback->addWidget(play);
     auto rate = new QComboBox;
     for (int hz : {2, 5, 10, 20})

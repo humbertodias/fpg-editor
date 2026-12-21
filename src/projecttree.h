@@ -99,6 +99,12 @@ inline void populate(QTreeWidget *tree, const QStringList &paths,
 }
 inline void setup(QTreeWidget *tree, std::function<void(QString)> open) {
   tree->setObjectName("projectFiles");
+  Language::onChange(tree, [tree] {
+    if (tree->topLevelItemCount() == 2) {
+      tree->topLevelItem(0)->setText(0, loc("Code").toUpper());
+      tree->topLevelItem(1)->setText(0, loc("Assets").toUpper());
+    }
+  });
   tree->setHeaderHidden(true);
   tree->setIndentation(13);
   tree->setUniformRowHeights(true);

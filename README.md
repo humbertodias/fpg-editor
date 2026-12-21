@@ -26,7 +26,7 @@ cmake --build build
 ```
 
 Open [samples/demo32.fpg](samples/demo32.fpg), select an image and
-export it as a PNG. English is the default. Choose **Language** and restart the editor to apply a new language.
+export it as a PNG. English is the default. Choose **Language** to switch languages immediately without closing your tabs.
 
 ## Browser quick start
 

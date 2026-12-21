@@ -374,12 +374,16 @@ QWidget *desktopExplorer(QVBoxLayout *layout) {
   side->setMinimumWidth(155);
   side->setMaximumWidth(380);
   projectName->setText(loc("Project"));
+  Language::onChange(this, [this] {
+    if (bennu->projectRoot.isEmpty())
+      projectName->setText(loc("Project"));
+  });
   projectName->setTextFormat(Qt::PlainText);
   projectName->setObjectName("paneTitle");
   projectName->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   column->addWidget(projectName);
   column->addWidget(tree, 1);
-  auto open = new QPushButton(loc("Open folder"));
+  auto open = Language::text(new QPushButton, "Open folder");
   open->setAutoDefault(false);
   column->addWidget(open);
   connect(open, &QPushButton::clicked, this, &PrgEditor::chooseProjectFolder);
@@ -395,7 +399,7 @@ QWidget *desktopExplorer(QVBoxLayout *layout) {
       openLocal(QDir(bennu->projectRoot).filePath(path));
   });
   auto row = new QHBoxLayout;
-  row->addWidget(new QLabel(loc("Main program")));
+  row->addWidget(Language::text(new QLabel, "Main program"));
   mainFile->setMinimumContentsLength(10);
   mainFile->setSizeAdjustPolicy(
       QComboBox::AdjustToMinimumContentsLengthWithIcon);

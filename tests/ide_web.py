@@ -39,6 +39,19 @@ with sync_playwright() as p:
     assert box["x"] > 850 and box["width"] > 200 and box["y"] > 90, box
     assert player.evaluate("f=>f.contentDocument.querySelector('canvas').width") == 320
     page.screenshot(path="build-tools/qt-asset-run.png")
+    # Switch with all editors open and verify the game instance survives.
+    page.evaluate("window.previousPlayer = document.querySelector('iframe[title=BennuGD]')")
+    page.mouse.click(410, 50)
+    page.wait_for_timeout(300)
+    page.mouse.click(446, 118)
+    page.wait_for_function("document.documentElement.lang === 'pt'")
+    page.wait_for_timeout(400)
+    page.screenshot(path="build-tools/lang-project.png")
+    assert player.evaluate("frame => frame === window.previousPlayer")
+    page.mouse.click(490, 50)
+    page.wait_for_timeout(300)
+    page.mouse.click(500, 89)
+    page.wait_for_function("document.documentElement.lang === 'en'")
     session = page.evaluate("""() => new Promise(resolve => {
         const db = indexedDB.open('fpg-editor-projects');
         db.onsuccess = () => {

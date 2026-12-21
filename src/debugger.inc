@@ -7,6 +7,12 @@
 #include "debugvm.inc"
 #include "debugwatch.inc"
 #include "debuglayout.inc"
+void BennuPanel::setReason(QString key, QString suffix) {
+  reasonKey = key;
+  reasonSuffix = suffix;
+  reason = loc(key) + (key == "Runtime exception" ? " • " + loc(suffix) : suffix);
+}
+
 // The debug runtime sends a snapshot between B and E, then blocks until resume.
 void BennuPanel::initDebugger() {
   inspector = new QSplitter(Qt::Horizontal, this);
@@ -18,6 +24,9 @@ void BennuPanel::initDebugger() {
     auto view = new QTreeWidget;
     view->setObjectName(label);
     view->setHeaderLabels({loc(label), ""});
+    Language::onChange(view, [view, label] {
+      view->headerItem()->setText(0, loc(label));
+    });
     view->setRootIsDecorated(false);
     view->setMaximumHeight(175);
     view->setMinimumWidth(80);
@@ -28,6 +37,19 @@ void BennuPanel::initDebugger() {
   stack = tree("Call stack");
   processes = tree("Active processes");
   variables = tree("Variables");
+  Language::onChange(this, [this] {
+    for (int i = 0; i < processes->topLevelItemCount(); ++i) {
+      auto item = processes->topLevelItem(i);
+      item->setText(1, loc(item->data(1, Qt::UserRole).toString()));
+    }
+    if (paused) {
+      const auto title = loc("Variables") + " #" + selectedId;
+      if (!reason.isEmpty())
+        setReason(reasonKey, reasonSuffix);
+      variables->headerItem()->setText(0, reason.isEmpty() ? title : reason);
+      variables->headerItem()->setToolTip(0, title + " " + reason);
+    }
+  });
   variables->setRootIsDecorated(true);
   variables->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   connect(variables, &QTreeWidget::itemDoubleClicked, this,
@@ -119,8 +141,10 @@ bool BennuPanel::debugEvent(const QString &text) {
     return true;
   }
   if (type == "VSTOP") {
-    reason=loc(fields.value(3)=="0"?"Next frame":"Break on contact")+" #"+fields.value(2);
-    if(fields.value(3)!="0") reason+=" • "+fields.value(3)+" / "+fields.value(4);
+    QString detail = " #" + fields.value(2);
+    if (fields.value(3) != "0")
+      detail += " • " + fields.value(3) + " / " + fields.value(4);
+    setReason(fields.value(3) == "0" ? "Next frame" : "Break on contact", detail);
     log(reason);
     return true;
   }
@@ -134,7 +158,7 @@ bool BennuPanel::debugEvent(const QString &text) {
   if (type == "FAULT") {
     faulted = true;
     destination = nullptr;
-    reason = loc("Runtime exception") + " • " + loc(fields.value(2));
+    setReason("Runtime exception", fields.value(2));
     return true;
   }
   if (type == "POINT") {
@@ -152,7 +176,7 @@ bool BennuPanel::debugEvent(const QString &text) {
   }
   if (type == "R") {
     reverseEvent = fields.value(2);
-    reason = loc(reverseEvent == "snapshot"  ? "Snapshot"
+    setReason(reverseEvent == "snapshot"  ? "Snapshot"
                  : reverseEvent == "reverse" ? "Step back"
                                              : "Reverse unavailable");
     return true;
@@ -162,13 +186,13 @@ bool BennuPanel::debugEvent(const QString &text) {
     rootId = fields.value(3);
     selectedId = fields.value(4);
   } else if (type == "D") {
-    reason = loc("Data breakpoint") + " • " + fields.value(3) + "." +
-             fields.value(4);
+    auto detail = " • " + fields.value(3) + "." + fields.value(4);
     if (fields.value(2) != "0")
-      reason += " #" + fields.value(2);
+      detail += " #" + fields.value(2);
+    setReason("Data breakpoint", detail);
     log(reason);
   } else if (type == "M")
-    reason = loc("Pause");
+    setReason("Pause");
   else if (type == "Y")
     message(loc("Data breakpoint limit reached"));
   else if (type == "W")
@@ -211,10 +235,11 @@ bool BennuPanel::debugEvent(const QString &text) {
       partialSnapshot = true;
     static const QStringList states = {"Dead", "Killed", "Running", "Sleeping",
                                        "Frozen"};
-    auto state = (status & 0x8000) ? loc("Waiting")
-                                   : loc(states.value(status, fields.value(4)));
+    auto state = (status & 0x8000) ? QString("Waiting")
+                                   : states.value(status, fields.value(4));
     auto item = new QTreeWidgetItem(
-        processes, {fields.value(2) + " #" + fields.value(3), state});
+        processes, {fields.value(2) + " #" + fields.value(3), loc(state)});
+    item->setData(1, Qt::UserRole, state);
     item->setData(0, Qt::UserRole + 1, fields.value(3).toLatin1());
     if (fields.value(3) == rootId)
       processes->setCurrentItem(item);
@@ -358,6 +383,7 @@ void BennuPanel::sendDebug(QByteArray data) {
     debugBar->hide();
     inspector->hide();
     console->show();
+    run->setProperty("pauseAction", true);
     run->setText(loc("Pause"));
     run->setShortcut(QKeySequence());
     run->setToolTip("F6");

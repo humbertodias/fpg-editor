@@ -256,7 +256,7 @@ void BennuPanel::finishTrial(bool success) {
   if (!result.backward && result.target.contains("image"))
     pinned = result.target;
   reverseEvent = "reverse";
-  reason = loc(result.backward ? "Step back" : "Restore VM");
+  setReason(result.backward ? "Step back" : "Restore VM");
   session.add("gap", {{"detail", reason}});
   for (const auto &line : result.lines)
     debugEvent(line);

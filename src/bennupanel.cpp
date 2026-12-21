@@ -56,6 +56,10 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   bar->setSpacing(3);
   auto button = [&](QString key, auto fn) {
     auto b = new QPushButton(loc(key));
+    Language::onChange(b, [b, key] {
+      const bool pause = key == "Run" && b->property("pauseAction").toBool();
+      Language::setButtonText(b, loc(pause ? "Pause" : key));
+    });
     b->setObjectName(key);
     b->setAutoDefault(false);
     bar->addWidget(b);
@@ -109,13 +113,14 @@ QWidget *BennuPanel::playerPane() {
     auto column = new QVBoxLayout(view);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(0);
-    auto label = new QLabel(loc(title));
+    auto label = Language::text(new QLabel, title);
     label->setObjectName("paneTitle");
     column->addWidget(label);
     column->addWidget(body, 1);
     pane->addWidget(view);
   };
   game = new GameView;
+  Language::onChange(game, [this] { game->update(); });
   box("Game preview", game);
   console->setMaximumHeight(QWIDGETSIZE_MAX);
   console->setLineWrapMode(QPlainTextEdit::WidgetWidth);
@@ -164,6 +169,7 @@ void BennuPanel::controls(bool busy) {
     debugging = paused = hit = false;
     destination = nullptr;
     reason.clear();
+    run->setProperty("pauseAction", false);
     run->setText(loc("Run"));
     run->setShortcut(Qt::Key_F9);
     run->setToolTip("F9");

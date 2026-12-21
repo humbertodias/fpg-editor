@@ -459,15 +459,16 @@ void BennuPanel::initNavigation(QMenu *code, QMenu *debug) {
     if (pair.first == "Step into" || pair.first == "Toggle breakpoint")
       target->addSeparator();
     if (pair.first == "Breakpoint condition")
-      target = debug->addMenu(loc("Breakpoints"));
+      target = Language::menu(debug->addMenu(QString()), "Breakpoints");
     if (pair.first == "Snapshot")
-      target = debug->addMenu(loc("Snapshots and sessions"));
+      target = Language::menu(debug->addMenu(QString()), "Snapshots and sessions");
     if (pair.first == "Execution history") {
       target = debug;
       target->addSeparator();
     }
     auto item = target->addAction(loc(pair.first), this,
                                   [this, pair] { symbolCommand(pair.first); });
+    Language::text(item, pair.first);
     item->setShortcut(QKeySequence(pair.second));
     parentWidget()->addAction(item);
   }

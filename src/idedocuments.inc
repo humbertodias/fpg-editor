@@ -47,7 +47,7 @@ void saveStandalone(AssetTab *asset, bool as = false) {
     dialog->open();
   } else
     QFileDialog::saveFileContent(data, asset->path, this);
-  feedback->setText(loc("Download requested. Check the saved file."));
+  setFeedback("Download requested. Check the saved file.");
 #else
   saveAsset(asset, as);
 #endif
@@ -160,7 +160,7 @@ void newProject() {
 }
 #endif
 void setupDocuments(QMenu *file) {
-  auto menu = file->addMenu(loc("New"));
+  auto menu = Language::menu(file->addMenu(QString()), "New");
   menu->setObjectName("newDocument");
   for (QString ext : {"prg", "inc", "fpg", "map", "fnt", "fnx"}) {
     auto item =
@@ -171,14 +171,16 @@ void setupDocuments(QMenu *file) {
     }
   }
   menu->addSeparator();
-  menu->addAction(loc("Generate font"), this, [this] {
+  auto generate = menu->addAction(loc("Generate font"), this, [this] {
     generateFont(this, [this](QByteArray data) {
       openAsset(unusedName("fnx"), data, true);
     });
   });
+  Language::text(generate, "Generate font");
 #ifndef NO_BENNU_WEB
   auto project =
       file->addAction(loc("New project"), this, [this] { newProject(); });
+  Language::text(project, "New project");
   project->setObjectName("newProject");
 #endif
 }

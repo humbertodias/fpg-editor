@@ -6,8 +6,9 @@ The Qt editor opens directly in the workspace on desktop and WebAssembly.
 Use **File** for documents, **Edit** for text editing and search, and **Code**
 for navigation and symbol tools. **Project** includes build and run commands.
 **Debug** groups stepping, breakpoints, snapshots, sessions and inspection.
-**Language** marks the current choice. Restart the app or reload the browser
-after saving your work to apply a new language.
+Choose **Language** to update the interface immediately. The choice is saved
+for future sessions. Tabs, unsaved changes and the running game stay open.
+Native file pickers use the system or browser language.
 
 Choose **File → New project**, enter a project name and select **Create project**.
 On desktop, choose a parent folder. The IDE creates a new subfolder and

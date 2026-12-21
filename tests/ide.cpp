@@ -34,9 +34,19 @@ int main(int argc, char **argv) {
   QFile file(dir.filePath("main.prg"));
   CHECK(file.open(QIODevice::ReadOnly));
   Language::init();
+  Language::apply(0);
+  auto window = openIde();
+  auto source = window->findChild<QTabWidget *>("documents");
+  auto draft = dynamic_cast<PrgPage *>(source->currentWidget());
+  CHECK(draft);
+  draft->insertPlainText("File Project Code");
+  auto cursor = draft->textCursor();
+  cursor.setPosition(4);
+  draft->setTextCursor(cursor);
   for (int i = 0; i < Language::names.size(); ++i) {
-    Language::active = i;
-    auto window = openIde();
+    Language::apply(i);
+    CHECK(source->currentWidget() == draft && draft->document()->isModified());
+    CHECK(draft->toPlainText() == "File Project Code" && draft->textCursor().position() == 4);
     auto menus = window->findChild<QMenuBar *>("mainMenus");
     CHECK(menus && menus->actions().size() == 6);
     int position = 0;
@@ -55,10 +65,21 @@ int main(int argc, char **argv) {
     CHECK(window->findChild<QWidget *>("sourceSearch")->isVisible());
     CHECK(languages->actions().size() == Language::names.size());
     CHECK(languages->actions().at(i)->isChecked());
-    window->close();
-    QTest::qWait(20);
+    auto search = window->findChild<QWidget *>("sourceSearch");
+    CHECK(search->findChild<QLineEdit *>()->placeholderText() == loc("Find"));
+    auto runButton = window->findChild<QPushButton *>("Run");
+    CHECK(runButton && runButton->text() == loc("Run") && runButton->shortcut() == QKeySequence(Qt::Key_F9));
+    CHECK(window->findChild<QDialog *>("Profiler")->windowTitle() == loc("Profiler"));
+    CHECK(window->findChild<QDialog *>("Visual debugger")->windowTitle() == loc("Visual debugger"));
+    CHECK(window->findChild<QTreeWidget *>("Variables")->headerItem()->text(0) == loc("Variables"));
   }
-  Language::active = 0;
+  draft->undo();
+  CHECK(draft->toPlainText().isEmpty());
+  QTest::keyClick(window, Qt::Key_Escape);
+  draft->document()->setModified(false);
+  window->close();
+  QTest::qWait(40);
+  Language::apply(0);
   QTemporaryDir parent;
   CHECK(parent.isValid());
   auto maker = openIde();
@@ -316,6 +337,30 @@ int main(int argc, char **argv) {
     CHECK(asset && asset->path == dir.filePath(name) && asset->widget());
   }
   CHECK(tabs->count() == 5);
+  auto activeTab = tabs->currentWidget();
+  auto hasButton = [](QWidget *w, QString label) {
+    for (auto b : w->findChildren<QPushButton *>())
+      if (b->text() == label)
+        return true;
+    return false;
+  };
+  tree->topLevelItem(0)->setExpanded(false);
+  for (int lang : {1, 4, 0}) {
+    Language::apply(lang);
+    CHECK(tree->topLevelItem(0)->text(0) == loc("Code").toUpper());
+    CHECK(!tree->topLevelItem(0)->isExpanded());
+    CHECK(tree->topLevelItem(1)->text(0) == loc("Assets").toUpper());
+    CHECK(tabs->count() == 5 && tabs->currentWidget() == activeTab);
+    CHECK(hasButton(tabs->widget(1), loc("Animate")));
+    CHECK(hasButton(tabs->widget(2), loc("Undo")));
+    CHECK(hasButton(tabs->widget(3), loc("Export font")));
+    CHECK(hasButton(tabs->widget(4), loc("Edit pixels")));
+    for (int i = 1; i < tabs->count(); ++i) {
+      auto asset = dynamic_cast<AssetTab *>(tabs->widget(i));
+      CHECK(asset && !asset->dirty && asset->path == dir.filePath(assets[i-1]));
+    }
+  }
+  tree->topLevelItem(0)->setExpanded(true);
   auto game = ide->findChild<QWidget *>("Game preview");
   auto console = ide->findChild<QPlainTextEdit *>("console");
   CHECK(game && game->isVisible() && console && console->isVisible());

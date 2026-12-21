@@ -15,8 +15,8 @@ class PrgEditor final : public QDialog {
   BennuPanel *bennu = nullptr;
   QTabWidget *tabs = new QTabWidget;
   QLineEdit *query = new QLineEdit, *replacement = new QLineEdit;
-  QCheckBox *matchCase = new QCheckBox(loc("Match case")),
-            *whole = new QCheckBox(loc("Whole words"));
+  QCheckBox *matchCase = Language::text(new QCheckBox, "Match case"),
+            *whole = Language::text(new QCheckBox, "Whole words");
   QComboBox *input = new QComboBox, *output = new QComboBox;
   QLabel *position = new QLabel, *feedback = new QLabel;
   QWidget *search = new QWidget;
@@ -41,6 +41,13 @@ class PrgEditor final : public QDialog {
                                QMessageBox::Ok, this);
     box->setAttribute(Qt::WA_DeleteOnClose);
     box->open();
+  }
+  QString feedbackKey;
+  int feedbackCount = 0;
+  void setFeedback(QString key, int count = 0) {
+    feedbackKey = key;
+    feedbackCount = count;
+    feedback->setText(key.contains("%1") ? loc(key).arg(count) : loc(key));
   }
   void updateStatus() {
     auto p = page();
@@ -153,7 +160,7 @@ class PrgEditor final : public QDialog {
       updateStatus();
       QFileDialog::saveFileContent(bytes, name, this);
       // Qt cannot confirm a browser download. Retain the dirty marker.
-      feedback->setText(loc("Download requested. Check the saved file."));
+      setFeedback("Download requested. Check the saved file.");
     };
     if (!as) {
       send(p->filename);
@@ -287,8 +294,7 @@ class PrgEditor final : public QDialog {
     auto opts = flags();
     if (back)
       opts |= QTextDocument::FindBackward;
-    feedback->setText(page()->findText(query->text(), opts) ? QString()
-                                                            : loc("No match"));
+    setFeedback(page()->findText(query->text(), opts) ? QString() : "No match");
   }
 
 public:
@@ -306,13 +312,13 @@ public:
     menus->setObjectName("mainMenus");
     layout->addWidget(menus);
     auto menu = [menus](QString label) {
-      auto popup = menus->addMenu(loc(label));
+      auto popup = Language::menu(menus->addMenu(QString()), label);
       popup->setObjectName(label);
       return popup;
     };
     auto action = [this](QMenu *parent, QString label, QKeySequence key,
                          auto fn) {
-      auto a = parent->addAction(loc(label), this, fn);
+      auto a = Language::text(parent->addAction(QString(), this, fn), label);
       a->setObjectName(label);
       if (!key.isEmpty()) {
         a->setShortcut(key);
@@ -403,13 +409,15 @@ public:
     for (auto button : buildRow->findChildren<QPushButton *>()) {
       auto item =
           project->addAction(button->text(), button, &QPushButton::click);
-      connect(project, &QMenu::aboutToShow, item, [item, button] {
+      auto sync = [item, button] {
         auto text = button->text();
         if (!button->shortcut().isEmpty())
           text += "\t" + button->shortcut().toString(QKeySequence::NativeText);
         item->setText(text);
         item->setEnabled(button->isEnabled());
-      });
+      };
+      connect(project, &QMenu::aboutToShow, item, sync);
+      Language::onChange(item, sync);
     }
     code->addSeparator();
     bennu->initNavigation(code, menu("Debug"));
@@ -421,13 +429,11 @@ public:
     auto choices = menu("Language");
     auto group = new QActionGroup(choices);
     for (int i = 0; i < Language::names.size(); ++i) {
-      auto choice = choices->addAction(Language::names[i], this, [this, i] {
-        Language::choose(i);
-        feedback->setText(loc("Restart to apply language."));
-      });
+      auto choice = choices->addAction(Language::names[i], this, [i] { Language::choose(i); });
       group->addAction(choice);
       choice->setCheckable(true);
       choice->setChecked(Language::active == i);
+      Language::onChange(choice, [choice, i] { choice->setChecked(Language::active == i); });
     }
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
     connect(tabs, &QTabWidget::currentChanged, this,
@@ -450,19 +456,25 @@ public:
                 position->clear();
               }
               output->setEnabled(page() != nullptr);
-              feedback->clear();
+              setFeedback({});
               updateStatus();
             });
     search->setObjectName("sourceSearch");
     auto panel = new QGridLayout(search);
     panel->setContentsMargins(0, 0, 0, 0);
+    Language::onChange(this, [this] {
+      query->setPlaceholderText(loc("Find"));
+      replacement->setPlaceholderText(loc("Replace"));
+      setFeedback(feedbackKey, feedbackCount);
+      updateStatus();
+    });
     query->setPlaceholderText(loc("Find"));
     replacement->setPlaceholderText(loc("Replace"));
     panel->addWidget(query, 0, 0);
     panel->addWidget(replacement, 1, 0);
     panel->setColumnStretch(0, 1);
     auto button = [this, panel](int row, int col, QString title, auto fn) {
-      auto b = new QPushButton(loc(title));
+      auto b = Language::text(new QPushButton, title);
       b->setAutoDefault(false);
       panel->addWidget(b, row, col);
       connect(b, &QPushButton::clicked, this, fn);
@@ -470,16 +482,16 @@ public:
     button(0, 1, "Previous", [this] { find(true); });
     button(0, 2, "Next", [this] { find(false); });
     auto once = [this] {
-      feedback->setText(
+      setFeedback(
           page()->replaceOne(query->text(), replacement->text(), flags())
               ? QString()
-              : loc("No match"));
+              : "No match");
     };
     button(1, 1, "Replace", once);
     button(1, 2, "Replace all", [this] {
       int count =
           page()->replaceAll(query->text(), replacement->text(), flags());
-      feedback->setText(loc("Replacements: %1").arg(count));
+      setFeedback("Replacements: %1", count);
     });
     panel->addWidget(matchCase, 0, 3);
     panel->addWidget(whole, 1, 3);
@@ -504,9 +516,9 @@ public:
 #endif
     feedback->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     footer->addWidget(feedback, 1);
-    footer->addWidget(new QLabel(loc("Open as")));
+    footer->addWidget(Language::text(new QLabel, "Open as"));
     footer->addWidget(input);
-    footer->addWidget(new QLabel(loc("Encoding")));
+    footer->addWidget(Language::text(new QLabel, "Encoding"));
     footer->addWidget(output);
     connect(output, &QComboBox::activated, this, [this](int index) {
       if (page() && page()->encoding != index) {

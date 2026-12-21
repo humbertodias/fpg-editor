@@ -199,7 +199,7 @@ public:
   MapEditor(const QImage &image, int bits, QWidget *parent,
             AssetTab *tab = nullptr)
       : QDialog(parent) {
-    setWindowTitle(loc("MAP editor") + QString(" • %1 × %2 • %3 bits")
+    Language::title(this, "MAP editor", QString(" • %1 × %2 • %3 bits")
                                            .arg(image.width())
                                            .arg(image.height())
                                            .arg(bits));
@@ -209,14 +209,19 @@ public:
     root->addLayout(bar);
     auto tools = new QComboBox;
     for (auto key : {"Pencil", "Eraser", "Line", "Triangle", "Rectangle",
-                     "Ellipse", "Color picker", "Flood fill"})
+                     "Ellipse", "Color picker", "Flood fill"}) {
+      int index = tools->count();
       tools->addItem(loc(key));
+      Language::onChange(tools, [tools, index, key] {
+        tools->setItemText(index, loc(key));
+      });
+    }
     auto width = new QSpinBox;
     width->setRange(1, 64);
     width->setSuffix(" px");
-    auto fill = new QCheckBox(loc("Filled"));
-    auto undo = new QPushButton(loc("Undo")),
-         redo = new QPushButton(loc("Redo"));
+    auto fill = Language::text(new QCheckBox, "Filled");
+    auto undo = Language::text(new QPushButton, "Undo"),
+         redo = Language::text(new QPushButton, "Redo");
     undo->setShortcut(QKeySequence::Undo);
     redo->setShortcut(QKeySequence::Redo);
     auto zoom = new QComboBox;
@@ -245,13 +250,13 @@ public:
     auto position = new QLabel("X 0   Y 0");
     controls->addWidget(position);
     auto buttons = new QDialogButtonBox;
-    buttons->addButton(loc(tab ? (tab->loose ? "Save" : "Save to project") : "Apply"),
-                       QDialogButtonBox::AcceptRole);
+    auto key = tab ? (tab->loose ? "Save" : "Save to project") : "Apply";
+    Language::text(buttons->addButton(QString(), QDialogButtonBox::AcceptRole), key);
     if (!tab)
-      buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
+      Language::text(buttons->addButton(QString(), QDialogButtonBox::RejectRole), "Cancel");
     root->addWidget(buttons);
     if (tab) {
-      auto gzip = new QCheckBox(loc("Save with gzip"));
+      auto gzip = Language::text(new QCheckBox, "Save with gzip");
       gzip->setChecked(tab->gzip);
       bar->addWidget(gzip);
       connect(gzip, &QCheckBox::toggled, this, [tab](bool checked) {

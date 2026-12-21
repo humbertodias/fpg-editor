@@ -131,6 +131,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void projectSaved(int id, int result) {
   if (result != 2) {
     const auto message =
         loc(result ? "Project saved." : "Project save failed.");
+    save.owner->saveStatus->setProperty("statusKey", result ? "Project saved." : "Project save failed.");
     save.owner->saveStatus->setText(message);
     if (!result) {
       save.owner->show();
