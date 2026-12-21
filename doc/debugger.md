@@ -443,8 +443,10 @@ and resumes to inspect the return value at a breakpoint in an include.
 
 Open **Code tools → Visual debugger** (Alt+Shift+V). Press F5 to
 start or continue and F6 to pause. The instrumented desktop and browser
-runtimes sample the scene about twice a second and refresh it at each
-stop, including after resource restoration. The panel keeps the last sample
+runtimes sample sprites, contacts and audio on completed frames at least
+32 ms apart (up to about 31 updates per second). Map previews refresh
+roughly twice per second. Every stop refreshes the whole scene, including
+after resource restoration. Programs without FRAME use a slower fallback. The panel keeps the last sample
 until a new debug run starts.
 
 - **Sprites** lists process IDs, file/map IDs, resolution-adjusted X and Y,
@@ -453,8 +455,18 @@ until a new debug run starts.
   to isolate one Z value. Crosses mark origins even without a graphic.
 - The diagram uses screen coordinates (CTYPE 0). Rectangles come from
   the renderer's axis-aligned bounds and can include transparent pixels.
-  They do not prove a pixel-level collision. Scroll coordinates stay in
-  the table. Directional XGRAPH pointers are skipped for bounds.
+  Red outlines indicate pixel contact. The red dot marks the first common
+  nonzero pixel for each pair. **Contact PIDs** identifies the other processes.
+  The count covers all layers even when a single layer is selected.
+  Scroll coordinates stay in the table. Directional XGRAPH pointers are
+  skipped for bounds and contact tests.
+- **Pixel collisions** compares sprites with the same CTYPE in 8, 16 and
+  32-bit display modes. The debugger renders the intersection using BennuGD
+  rotation, scaling and mirroring, following the engine's COLLISION test.
+  Each sample checks up to 512 overlapping pairs and 1,048,576 intersection
+  pixels. **Partial scan** warns when the instance or collision budget is
+  exceeded or scratch space is unavailable. Brief contacts between samples
+  may be missed. Pause or step to inspect a particular statement.
 - **Maps** shows the background (0/0), library and map numbers, dimensions
   and bit depth. RGB thumbnails sample a 16 × 16 grid for the background
   and first 16 maps at 8, 16 or 32 bpp. The runtime sends up to 512 maps
@@ -462,3 +474,10 @@ until a new debug run starts.
 - **Audio** lists active music and sound channels, playback state, position
   in decoded sample frames, gain and loop count. A debugger-induced pause
   preserves the game's playback state in this view.
+
+### Redraws during replay
+
+New recordings include the renderer's frame skip counter before each draw.
+Replay uses that decision so the same frames populate the renderer's cached
+instance fields, even when debugger pauses change elapsed time. Older logs
+without this entry still use local timing and can diverge after a redraw.

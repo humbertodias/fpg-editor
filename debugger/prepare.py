@@ -50,6 +50,14 @@ static int editor_execute(INSTANCE *r)"""
         body = (src / 'modules' / module / (unit + '.c')).read_text()
         (out / (unit + '.c')).write_text('/* Modified for FPG Editor debugging */\n' + body +
             f'\n#include "{header}.h"\n')
+    frame = (src / 'modules/librender/g_frame.c').read_text()
+    skip = 'if ( jump ) return ;'
+    if frame.count(skip) != 1:
+        raise RuntimeError("Unsupported renderer frame skip")
+    frame = frame.replace(skip, """extern int editor_frame_skip(int);
+    jump = editor_frame_skip(jump);
+    if ( jump ) return ;""")
+    (out / 'g_frame.c').write_text('/* Modified for FPG Editor debugging */\n' + frame)
     files = (src / 'core/common/files.c').read_text()
     marker = '    if ( open_raw( f, filename, mode ) )'
     if files.count(marker) != 1:

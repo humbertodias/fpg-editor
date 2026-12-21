@@ -32,6 +32,10 @@ begin
     first_line = fgets(handle);
     sprite = map_new(16, 16, 32);
     map_clear(0, sprite, 255);
+    graph = sprite;
+    x = 42;
+    y = 30;
+    z = -3;
     sound_init();
     sample_id = load_wav("tone.wav");
     channel = play_wav(sample_id, -1);
@@ -42,10 +46,6 @@ begin
         elapsed = get_timer();
         pos++;
     until(pos > 270)
-    graph = sprite;
-    x = 42;
-    y = 30;
-    z = -3;
     pressed = key(1);
     pos = ftell(handle);
     next_line = fgets(handle);

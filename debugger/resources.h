@@ -25,6 +25,21 @@ static unsigned vm_record(unsigned key, unsigned value, int substitute) {
   return value;
 }
 
+// The first redraw populates renderer-owned instance locals. A debugger
+// pause changes wall time, so replay the skip counter before drawing.
+int editor_frame_skip(int jump) {
+  if (!vm.step || vm_blocked)
+    return jump;
+  unsigned key = vm.step ^ 0xd12a0000u;
+  // Earlier recordings have no renderer entry.
+  if (vm_target && (vm.inputs >= supplied || readings[vm.inputs].key != key))
+    return jump;
+  unsigned saved = vm_record(key, jump, 1);
+  if (saved > 0x7fffffffu)
+    vm_barrier();
+  return (int)saved;
+}
+
 static unsigned vm_hash(unsigned h, const void *data, unsigned count) {
   const unsigned char *s = data;
   while (count--)

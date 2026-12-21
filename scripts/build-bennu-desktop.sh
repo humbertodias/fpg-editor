@@ -44,7 +44,7 @@ cmake --build build --parallel 4
 cmake --install build --prefix "$PWD/tools"
 cp instrumented/{interpreter,dcbr,strings}.c instrumented/*.h core/bgdrtm/src/
 cp instrumented/{mod_sound.c,devices.h} modules/mod_sound/
-cp instrumented/{g_instance.c,sprites.h} modules/librender/
+cp instrumented/{g_instance.c,g_frame.c,sprites.h} modules/librender/
 cp instrumented/{g_grlib.c,surfaces.h} modules/libgrbase/
 cp instrumented/files.c core/common/
 cmake --build build --target bgdi --parallel 4

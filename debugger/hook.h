@@ -108,7 +108,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       vm_capture(r, ip, 4194304);
       arrived = 0;
     }
-    editor_scene();
+    editor_scene(1);
     unsigned selected_id = LOCDWORD(selected, PROCESS_ID);
     unsigned pos = locations[selected_id & 65535];
     unsigned src = pos >> shift;

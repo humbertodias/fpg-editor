@@ -55,7 +55,7 @@ pool_obj = obj.with_name('strings' + obj.name)
 pool_line = next(x for x in commands if 'bgdrtm.dir/strings.c.o -c ' in x)
 run([*arguments(pool_line), '-I', here, '-I', original.parent, '-c', pool, '-o', pool_obj])
 extra = []
-for module, name in [('modules/librender','g_instance'), ('modules/mod_sound','mod_sound'), ('modules/libgrbase','g_grlib'), ('core/common','files')]:
+for module, name in [('modules/librender','g_frame'), ('modules/librender','g_instance'), ('modules/mod_sound','mod_sound'), ('modules/libgrbase','g_grlib'), ('core/common','files')]:
     line = next(x for x in commands if f'/{name}.c.o -c ' in x)
     unit = obj.with_name(name + obj.name)
     run([*arguments(line), '-I', here, '-I', src / module, '-c', out / (name + '.c'), '-o', unit])

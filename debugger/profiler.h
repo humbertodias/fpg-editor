@@ -94,11 +94,23 @@ static void profile_resume(void) {
 extern void editor_maps(void);
 extern void editor_channels(void);
 extern void editor_sprite(INSTANCE *, unsigned);
-static void editor_scene(void) {
-  editor_maps();
+extern void editor_collisions(void);
+static double scene_time, maps_time;
+static void editor_scene(int full) {
+  scene_time = trace_clock();
+  if (full || scene_time - maps_time >= 500) {
+    editor_maps();
+    maps_time = scene_time;
+  } else {
+    puts("@dbg\tVFAST");
+  }
   unsigned count = 0;
-  for (INSTANCE *i = first_instance; i && count < 512; i = i->next, ++count)
+  INSTANCE *i = first_instance;
+  for (; i && count < 512; i = i->next, ++count)
     editor_sprite(i, LOCDWORD(i, PROCESS_ID));
+  if (i)
+    puts("@dbg\tVLIMIT");
+  editor_collisions();
   editor_channels();
   puts("@dbg\tVEND");
 }
@@ -130,8 +142,7 @@ static void profile_sample(int force) {
   printf("@dbg\tPERF\t%llu\t%lld\t%llu\t%u\n",
          (unsigned long long)(elapsed * 1000 + 0.5), used,
          (unsigned long long)profiler_memory(), profile_frames);
-  if (!force)
-    editor_scene();
+
   fflush(stdout);
   profile_frames = 0;
   profile_resume();
@@ -142,13 +153,21 @@ static void profile_pause(void) {
 }
 static void profile_tick(void) {
   static unsigned ticks;
-  if ((++ticks & 255) == 0)
+  if ((++ticks & 255) == 0) {
+    if (profiling && !profile_waiting && trace_clock() - scene_time >= 500)
+      editor_scene(1);
     profile_sample(0);
+  }
 }
 static void profile_frame(void) {
   if (!profiling || profile_waiting)
     return;
   profile_frames++;
+  // Sample completed frames independently of the half-second cost report.
+  if (trace_clock() - scene_time >= 32) {
+    editor_scene(0);
+    fflush(stdout);
+  }
   profile_sample(0);
 }
 static EditorCost *profile_enter(INSTANCE *r) {

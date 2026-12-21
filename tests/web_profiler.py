@@ -20,13 +20,24 @@ with sync_playwright() as pw:
 import "mod_video";
 import "mod_grproc";
 import "mod_map";
+process obstacle()
+begin
+    graph = map_new(24, 24, 32);
+    map_clear(0, graph, -1);
+    x = 170;
+    y = 100;
+    loop
+        frame;
+    end
+end
 begin
     set_mode(320, 200, 32);
     graph = map_new(60, 40, 32);
-    map_clear(0, graph, 65535);
+    map_clear(0, graph, -16711681);
     x = 160;
     y = 100;
     z = -5;
+    obstacle();
     loop
         angle += 1000;
         frame;
@@ -54,6 +65,10 @@ end
     page.wait_for_timeout(500)
     page.screenshot(path=prefix + "-live.png")
     if visual:
+        counts = page.evaluate(r"""() => ['VFAST','VHIT','PERF'].map(
+            tag => events.filter(s=>s.split('\t')[1]===tag).length)""")
+        print("Scene updates, contacts, profiler samples", counts)
+        assert counts[0] > counts[2] and counts[1] > 0, counts
         sprites = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSPR\t'))")
         rows = [s.split("\t") for s in sprites if "\t160\t100\t-5\t" in s]
         assert len({r[14] for r in rows}) >= 2, sprites

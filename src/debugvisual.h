@@ -6,8 +6,13 @@ namespace Bennu {
 class DebugVisual final : public QDialog {
   struct Scene {
     QSize size;
+    QHash<QString, QStringList> contacts;
+    QList<QStringList> hits;
+    bool limited = false;
     QList<QStringList> sprites, maps, audio;
   } pending, scene;
+  bool mapsDirty = true;
+  QLabel *summary = new QLabel;
   QLabel *canvas = new QLabel;
   QComboBox *layers = new QComboBox;
   QTreeWidget *sprites, *maps, *audio;
@@ -28,13 +33,17 @@ class DebugVisual final : public QDialog {
       p.scale(double(size.width()) / scene.size.width(),
               double(size.height()) / scene.size.height());
       auto selected = sprites->currentItem();
+      QSet<QString> shown;
       for (const auto &row : scene.sprites) {
         if (layers->currentIndex() > 0 && row[8] != layers->currentText())
           continue;
         if (row[13].toInt() != 0)
           continue;
+        shown.insert(row[2]);
         bool focus = selected && selected->text(0) == row[2];
         QPen pen(focus ? QColor("#ffca66") : QColor("#59dbcf"));
+        if (scene.contacts.contains(row[2]) && !focus)
+          pen.setColor(QColor("#ff7272"));
         pen.setCosmetic(true);
         pen.setWidth(focus ? 2 : 1);
         p.setPen(pen);
@@ -46,6 +55,13 @@ class DebugVisual final : public QDialog {
         p.drawLine(at - QPointF(3, 0), at + QPointF(3, 0));
         p.drawLine(at - QPointF(0, 3), at + QPointF(0, 3));
       }
+      p.setPen(Qt::NoPen);
+      p.setBrush(QColor("#ff5353"));
+      for (const auto &hit : scene.hits)
+        if (shown.contains(hit[2]) || shown.contains(hit[3])) {
+          QPointF at(hit[4].toInt() + 0.5, hit[5].toInt() + 0.5);
+          p.drawEllipse(at, 3 / p.transform().m11(), 3 / p.transform().m22());
+        }
     }
     p.end();
     canvas->setPixmap(frame);
@@ -62,7 +78,11 @@ class DebugVisual final : public QDialog {
     auto z = layers->currentText();
 
     sprites->clear();
-    maps->clear();
+    summary->setText(loc("Pixel collisions") + "  " +
+                     QString::number(scene.hits.size()) +
+                     (scene.limited ? " · " + loc("Partial scan") : QString()));
+    if (mapsDirty)
+      maps->clear();
     audio->clear();
     QStringList options{loc("All layers")};
     for (const auto &r : scene.sprites)
@@ -79,23 +99,26 @@ class DebugVisual final : public QDialog {
       auto bounds =
           r[11].toInt() < r[9].toInt() ? QString("—") : r.mid(9, 4).join(", ");
       auto item = new QTreeWidgetItem(
-          sprites, {r[2], r[3], key(r, 4), r[6], r[7], r[8], bounds, r[13],
+          sprites, {r[2], r[3], key(r, 4), r[6], r[7], r[8],
+                    scene.contacts.value(r[2]).join(", "), bounds, r[13],
                     QString::number(r[14].toDouble() / 1000)});
       if (r[2] == pid)
         sprites->setCurrentItem(item);
     }
-    for (const auto &r : scene.maps) {
-      auto item = new QTreeWidgetItem(maps, {key(r, 2), r[4], r[5], r[6]});
-      if (r.value(7).size() == 1536) {
-        QByteArray bytes = QByteArray::fromHex(r[7].toLatin1());
-        if (bytes.size() == 768)
-          item->setIcon(
-              0, QPixmap::fromImage(
-                     QImage(reinterpret_cast<const uchar *>(bytes.constData()),
-                            16, 16, QImage::Format_RGB888)
-                         .scaled(40, 40)));
+    if (mapsDirty)
+      for (const auto &r : scene.maps) {
+        auto item = new QTreeWidgetItem(maps, {key(r, 2), r[4], r[5], r[6]});
+        if (r.value(7).size() == 1536) {
+          QByteArray bytes = QByteArray::fromHex(r[7].toLatin1());
+          if (bytes.size() == 768)
+            item->setIcon(
+                0, QPixmap::fromImage(QImage(reinterpret_cast<const uchar *>(
+                                                 bytes.constData()),
+                                             16, 16, QImage::Format_RGB888)
+                                          .scaled(40, 40)));
+        }
       }
-    }
+    mapsDirty = false;
     for (const auto &r : scene.audio)
       new QTreeWidgetItem(audio, {r[2] == "-1" ? loc("Music") : r[2],
                                   loc(r[3] == "1" ? "Paused" : "Playing"), r[4],
@@ -118,6 +141,7 @@ public:
     layout->addLayout(bar);
     layers->setMinimumContentsLength(14);
     bar->addWidget(layers);
+    bar->addWidget(summary);
     bar->addStretch();
     for (auto key : {QString("Debug / Continue"), QString("Pause")}) {
       auto button =
@@ -142,8 +166,9 @@ public:
       tabs->addTab(tree, loc(name));
       return tree;
     };
-    sprites = table("Sprites", {"PID", loc("Process"), loc("File/Map"), "X",
-                                "Y", "Z", "X1, Y1, X2, Y2", "CTYPE", "°"});
+    sprites =
+        table("Sprites", {"PID", loc("Process"), loc("File/Map"), "X", "Y", "Z",
+                          loc("Contact PIDs"), "X1, Y1, X2, Y2", "CTYPE", "°"});
     maps = table("Maps", {loc("File/Map"), "W", "H", "bpp"});
     maps->setIconSize({40, 40});
     audio = table("Audio", {loc("Channel"), loc("State"), loc("Sample frame"),
@@ -179,6 +204,7 @@ public:
     QDialog::hideEvent(e);
   }
   void reset() {
+    mapsDirty = true;
     scene = {};
     pending = {};
     receiving = false;
@@ -186,7 +212,22 @@ public:
   }
   bool read(const QStringList &f) {
     const auto t = f.value(1);
-    if (t == "VBEGIN") {
+    if (t == "VFAST") {
+      pending = {};
+      pending.size = scene.size;
+      pending.maps = scene.maps;
+      receiving = true;
+    } else if (t == "VHIT") {
+      if (receiving && f.size() == 6 && pending.hits.size() < 512) {
+        pending.hits.append(f);
+        pending.contacts[f[2]].append(f[3]);
+        pending.contacts[f[3]].append(f[2]);
+      }
+    } else if (t == "VLIMIT") {
+      if (receiving)
+        pending.limited = true;
+    } else if (t == "VBEGIN") {
+      mapsDirty = true;
       pending = {};
       pending.size = QSize(f.value(2).toInt(), f.value(3).toInt());
       receiving = true;

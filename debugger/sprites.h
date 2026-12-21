@@ -1,6 +1,102 @@
 // Included in g_instance.c. Avoid instance_graph(), which writes mirror flags
 // and dereferences script-owned XGRAPH pointers during direction selection.
 #include <stdio.h>
+#include <string.h>
+
+typedef struct {
+  INSTANCE *instance;
+  GRAPH *map;
+  REGION bounds;
+  int x, y, type;
+  unsigned pid;
+} VisualSprite;
+static VisualSprite visible[512];
+static unsigned visible_count;
+
+// Use the same renderer, mirror flags and nonzero-pixel test as
+// mod_grproc's draw_at/check_collision. Blitters can analyze and update
+// the source's flags, so give them a private descriptor over read-only pixels.
+static void editor_mask(VisualSprite *s, GRAPH *dest, REGION *clip, int x,
+                        int y) {
+  INSTANCE *i = s->instance;
+  GRAPH source = *s->map;
+  int sx = LOCINT32(librender, i, GRAPHSIZEX);
+  int sy = LOCINT32(librender, i, GRAPHSIZEY);
+  if (sx == 100 && sy == 100)
+    sx = sy = LOCINT32(librender, i, GRAPHSIZE);
+  int angle = LOCINT32(librender, i, ANGLE);
+  unsigned flags = LOCDWORD(librender, i, FLAGS) & (B_HMIRROR | B_VMIRROR);
+  memset(dest->data, 0, (size_t)dest->pitch * dest->height);
+  if (angle || sx != 100 || sy != 100)
+    gr_rotated_blit(dest, clip, s->x - x, s->y - y, flags, angle, sx, sy,
+                    &source);
+  else
+    gr_blit(dest, clip, s->x - x, s->y - y, flags, &source);
+}
+
+static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r) {
+  int w = r.x2 - r.x + 1, h = r.y2 - r.y + 1;
+  int depth = sys_pixel_format->depth;
+  GRAPH *left = bitmap_new(0, w, h, depth);
+  GRAPH *right = bitmap_new(0, w, h, depth);
+  int hit = 0;
+  int allocated = left && right;
+  if (allocated) {
+    REGION clip = {0, 0, w - 1, h - 1};
+    editor_mask(a, left, &clip, r.x, r.y);
+    editor_mask(b, right, &clip, r.x, r.y);
+    for (int y = 0; y < h && !hit; ++y) {
+      unsigned char *l = (unsigned char *)left->data + (size_t)y * left->pitch;
+      unsigned char *q =
+          (unsigned char *)right->data + (size_t)y * right->pitch;
+      for (int x = 0; x < w; ++x) {
+        unsigned u = 0, v = 0;
+        memcpy(&u, l + x * (depth / 8), depth / 8);
+        memcpy(&v, q + x * (depth / 8), depth / 8);
+        if (u && v) {
+          printf("@dbg\tVHIT\t%u\t%u\t%d\t%d\n", a->pid, b->pid, r.x + x,
+                 r.y + y);
+          hit = 1;
+          break;
+        }
+      }
+    }
+  }
+  if (left)
+    bitmap_destroy(left);
+  if (right)
+    bitmap_destroy(right);
+  return allocated;
+}
+
+void editor_collisions(void) {
+  unsigned n = visible_count;
+  visible_count = 0;
+  if (!sys_pixel_format ||
+      (sys_pixel_format->depth != 8 && sys_pixel_format->depth != 16 &&
+       sys_pixel_format->depth != 32))
+    return;
+  unsigned budget = 1048576, pairs = 512;
+  for (unsigned i = 0; i < n; ++i)
+    for (unsigned j = 0; j < i; ++j) {
+      VisualSprite *a = &visible[i], *b = &visible[j];
+      if (a->type != b->type)
+        continue;
+      REGION r = a->bounds;
+      region_union(&r, &b->bounds);
+      if (region_is_empty(&r))
+        continue;
+      int64_t w = (int64_t)r.x2 - r.x + 1, h = (int64_t)r.y2 - r.y + 1;
+      if (!pairs || w <= 0 || h <= 0 || w > 16384 || h > 16384 ||
+          w * h > budget || !editor_contact(a, b, r)) {
+        puts("@dbg\tVLIMIT");
+        return;
+      }
+      --pairs;
+      budget -= w * h;
+    }
+}
+
 void editor_sprite(INSTANCE *i, unsigned pid) {
   if (!i->locdata || librender_locals_fixup[GRAPHID].size <= 0)
     return;
@@ -14,6 +110,9 @@ void editor_sprite(INSTANCE *i, unsigned pid) {
   REGION box = {0, 0, -1, -1};
   if (g)
     instance_get_bbox(i, g, &box);
+  if (g && g->data && visible_count < 512 && !region_is_empty(&box))
+    visible[visible_count++] =
+        (VisualSprite){i, g, box, x, y, LOCINT32(librender, i, CTYPE), pid};
   printf("@dbg\tVSPR\t%u\t%.96s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n",
          pid, i->proc->name ? i->proc->name : "", file, code, x, y,
          LOCINT32(librender, i, COORDZ), box.x, box.y, box.x2, box.y2,
