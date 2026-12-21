@@ -100,3 +100,26 @@ editor → Run workflow** on `main`.
 The workflow builds the Qt editor, the BennuGD64 web tools and the debug
 interpreter. The deployment summary links to the site. Both the site root
 and `editor.html` open the editor.
+
+## Desktop releases
+
+Run [Desktop release](../.github/workflows/release.yml) manually in GitHub
+Actions to test all three packages without publishing. Pushing a version
+tag such as `v1.0.0` publishes a GitHub release after all builds and tests
+pass. Tags containing a hyphen, such as `v1.0.0-rc.1`, create prereleases.
+Each release includes `SHA256SUMS` for the three downloads.
+
+| Target | Archive | Launch after extraction |
+| --- | --- | --- |
+| Windows x64 | ZIP | `bin/FPG-Editor.exe` |
+| Linux x64 (Ubuntu 24.04 build) | tar.gz | `bin/FPG-Editor` |
+| macOS Apple Silicon | ZIP | `FPG-Editor.app` |
+
+Keep the extracted files together. Packages include Qt, examples and
+documentation. Install [BennuGD tools](bennugd.md#compile-and-run-bennugd64)
+separately to run PRG files. The Windows build is unsigned. The macOS app
+uses an ad hoc signature and is not notarized.
+
+To stage a local package, configure with `-DPACKAGE_DESKTOP=ON` and set
+`-DCMAKE_INSTALL_PREFIX=package`. Build, run CTest and use
+`cmake --install build` from the repository root.

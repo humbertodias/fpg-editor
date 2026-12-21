@@ -80,3 +80,21 @@ if(EMSCRIPTEN AND NOT WEB_CANVAS)
     configure_file("${BENNUGD_WEB_DIR}/../../LICENSE" "bennu/BennuGD64-LICENSE" COPYONLY)
   endif()
 endif()
+
+option(PACKAGE_DESKTOP "Install a desktop editor with the Qt runtime" OFF)
+if(PACKAGE_DESKTOP AND NOT EMSCRIPTEN)
+  include(GNUInstallDirs)
+  set_target_properties(editor PROPERTIES
+    OUTPUT_NAME "FPG-Editor"
+    WIN32_EXECUTABLE TRUE
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.humbertodias.fpg-editor-qt")
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_target_properties(editor PROPERTIES INSTALL_RPATH "$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
+  endif()
+  install(TARGETS editor BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES LICENSE README.md DESTINATION .)
+  install(DIRECTORY doc samples DESTINATION .)
+  qt_generate_deploy_app_script(TARGET editor OUTPUT_SCRIPT deploy_editor)
+  install(SCRIPT ${deploy_editor})
+endif()
