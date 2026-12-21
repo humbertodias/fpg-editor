@@ -1,0 +1,51 @@
+#include "bennupanel.h"
+#include <QtTest>
+#include <iostream>
+#define CHECK(x)                                                               \
+  do {                                                                         \
+    if (!(x)) {                                                                \
+      std::cerr << __LINE__ << " failed: " << #x << "\n"                       \
+                << console->toPlainText().toStdString();                       \
+      return 1;                                                                \
+    }                                                                          \
+  } while (false)
+int main(int argc, char **argv) {
+  QApplication app(argc, argv);
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QTemporaryDir project;
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                     project.path());
+  QWidget parent;
+  auto tabs = new QTabWidget(&parent);
+  auto page = new PrgPage;
+  page->filename = "my demo.prg";
+  page->path = project.filePath(page->filename);
+  tabs->addTab(page, page->filename);
+  auto panel = new BennuPanel(tabs, &parent);
+  auto console = panel->findChild<QPlainTextEdit *>("console");
+  auto start = [&](bool run) {
+    panel->start(run);
+    return QTest::qWaitFor([&] { return !panel->busy(); }, 10000);
+  };
+  page->setPlainText("program demo;\nimport \"mod_say\";\nbegin\n "
+                     "say(\"PRG_NATIVE_OK\");\nend\n");
+  CHECK(start(false));
+  CHECK(console->toPlainText().contains("Compilation succeeded.") &&
+        !console->toPlainText().contains("PRG_NATIVE_OK"));
+  CHECK(start(true));
+  CHECK(console->toPlainText().contains("PRG_NATIVE_OK"));
+  CHECK(!QFileInfo::exists(page->path));
+  page->setPlainText("program demo;\nbegin\nif (;)\nend\n");
+  CHECK(start(true));
+  CHECK(console->toPlainText().contains("Compilation failed.") &&
+        !console->toPlainText().contains("bgdi"));
+  CHECK(page->textCursor().blockNumber() == 2);
+  page->setPlainText("program demo;\nbegin\n loop frame; end\nend\n");
+  panel->start(true);
+  CHECK(QTest::qWaitFor([&] { return console->toPlainText().contains("bgdi"); },
+                        5000));
+  panel->stop();
+  CHECK(!panel->busy());
+  QTest::qWait(150);
+  CHECK(start(false));
+}

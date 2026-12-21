@@ -123,3 +123,13 @@ Cannot open file. Check encoding and size.	Não foi possível abrir. Confira cod
 Cannot save with this encoding. Use UTF-8.	Não é possível salvar nessa codificação. Use UTF-8.	No se puede guardar con esta codificación. Use UTF-8.	No es pot desar amb aquesta codificació. Utilitzeu UTF-8.	Kodierung ungeeignet. UTF-8 verwenden.	Ezin da kodeketa horrekin gorde. Erabili UTF-8.	Codifica non valida. Usa UTF-8.	Kan niet opslaan met deze codering. Gebruik UTF-8.
 Discard changes?	Descartar alterações?	¿Descartar los cambios?	Voleu descartar els canvis?	Änderungen verwerfen?	Aldaketak baztertu?	Scartare le modifiche?	Wijzigingen negeren?
 Download requested. Check the saved file.	Download solicitado. Confira o arquivo salvo.	Descarga solicitada. Compruebe el archivo.	Baixada sol·licitada. Comproveu el fitxer.	Download angefordert. Datei prüfen.	Deskarga eskatu da. Egiaztatu fitxategia.	Download richiesto. Verifica il file.	Download aangevraagd. Controleer het bestand.
+Compile	Compilar	Compilar	Compila	Kompilieren	Konpilatu	Compila	Compileren
+Run	Executar	Ejecutar	Executa	Ausführen	Exekutatu	Esegui	Uitvoeren
+Console	Console	Consola	Consola	Konsole	Kontsola	Console	Console
+Save DCB	Salvar DCB	Guardar DCB	Desa DCB	DCB speichern	Gorde DCB	Salva DCB	DCB opslaan
+Tools	Ferramentas	Herramientas	Eines	Werkzeuge	Tresnak	Strumenti	Gereedschap
+Compilation failed.	Compilação falhou.	La compilación falló.	Ha fallat la compilació.	Kompilierung fehlgeschlagen.	Konpilazioak huts egin du.	Compilazione fallita.	Compilatie mislukt.
+Compilation succeeded.	Compilação concluída.	Compilación completada.	Compilació completada.	Kompilierung erfolgreich.	Konpilazioa osatu da.	Compilazione completata.	Compilatie geslaagd.
+Stopped.	Interrompido.	Detenido.	Aturat.	Angehalten.	Geldituta.	Interrotto.	Gestopt.
+Exit code: %1	Código de saída: %1	Código de salida: %1	Codi de sortida: %1	Exitcode: %1	Irteera-kodea: %1	Codice di uscita: %1	Afsluitcode: %1
+Duplicate file name: %1	Nome de arquivo duplicado: %1	Nombre de archivo duplicado: %1	Nom de fitxer duplicat: %1	Doppelter Dateiname: %1	Fitxategi-izen errepikatua: %1	Nome file duplicato: %1	Dubbele bestandsnaam: %1

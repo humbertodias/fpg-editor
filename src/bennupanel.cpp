@@ -1,0 +1,340 @@
+#include "bennupanel.h"
+#include "language.h"
+#ifdef Q_OS_WASM
+#include <emscripten.h>
+#endif
+
+namespace {
+class Output final : public QPlainTextEdit {
+  BennuPanel *owner;
+
+public:
+  Output(BennuPanel *p) : owner(p) {
+    setReadOnly(true);
+    setMaximumBlockCount(3000);
+    setLineWrapMode(NoWrap);
+    setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    setStyleSheet("QPlainTextEdit{background:#16202c;color:#dbe6ed;selection-"
+                  "background-color:#285b89;}");
+    setObjectName("console");
+  }
+  void mouseDoubleClickEvent(QMouseEvent *e) override {
+    QPlainTextEdit::mouseDoubleClickEvent(e);
+    owner->jump(cursorForPosition(e->pos()).block().text());
+  }
+};
+const QRegularExpression
+    diagnostic(R"(^(.+?):(\d+):(?:\d+:)?\s*(error|warning|fatal error)\b)",
+               QRegularExpression::CaseInsensitiveOption);
+} // namespace
+
+BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
+    : QWidget(parent), tabs(pages) {
+  auto layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  console = new Output(this);
+  console->setMinimumHeight(80);
+  console->setMaximumHeight(168);
+  layout->addWidget(console);
+  hide();
+  auto row = new QWidget;
+  auto bar = new QHBoxLayout(row);
+  bar->setContentsMargins(0, 0, 0, 0);
+  bar->setSpacing(3);
+  auto button = [&](QString key, auto fn) {
+    auto b = new QPushButton(loc(key));
+    b->setObjectName(key);
+    b->setAutoDefault(false);
+    bar->addWidget(b);
+    connect(b, &QPushButton::clicked, this, fn);
+    return b;
+  };
+  compile = button("Compile", [this] { start(false); });
+  run = button("Run", [this] { start(true); });
+  cancel = button("Stop", [this] { stop(); });
+  button("Console", [this] { setVisible(isHidden()); });
+  save = button("Save DCB", [this] {
+    QFileDialog::saveFileContent(dcb, filename + ".dcb", this);
+  });
+  compile->setShortcut(QKeySequence("Ctrl+F9"));
+  run->setShortcut(Qt::Key_F9);
+  compile->setToolTip(compile->shortcut().toString());
+  run->setToolTip("F9");
+#ifndef Q_OS_WASM
+  tools = button("Tools", [this] { configure(); });
+  QSettings settings("FPG Editor", "FPG Editor");
+  compiler = settings.value("bgdc", "bgdc").toString();
+  interpreter = settings.value("bgdi", "bgdi").toString();
+  process.setProcessChannelMode(QProcess::MergedChannels);
+  connect(&process, &QProcess::readyReadStandardOutput, this,
+          [this] { drain(false); });
+  connect(&process, &QProcess::errorOccurred, this,
+          [this](QProcess::ProcessError err) {
+            if (!active)
+              return;
+            log(process.errorString());
+            if (err == QProcess::FailedToStart)
+              finish(-1);
+          });
+  connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+          this, [this](int code, QProcess::ExitStatus status) {
+            drain(true);
+            if (!active)
+              return;
+            if (status == QProcess::CrashExit)
+              code = -1;
+            if (running || code) {
+              finish(code);
+              return;
+            }
+            QFile file(temp->filePath("program.dcb"));
+            if (!file.open(QIODevice::ReadOnly) || !file.size()) {
+              finish(-1);
+              return;
+            }
+            compiled(file.readAll());
+            if (!active)
+              return;
+            if (runRequested)
+              launch(true);
+            else
+              finish(0);
+          });
+#else
+  tools = nullptr;
+#endif
+  tabs->setCornerWidget(row, Qt::TopRightCorner);
+  controls(false);
+}
+
+void BennuPanel::controls(bool busy) {
+  active = busy;
+  compile->setEnabled(!busy);
+  run->setEnabled(!busy);
+  cancel->setEnabled(busy);
+  if (tools)
+    tools->setEnabled(!busy);
+  save->setEnabled(!dcb.isEmpty());
+}
+void BennuPanel::jump(QString text) {
+  auto match = diagnostic.match(text);
+  if (!match.hasMatch())
+    return;
+  int line = match.captured(2).toInt();
+  const auto name = QFileInfo(match.captured(1).trimmed()).fileName();
+  for (int i = 0; i < tabs->count(); ++i) {
+    auto p = static_cast<PrgPage *>(tabs->widget(i));
+    if (p->filename != name)
+      continue;
+    auto block = p->document()->findBlockByNumber(line - 1);
+    if (!block.isValid())
+      return;
+    tabs->setCurrentWidget(p);
+    p->setTextCursor(QTextCursor(block));
+    p->centerCursor();
+    p->setFocus();
+    QTextEdit::ExtraSelection mark;
+    mark.cursor = p->textCursor();
+    mark.format.setBackground(QColor("#ffd6cf"));
+    mark.format.setProperty(QTextFormat::FullWidthSelection, true);
+    p->setExtraSelections({mark});
+    break;
+  }
+}
+void BennuPanel::log(QString text) {
+  text.remove('\r');
+  if (text.size() > 8192)
+    text = text.left(8192) + "…";
+  auto m = diagnostic.match(text);
+  QTextCharFormat f;
+  if (m.hasMatch()) {
+    f.setForeground(QColor("#ff9683"));
+    if (firstError && m.captured(3).compare("warning", Qt::CaseInsensitive) != 0) {
+      firstError = false;
+      jump(text);
+    }
+  }
+  QTextCursor c(console->document());
+  c.movePosition(QTextCursor::End);
+  if (!console->document()->isEmpty())
+    c.insertBlock();
+  c.insertText(text, f);
+  console->setTextCursor(c);
+}
+void BennuPanel::finish(int code) {
+  if (!running && code != 0)
+    log(loc("Compilation failed."));
+  log(loc("Exit code: %1").arg(code));
+  controls(false);
+}
+void BennuPanel::compiled(QByteArray result) {
+  if (result.isEmpty()) {
+    finish(-1);
+    return;
+  }
+  dcb = std::move(result);
+#ifdef Q_OS_WASM
+  running=runRequested;
+#endif
+  save->setEnabled(true);
+  log(loc("Compilation succeeded."));
+}
+
+#ifndef Q_OS_WASM
+namespace {
+QString resolve(QString tool) {
+  if (QFileInfo(tool).isAbsolute())
+    return tool;
+  auto path = QStandardPaths::findExecutable(tool);
+  if (path.isEmpty())
+    path = QStandardPaths::findExecutable(
+        tool, {QCoreApplication::applicationDirPath(), "/opt/homebrew/bin",
+               "/usr/local/bin"});
+  return path.isEmpty() ? tool : path;
+}
+QString projectFolder(const PrgPage *page, QString fallback) {
+  if (page->path.isEmpty())
+    return fallback;
+  QDir dir = QFileInfo(page->path).absoluteDir();
+  auto base = dir.absolutePath();
+  static const QRegularExpression include(
+      R"re(^\s*include\s*["']([^"']+)["'])re",
+      QRegularExpression::CaseInsensitiveOption |
+          QRegularExpression::MultilineOption);
+  auto match = include.match(page->toPlainText());
+  if (match.hasMatch() && QDir::isRelativePath(match.captured(1))) {
+    do {
+      if (QFileInfo(dir.filePath(match.captured(1))).isFile())
+        return dir.absolutePath();
+    } while (dir.cdUp());
+  }
+  return base;
+}
+} // namespace
+void BennuPanel::configure() {
+  auto dialog = new QDialog(this);
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setWindowTitle("BennuGD");
+  auto form = new QFormLayout(dialog);
+  auto field = [&](QString key, QString value) {
+    auto layout = new QHBoxLayout;
+    auto edit = new QLineEdit(value);
+    auto pick = new QPushButton("…");
+    edit->setMinimumWidth(330);
+    layout->addWidget(edit);
+    layout->addWidget(pick);
+    form->addRow(key, layout);
+    connect(pick, &QPushButton::clicked, dialog, [=] {
+      auto file = QFileDialog::getOpenFileName(dialog, key);
+      if (!file.isEmpty())
+        edit->setText(file);
+    });
+    return edit;
+  };
+  auto c = field("bgdc", compiler), i = field("bgdi", interpreter);
+  auto buttons =
+      new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  form->addRow(buttons);
+  connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+  connect(buttons, &QDialogButtonBox::accepted, dialog, [this, c, i, dialog] {
+    compiler = c->text().trimmed();
+    interpreter = i->text().trimmed();
+    if (compiler.isEmpty())
+      compiler = "bgdc";
+    if (interpreter.isEmpty())
+      interpreter = "bgdi";
+    QSettings settings("FPG Editor", "FPG Editor");
+    settings.setValue("bgdc", compiler);
+    settings.setValue("bgdi", interpreter);
+    dialog->accept();
+  });
+  dialog->open();
+}
+void BennuPanel::drain(bool flush) {
+  pending += process.readAllStandardOutput();
+  while (!pending.isEmpty()) {
+    int end = pending.indexOf('\n');
+    if (end < 0 && !flush && pending.size() < 8192)
+      break;
+    if (end < 0)
+      end = pending.size();
+    auto part = pending.left(end);
+    pending.remove(0, end + 1);
+    if (active)
+      log(part.isValidUtf8() ? QString::fromUtf8(part)
+                             : QString::fromLatin1(part));
+  }
+}
+void BennuPanel::launch(bool execute) {
+  running = execute;
+  pending.clear();
+  const auto binary = resolve(execute ? interpreter : compiler);
+  const auto output = temp->filePath("program.dcb");
+  QStringList args;
+  if (!execute) {
+    if (source->encoding == PrgPage::CP850)
+      args << "-c";
+    args << "-i" << folder;
+    if (!source->path.isEmpty())
+      args << "-i" << QFileInfo(source->path).absolutePath();
+    args << "-o" << output << temp->filePath(source->filename);
+  } else
+    args << output;
+  log("$ " + binary + " " + args.join(" "));
+  process.setWorkingDirectory(folder);
+  process.start(binary, args);
+}
+void BennuPanel::start(bool runAfter) {
+  if (active || process.state() != QProcess::NotRunning)
+    return;
+  source = static_cast<PrgPage *>(tabs->currentWidget());
+  if (!source)
+    return;
+  show();
+  console->clear();
+  firstError = true;
+  running = false;
+  dcb.clear();
+  controls(true);
+  filename = QFileInfo(source->filename).completeBaseName();
+  temp = std::make_unique<QTemporaryDir>();
+  if (!temp->isValid()) {
+    log(temp->errorString());
+    finish(-1);
+    return;
+  }
+  folder = projectFolder(source, temp->path());
+  QByteArray data;
+  if (!source->serialize(data)) {
+    log(loc("Cannot save with this encoding. Use UTF-8."));
+    finish(-1);
+    return;
+  }
+  QFile file(temp->filePath(source->filename));
+  if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() ||
+      !file.flush()) {
+    log(file.errorString());
+    finish(-1);
+    return;
+  }
+  file.close();
+  runRequested = runAfter;
+  launch(false);
+}
+void BennuPanel::stop() {
+  if (!active)
+    return;
+  controls(false);
+  log(loc("Stopped."));
+  process.kill();
+}
+BennuPanel::~BennuPanel() {
+  disconnect(&process, nullptr, this, nullptr);
+  if (process.state() != QProcess::NotRunning) {
+    process.kill();
+    process.waitForFinished(1500);
+  }
+}
+#else
+#include "bennuweb.inc"
+#endif

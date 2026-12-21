@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>BennuGD</title>
+<style>body{margin:0;background:black}canvas{display:block;width:100vw;height:100vh;object-fit:contain;image-rendering:pixelated}</style>
+<canvas id="canvas" tabindex="0"></canvas>
+<script>
+const notify = message => parent.postMessage(message,location.origin);
+const print = (...args) => notify({text:args.join(' ')});
+const fail = error => {print(String(error));notify({code:-1});};
+let ready=false, data, started=false;
+function start(){
+  if(!ready || !data || started)return;
+  started=true;
+  try {
+    FS.writeFile('/program.dcb',data);
+    FS.chdir('/');
+    Module.canvas.focus();
+    Module.callMain(['program.dcb']);
+    // This BennuGD64 build cancels Emscripten's loop when its last process
+    // exits. noExitRuntime keeps the module alive without an onExit callback.
+    const timer=setInterval(()=>{
+      if(typeof MainLoop!=='undefined' && !MainLoop.func){
+        clearInterval(timer);
+        notify({code:typeof EXITSTATUS==='number'?EXITSTATUS:0});
+      }
+    },100);
+  } catch(error){fail(error);}
+}
+window.addEventListener('message',event=>{
+  if(event.source===parent && event.origin===location.origin && event.data?.dcb instanceof Uint8Array){
+    data=event.data.dcb;start();
+  }
+});
+window.addEventListener('error',event=>fail(event.message));
+window.addEventListener('unhandledrejection',event=>fail(event.reason));
+var Module={
+ canvas: document.querySelector('canvas'), noInitialRun:true, print, printErr:print,
+ onRuntimeInitialized(){ready=true;start();},
+ onExit(code){notify({code});}, onAbort:fail
+};
+</script>
+<script src="bgdi.js" onerror="fail('bgdi.js unavailable')"></script>

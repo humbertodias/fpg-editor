@@ -1,4 +1,5 @@
 #include "prgeditor.h"
+#include "bennupanel.h"
 #include "language.h"
 
 namespace {
@@ -256,6 +257,9 @@ public:
     tabs->setMovable(true);
     tabs->setDocumentMode(true);
     layout->addWidget(tabs, 1);
+#ifndef NO_BENNU_WEB
+    layout->addWidget(new BennuPanel(tabs, this));
+#endif
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
     connect(tabs, &QTabWidget::currentChanged, this, [this] {
       feedback->clear();

@@ -32,7 +32,7 @@ Os testes usam a janela de 1000 × 760 e o seletor de arquivos HTML do Qt.
 O primeiro exporta PNG, importa, salva, reabre, remove e compara os bytes com o original.
 O segundo cria um FPG de 32 bits, importa dois PNGs, edita o código e um ponto,
 reabre o arquivo e verifica a alternância dos quadros.
-Para publicar, use editor.html, editor.js, editor.wasm, qtloader.js e qtlogo.svg.
+Para publicar, use editor.html, editor.js, editor.wasm, qtloader.js, qtlogo.svg e a pasta bennu/ quando disponível.
 Sirva .wasm como application/wasm.
 
 ### Preparar um novo ambiente macOS
@@ -265,11 +265,40 @@ background. Try samples/FPGsTester.prg from the original Lazarus project.
 | Close tab | Ctrl+W |
 
 Qt uses platform shortcuts, including Command on macOS. Browsers can reserve
-shortcuts. Use toolbar buttons and tab close controls in those cases. This
-editor does not compile or execute PRG code.
+shortcuts. Use toolbar buttons and tab close controls in those cases.
 
 Native CTest covers highlighting, encoding round trips, indentation, comments,
 search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
 
     build-tools/env/bin/python tests/prg.py
     build-tools/env/bin/python tests/prg_save_as.py
+
+### Compile and run BennuGD64
+
+Open `samples/hello.prg` and press **Run** (F9). The console should show
+`Hello from BennuGD!` and exit code 0. **Compile** (Ctrl+F9) builds only.
+Run always compiles the current buffer first. **Save DCB** exports the last
+successful build. **Stop** interrupts compilation or execution. Double-click
+a diagnostic to visit its line in an open tab.
+
+On desktop install matching bgdc and bgdi binaries on PATH or choose their
+paths under **Tools**. The editor compiles a temporary copy of the active
+tab. Save included files to disk first. The working directory defaults to
+the source folder. For a relative include the editor searches ancestors
+for the first folder containing it. Unsaved new files use a temporary folder.
+Run trusted programs only. Desktop programs have your local permissions.
+CTest adds a real integration test when both tools are available at configure time.
+
+For Qt WebAssembly, set `BENNUGD_WEB_DIR` to a BennuGD64 web-wasm32-static
+distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data and BUILD_INFO.txt.
+The default is `../BennuGD64/dist/web-wasm32-static`. Without bgdc.wasm
+the build keeps the source editor and omits the execution controls.
+Run `scripts/build-qt-web.sh` with npm installed. It installs the locked
+WASI shim locally and stages the runtime in `build-qt-web/bennu/`.
+Serve that directory alongside editor.html, preserving the directory structure.
+Run `build-tools/env/bin/python tests/bennu.py` against port 8175.
+
+Compilation runs locally in a worker. Open all includes in tabs with unique
+filenames in a single virtual directory. The browser player receives only
+the DCB. External graphics, audio and nested project folders are currently
+unsupported. Use matching compiler and interpreter builds for each target.
