@@ -43,6 +43,7 @@ begin
         x = 70;
         xadvance(45000, 2);
         y = 100;
+        x = 270;
         x = 160;
         angle += 1000;
         frame;
@@ -83,6 +84,8 @@ end
     page.screenshot(path=prefix + "-live.png")
     if visual:
         assert page.evaluate(r"events.some(s=>s.startsWith('@dbg\tVPOSE\t'))")
+        assert page.evaluate(r"events.some(s=>s.startsWith('@dbg\tVSWEEP\t'))")
+        assert page.evaluate(r"events.some(s=>s.startsWith('@dbg\tVNATIVE\t') && s.includes('\tXADVANCE\t'))")
         counts = page.evaluate(r"""() => ['VFAST','VHIT','PERF'].map(
             tag => events.filter(s=>s.split('\t')[1]===tag).length)""")
         print("Scene updates, contacts, profiler samples", counts)
@@ -111,12 +114,15 @@ end
         page.wait_for_timeout(300)
         page.mouse.click(310, 358)
         page.wait_for_timeout(300)
-        page.mouse.click(77, 438)
+        page.mouse.click(77, 458)
         page.wait_for_timeout(300)
         page.screenshot(path="build-tools/visual-history.png")
         page.mouse.click(654, 503)
         page.wait_for_timeout(450)
         page.screenshot(path="build-tools/visual-replay.png")
+        page.mouse.click(460, 358)
+        page.wait_for_timeout(300)
+        page.screenshot(path="build-tools/visual-native.png")
     player.wait_for(state="hidden")
     assert not errors, errors
     browser.close()

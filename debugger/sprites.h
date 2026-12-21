@@ -1,5 +1,6 @@
 // Included in g_instance.c. Avoid instance_graph(), which writes mirror flags
 // and dereferences script-owned XGRAPH pointers during direction selection.
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,8 @@ typedef struct {
   REGION bounds;
   int x, y, type;
   unsigned pid;
+  int dx, dy;
+  REGION swept;
 } VisualSprite;
 static VisualSprite visible[512];
 static unsigned visible_count;
@@ -35,7 +38,8 @@ static void editor_mask(VisualSprite *s, GRAPH *dest, REGION *clip, int x,
     gr_blit(dest, clip, s->x - x, s->y - y, flags, &source);
 }
 
-static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r) {
+static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r,
+                          unsigned step, unsigned steps) {
   int w = r.x2 - r.x + 1, h = r.y2 - r.y + 1;
   int depth = sys_pixel_format->depth;
   GRAPH *left = bitmap_new(0, w, h, depth);
@@ -55,8 +59,9 @@ static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r) {
         memcpy(&u, l + x * (depth / 8), depth / 8);
         memcpy(&v, q + x * (depth / 8), depth / 8);
         if (u && v) {
-          extern void editor_pixel_hit(unsigned, unsigned, int, int);
-          editor_pixel_hit(a->pid, b->pid, r.x + x, r.y + y);
+          extern void editor_pixel_hit(unsigned, unsigned, int, int, unsigned,
+                                       unsigned);
+          editor_pixel_hit(a->pid, b->pid, r.x + x, r.y + y, step, steps);
           hit = 1;
           break;
         }
@@ -67,17 +72,96 @@ static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r) {
     bitmap_destroy(left);
   if (right)
     bitmap_destroy(right);
-  return allocated;
+  return !allocated ? -1 : hit;
 }
 
-// Sweep the sorted X intervals. Disjoint columns never reach the pixel
-// renderer. A PID tie-break keeps the traversal deterministic.
 static int editor_left_edge(const void *l, const void *r) {
   const VisualSprite *a = l, *b = r;
-  if (a->bounds.x != b->bounds.x)
-    return a->bounds.x < b->bounds.x ? -1 : 1;
+  if (a->swept.x != b->swept.x)
+    return a->swept.x < b->swept.x ? -1 : 1;
   return (a->pid > b->pid) - (a->pid < b->pid);
 }
+
+// Clip the relative path to the time interval in which the two translated
+// rectangles can overlap. Allow one pixel for independent origin rounding.
+static int clip_axis(int64_t low, int64_t high, int velocity, double *lo,
+                     double *hi) {
+  if (!velocity)
+    return low <= 0 && high >= 0;
+  double a = (double)(low - 1) / velocity, b = (double)(high + 1) / velocity;
+  if (a > b) {
+    double t = a;
+    a = b;
+    b = t;
+  }
+  if (a > *lo)
+    *lo = a;
+  if (b < *hi)
+    *hi = b;
+  return *lo <= *hi;
+}
+
+static VisualSprite along(VisualSprite s, double t) {
+  int x = (int)round(s.x - (1 - t) * s.dx) - s.x;
+  int y = (int)round(s.y - (1 - t) * s.dy) - s.y;
+  s.x += x;
+  s.y += y;
+  s.bounds.x += x;
+  s.bounds.x2 += x;
+  s.bounds.y += y;
+  s.bounds.y2 += y;
+  return s;
+}
+
+static int test_at(VisualSprite a, VisualSprite b, unsigned step,
+                   unsigned steps, unsigned *budget) {
+  REGION r = a.bounds;
+  region_union(&r, &b.bounds);
+  if (region_is_empty(&r))
+    return 0;
+  int64_t w = (int64_t)r.x2 - r.x + 1, h = (int64_t)r.y2 - r.y + 1;
+  if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || w * h > *budget)
+    return -1;
+  *budget -= w * h;
+  return editor_contact(&a, &b, r, step, steps);
+}
+
+// Walk at pixel resolution only inside the clipped interval. Endpoint
+// overlaps remain regular VHITs. An intermediate hit is never written to VM
+// memory.
+static int check_path(VisualSprite *a, VisualSprite *b, unsigned *budget,
+                      unsigned *probes) {
+  int end = test_at(*a, *b, 0, 0, budget);
+  if (end)
+    return end;
+  int vx = a->dx - b->dx, vy = a->dy - b->dy;
+  int steps = abs(vx) > abs(vy) ? abs(vx) : abs(vy);
+  if (steps < 2)
+    return 0;
+  double lo = 0, hi = 1;
+  if (!clip_axis((int64_t)b->bounds.x - a->bounds.x2 + vx,
+                 (int64_t)b->bounds.x2 - a->bounds.x + vx, vx, &lo, &hi) ||
+      !clip_axis((int64_t)b->bounds.y - a->bounds.y2 + vy,
+                 (int64_t)b->bounds.y2 - a->bounds.y + vy, vy, &lo, &hi))
+    return 0;
+  // A pair already touching at the start is separating, not entering.
+  extern int editor_previous_hit(unsigned, unsigned);
+  if (editor_previous_hit(a->pid, b->pid))
+    return 0;
+  for (int k = (int)(lo * steps); k < steps && k <= hi * steps + 1; ++k) {
+    if (!k)
+      continue;
+    if (!*probes)
+      return -1;
+    --*probes;
+    double t = (double)k / steps;
+    int result = test_at(along(*a, t), along(*b, t), k, steps, budget);
+    if (result)
+      return result;
+  }
+  return 0;
+}
+
 void editor_collisions(void) {
   unsigned n = visible_count;
   visible_count = 0;
@@ -86,27 +170,20 @@ void editor_collisions(void) {
        sys_pixel_format->depth != 32))
     return;
   qsort(visible, n, sizeof visible[0], editor_left_edge);
-  unsigned budget = 1048576, pairs = 512;
+  unsigned budget = 1048576, pairs = 512, probes = 8192;
   for (unsigned i = 0; i < n; ++i)
     for (unsigned j = i + 1; j < n; ++j) {
       VisualSprite *a = &visible[i], *b = &visible[j];
-      if (b->bounds.x > a->bounds.x2)
+      if (b->swept.x > a->swept.x2)
         break;
-      if (a->type != b->type || b->bounds.y > a->bounds.y2 ||
-          a->bounds.y > b->bounds.y2)
+      if (a->type != b->type || b->swept.y > a->swept.y2 ||
+          a->swept.y > b->swept.y2)
         continue;
-      REGION r = a->bounds;
-      region_union(&r, &b->bounds);
-      if (region_is_empty(&r))
-        continue;
-      int64_t w = (int64_t)r.x2 - r.x + 1, h = (int64_t)r.y2 - r.y + 1;
-      if (!pairs || w <= 0 || h <= 0 || w > 16384 || h > 16384 ||
-          w * h > budget || !editor_contact(a, b, r)) {
+      if (!pairs || check_path(a, b, &budget, &probes) < 0) {
         puts("@dbg\tVLIMIT");
         return;
       }
       --pairs;
-      budget -= w * h;
     }
 }
 
@@ -117,6 +194,7 @@ typedef struct {
   int fields[11];
   const void *proc;
   int retained;
+  int origin[11];
 } VisualRow;
 static VisualRow published[2][512];
 static unsigned short slots[2][65536];
@@ -133,7 +211,8 @@ void editor_end_sprites(unsigned count, int delta) {
   bank_index = !bank_index;
 }
 
-void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta) {
+void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta,
+                   int sweep) {
   published[bank_index][slot].pid = 0;
   if (!i->locdata || librender_locals_fixup[GRAPHID].size <= 0)
     return;
@@ -147,9 +226,6 @@ void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta) {
   REGION box = {0, 0, -1, -1};
   if (g)
     instance_get_bbox(i, g, &box);
-  if (g && g->data && visible_count < 512 && !region_is_empty(&box))
-    visible[visible_count++] =
-        (VisualSprite){i, g, box, x, y, LOCINT32(librender, i, CTYPE), pid};
   int values[11] = {file,
                     code,
                     x,
@@ -164,6 +240,30 @@ void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta) {
   unsigned oldIndex = slots[!bank_index][pid & 65535];
   VisualRow *old = &published[!bank_index][oldIndex];
   int known = oldIndex < previous_count && old->pid == pid;
+  if (g && g->data && visible_count < 512 && !region_is_empty(&box)) {
+    VisualSprite *v = &visible[visible_count++];
+    *v = (VisualSprite){i, g, box, x, y, values[9], pid, 0, 0, box};
+    const int *f = sweep == 3 ? old->origin : old->fields;
+    if (sweep && sweep != 2 && known && old->proc == i->proc && file == f[0] &&
+        code == f[1] && values[9] == f[9] && values[10] == f[10]) {
+      int64_t dx = (int64_t)x - f[2], dy = (int64_t)y - f[3];
+      if (llabs(dx) > 1000000 || llabs(dy) > 1000000)
+        puts("@dbg\tVLIMIT");
+      else if (box.x - dx == f[5] && box.y - dy == f[6] &&
+               box.x2 - dx == f[7] && box.y2 - dy == f[8]) {
+        v->dx = (int)dx;
+        v->dy = (int)dy;
+        if (dx > 0)
+          v->swept.x = f[5];
+        else
+          v->swept.x2 = f[7];
+        if (dy > 0)
+          v->swept.y = f[6];
+        else
+          v->swept.y2 = f[8];
+      }
+    }
+  }
   if (known)
     old->retained = 1;
   int same = known && old->proc == i->proc &&
@@ -173,6 +273,8 @@ void editor_sprite(INSTANCE *i, unsigned pid, unsigned slot, int delta) {
   row->pid = pid;
   row->proc = i->proc;
   row->retained = 0;
+  if (sweep == 2)
+    memcpy(row->origin, known ? old->fields : values, sizeof values);
   memcpy(row->fields, values, sizeof values);
   if (delta && same)
     return;

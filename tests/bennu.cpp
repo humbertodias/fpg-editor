@@ -205,6 +205,25 @@ int main(int argc, char **argv) {
       CHECK(sprite->topLevelItemCount() == 1);
       view.reset();
       CHECK(contacts->topLevelItemCount() == 0);
+      sample(1);
+      view.read({"@dbg", "VFAST"});
+      view.read({"@dbg", "VPOSE", "4", "2"});
+      view.read({"@dbg", "VDELTA"});
+      view.read({"@dbg", "VSPR", "7", "PLAYER", "0", "1", "100", "50", "0",
+                 "81", "1", "100", "20", "0", "0"});
+      view.read({"@dbg", "VSOURCE", "ADVANCE"});
+      view.read({"@dbg", "VSWEEP", "7", "8", "40", "50", "20", "80"});
+      view.read({"@dbg", "VEND"});
+      view.read({"@dbg", "VNATIVE", "42", "ADVANCE", "7", "1000", "2"});
+      auto calls = view.findChild<QTreeWidget *>("Native calls");
+      CHECK(calls && calls->topLevelItemCount() == 1);
+      CHECK(calls->topLevelItem(0)->text(1) == "7");
+      tabs->setCurrentIndex(0);
+      tabs->setCurrentWidget(contacts);
+      CHECK(contacts->topLevelItemCount() == 1);
+      CHECK(contacts->topLevelItem(0)->text(7) == "ADVANCE");
+      counter->setValue(2);
+      CHECK(sprite->topLevelItem(0)->text(3) == "40");
     }
     CHECK(command("Profiler"));
     auto profile = panel->findChild<QDialog *>("Profiler");

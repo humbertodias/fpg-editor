@@ -503,7 +503,8 @@ The panel keeps the last sample until a new debug run starts.
 
 **Trails** connects successive screen positions over the last 48 samples.
 Select a sprite to isolate its path. The layer selector also filters trails.
-Lines connect observed positions and do not imply collisions along a segment.
+A line connects positions. The **Contact type** column identifies which
+contacts were observed directly and which were reconstructed during a sweep.
 
 **Replay contacts** plays the retained scene samples from the selection or,
 from Live, just before the earliest retained contact. Choose 2, 5, 10 or 20
@@ -517,10 +518,58 @@ contact and audio rows, whichever limit is reached first. The table shows
 the latest 512 contact rows. Map previews reuse the latest thumbnail.
 For example, if X starts at 100, the expression `result = x++ + x--;`
 can record a hit at 101 and a separation at 100 during the same statement.
-The debugger checks actual writes. It does not interpolate a path across
-a single jump. Intermediate writes in other native routines and pixel edits
-without a transform change may go undetected. To return to frame-only
-capture, clear **Break on contact**, close the visual debugger and resume.
+To return to frame-only capture, clear **Break on contact**, close the
+visual debugger and resume.
+
+### Continuous collision detection
+
+**Continuous** is enabled by default. Open the visual debugger before
+resuming. For each translation the debugger checks the endpoint first.
+If both endpoints are clear, it clips the relative movement to the time
+range in which the sprite rectangles can overlap. Within that interval
+it compares pixel masks at intervals of one pixel on the dominant axis.
+This catches a fast sprite passing through a thin target, including
+movement in reverse. **Break on contact** also applies to these crossings.
+The debugger never writes interpolated positions to the game.
+
+- **Observed** marks an overlap at an actual recorded position.
+- **Interpolated** marks a pass-through. Select the row to inspect the
+  estimated impact position. The percentage in **Frame** is the fraction
+  of the displacement toward the destination sample. It is not a measured
+  fraction of the frame duration.
+- **Continuous** also animates the diagram between samples during replay.
+  ADVANCE and XADVANCE use the diagonal between the call's entry and exit.
+  Their internal X-only write remains available for inspection. Playback
+  skips that intermediate write unless it contains a real contact.
+- For teleports, uncheck **Continuous** before resuming. This also turns
+  off interpolation during playback. Previously recorded hits are retained.
+
+Sweeps assume linear translation of the same graphic, coordinate type,
+orientation and translated bounds. They do not simulate rotation, shape
+changes or subpixel physics. The scan budget includes 8,192 intermediate
+probes per scene, a maximum displacement of 1,000,000 pixels per axis
+and up to 32 distinct impact fractions per transition. **Partial scan**
+flags truncated results. Overlaps at a destination remain observed hits.
+A pair already touching at the start is treated as a continuing contact
+until it separates.
+
+### Native calls
+
+With motion tracking active, the **Native calls** tab accumulates counts,
+elapsed milliseconds and visual samples by native function code for PRG
+system functions and procedures. Totals refresh with profiler samples and
+debugger stops. They cover the live run, including while reviewing history.
+Time is elapsed dispatch time, including instrumentation inside the call.
+The debugger displays up to 1,024 distinct codes.
+
+The dispatcher checks sprite changes when each call returns. Map writes,
+drawing primitives and control-point changes also request a fresh pixel
+scan, even when the sprite stays still. **Function** in the contact history
+identifies the originating native call when available. ADVANCE, XADVANCE
+and GET_REAL_POINT also expose intermediate axis writes. Temporary changes
+fully undone within other native calls, direct buffer writes and asynchronous
+callbacks may go unobserved. Instrumentation does not make unsupported
+native calls safe to restore from a snapshot.
 
 ### Inspection performance
 

@@ -92,9 +92,10 @@ static void profile_resume(void) {
 }
 
 #include "contacts.h"
+#include "native.h"
 extern void editor_maps(void);
 extern void editor_channels(void);
-extern void editor_sprite(INSTANCE *, unsigned, unsigned, int);
+extern void editor_sprite(INSTANCE *, unsigned, unsigned, int, int);
 extern void editor_end_sprites(unsigned, int);
 extern void editor_collisions(void);
 static double scene_time, maps_time;
@@ -113,15 +114,22 @@ static void editor_scene(int full) {
   int delta = scanning_frame == 2;
   if (delta)
     puts("@dbg\tVDELTA");
+  if (native_active)
+    printf("@dbg\tVSOURCE\t%.96s\n", native_active);
+  if (native_axis == 1)
+    puts("@dbg\tVAXIS");
   unsigned count = 0;
   INSTANCE *i = first_instance;
   for (; i && count < 512; i = i->next, ++count)
-    editor_sprite(i, LOCDWORD(i, PROCESS_ID), count, delta);
+    editor_sprite(i, LOCDWORD(i, PROCESS_ID), count, delta,
+                  scanning_frame && continuous ? native_axis + 1 : 0);
   editor_end_sprites(count, delta);
   if (i)
     puts("@dbg\tVLIMIT");
   editor_collisions();
   editor_channels();
+  if (full)
+    native_flush();
   puts("@dbg\tVEND");
 }
 static void profile_sample(int force) {
@@ -153,6 +161,7 @@ static void profile_sample(int force) {
          (unsigned long long)(elapsed * 1000 + 0.5), used,
          (unsigned long long)profiler_memory(), profile_frames);
 
+  native_flush();
   fflush(stdout);
   profile_frames = 0;
   profile_resume();
@@ -194,7 +203,16 @@ static void visual_statement(void) {
 // Capture intermediate poses only. Breakpoint delivery stays at the next
 // safe PRG statement, outside native calls and partially evaluated operands.
 void editor_native_move(void) {
-  visual_statement();
+  if (!native_axis) {
+    visual_statement();
+    return;
+  }
+  // Keep the actual X-only state for discrete contacts, then sweep the
+  // whole native vector once, including horizontal moves with unchanged Y.
+  int changed = visual_changed();
+  if (changed || native_axis == 2)
+    capture_transition(2);
+  native_axis = native_axis == 1 && changed ? 2 : 0;
 }
 static void visual_store(INSTANCE *r, uintptr_t address) {
   if (!track_motion || profile_waiting)

@@ -74,6 +74,61 @@ with tempfile.TemporaryDirectory() as folder:
     assert "@dbg\tVFRAME\t" not in after
     print("Intra-frame entry, filtered breakpoint and separation passed")
 
+    # Both endpoints are clear. Only the swept mask crosses the single
+    # non-transparent pixel, once in each direction.
+    game = source[:source.index("    result = collision")] + """    x = 230;
+    x = 50;
+    y = 81;
+    x = 200;
+    result = 77;
+end
+"""
+    (work / "main.prg").write_text(game)
+    subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work,
+                   check=True)
+    line = game.splitlines().index("    result = 77;") + 1
+    sweep = run_debug(runtime, work, env, f"c!0,0~^\nc!0,0~^\nc!0,0~^\t{line}:main.prg\t\n")
+    hits = [row.split("\t")[4:] for row in sweep.splitlines()
+            if row.startswith("@dbg\tVSWEEP\t")]
+    assert hits == [["101","80","1","130"],["101","80","129","180"]], hits
+    assert sweep.count("@dbg\tVSTOP\t")==2
+    assert "@dbg\tVHIT\t" not in sweep
+    discrete = run_debug(runtime, work, env, f"c!0,0~\t{line}:main.prg\t\n")
+    assert "@dbg\tVSWEEP" not in discrete and "@dbg\tVSTOP" not in discrete
+    print("Fast crossings, reverse motion, sparse near miss and teleport mode passed")
+
+    # ADVANCE writes X before Y, but the continuous path is diagonal.
+    diagonal = game[:game.index("    x = 230;")].replace(
+        "    x = 100;\n    y = 80;\n    graph =", "    x = 109;\n    y = 70;\n    graph =")
+    diagonal += "    xadvance(45000, 30);\n    result = 77;\nend\n"
+    (work / "main.prg").write_text(diagonal)
+    subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work,
+                   check=True)
+    line = diagonal.splitlines().index("    result = 77;")+1
+    output = run_debug(runtime, work, env, f"c!0,0~^\t{line}:main.prg\t\n")
+    assert field(output,"VSWEEP")[2:4]==["110","70"], output[-500:]
+    assert "@dbg\tVSOURCE\tXADVANCE" in output and "@dbg\tVSTOP\t" in output
+    print("Diagonal native path passed")
+
+    # No movement: a native map change creates then removes the contact.
+    game = source[:source.index("    result = collision")] + """    map_put_pixel(0, graph, 9, 8, -1);
+    map_clear(0, graph, 0);
+    result = 77;
+end
+"""
+    (work / "main.prg").write_text(game)
+    subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work,
+                   check=True)
+    line = game.splitlines().index("    result = 77;") + 1
+    output = run_debug(runtime, work, env, f"c!0,0~^\nc!0,0~^\t{line}:main.prg\t\n")
+    assert output.count("@dbg\tVSTOP\t")==1
+    assert "@dbg\tVHIT\t" in output.split("@dbg\tVSTOP\t")[0]
+    assert "@dbg\tVHIT\t" not in output.rsplit("@dbg\tVSOURCE\tMAP_CLEAR",1)[1]
+    stats = {row.split("\t")[3]:row.split("\t")[4:] for row in output.splitlines()
+             if row.startswith("@dbg\tVNATIVE\t")}
+    assert int(stats["MAP_PUT_PIXEL"][0])==3 and "SET_MODE" in stats, stats
+    print("Native call counters and stationary pixel changes passed")
+
     # The first store hits the sparse target, the second moves away.
     # No PRG statement or FRAME boundary separates those two stores.
     for expression in ("result = x++ + x--;", "xadvance(45000, 2);",

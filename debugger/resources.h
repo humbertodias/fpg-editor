@@ -105,6 +105,7 @@ static int vm_named(const char *list, const char *name) {
 }
 
 extern char *sysproc_name(int code);
+static int visual_native(INSTANCE *, SYSPROC *, int, const char *, intptr_t *);
 static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
   intptr_t *args = r->stack_ptr;
   const char *name = sysproc_name(code);
@@ -165,12 +166,12 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
       vm_barrier();
     return val;
   }
-  int result = (*p->func)(r, args);
+  int result = visual_native(r, p, code, name, args);
   vm_record(signature, result, 0);
   return result;
 unsupported:
   vm_barrier();
-  return (*p->func)(r, args);
+  return visual_native(r, p, code, name, args);
 }
 
 // Resolve only numeric engine globals. Never use offsets from a recording.

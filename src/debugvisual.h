@@ -6,19 +6,65 @@ namespace Bennu {
 class DebugVisual final : public QDialog {
   struct Scene {
     int frame = 0, pose = 0, serial = 0;
+    QString source;
+    bool axis = false;
+    double fraction = 0;
     QString stamp() const {
       return QString::number(frame) +
-             (pose ? "+" + QString::number(pose) : QString());
+             (pose ? "+" + QString::number(pose) : QString()) +
+             (fraction ? " · " + QString::number(100 * fraction, 'g', 4) + "%"
+                       : QString());
     }
     QSize size;
     QHash<QString, QStringList> contacts;
     QList<QStringList> hits;
     bool limited = false;
     QList<QStringList> sprites, maps, audio;
-  } pending, scene, latest;
+  } pending, scene, latest, beforeAxis;
   QList<Scene> frames, review;
   int serial = 0;
   QTimer replay;
+  QElapsedTimer segment;
+  int interval = 200;
+  QCheckBox *continuous = new QCheckBox(loc("Continuous"));
+  QTreeWidget *native;
+  QHash<QString, QTreeWidgetItem *> nativeRows;
+  QMap<double, QList<QStringList>> impacts;
+  static Scene between(const Scene &from, const Scene &to, double t) {
+    Scene result = to;
+    result.hits.clear();
+    result.contacts.clear();
+    result.fraction = t;
+    if (from.size != to.size)
+      return result;
+    QHash<QString, const QStringList *> start;
+    for (const auto &row : from.sprites)
+      start.insert(row[2], &row);
+    for (auto &row : result.sprites) {
+      const auto *old = start.value(row[2]);
+      if (!old || (*old)[3] != row[3] || (*old)[4] != row[4] ||
+          (*old)[5] != row[5] || (*old)[13] != row[13] || (*old)[14] != row[14])
+        continue;
+      for (int column : {6, 7, 9, 10, 11, 12}) {
+        double a = (*old)[column].toDouble(), b = row[column].toDouble();
+        if (a != b)
+          row[column] = QString::number(qRound64(a + (b - a) * t));
+      }
+    }
+    return result;
+  }
+  void appendSample(Scene &s) {
+    s.serial = ++serial;
+    frames.append(s);
+    rows += weight(s);
+    while (frames.size() > 480 || rows > 12000 ||
+           s.frame - frames.first().frame >= 120) {
+      rows -= weight(frames.first());
+      frames.removeFirst();
+    }
+    if (review.isEmpty())
+      historyDirty = true;
+  }
   QToolButton *play = new QToolButton;
   QCheckBox *trails = new QCheckBox(loc("Trails"));
   QLabel *stamp = new QLabel;
@@ -27,6 +73,8 @@ class DebugVisual final : public QDialog {
   }
   void stopReplay() {
     replay.stop();
+    if (isVisible())
+      draw();
     play->setText(loc("Replay contacts"));
   }
   int rows = 0;
@@ -56,7 +104,27 @@ class DebugVisual final : public QDialog {
       stopReplay();
       return;
     }
-    inspect(scene.serial + 1);
+    double t = double(segment.elapsed()) / interval;
+    int i = scene.serial - review.first().serial;
+    int next = i + 1;
+    // Axis writes remain available when stepping. During linear playback,
+    // skip an internal X-only sample unless it contains an observed hit.
+    if (continuous->isChecked() && next + 1 < review.size() &&
+        review.at(next).axis && review.at(next).hits.isEmpty())
+      ++next;
+    if (t < 1) {
+      if (continuous->isChecked() && i >= 0 && next < review.size()) {
+        // Interpolate just the diagram. Tables keep the recorded sample.
+        Scene saved = scene;
+        scene = between(review.at(i), review.at(next), t);
+        scene.serial = saved.serial;
+        draw();
+        scene = std::move(saved);
+      }
+      return;
+    }
+    segment.restart();
+    inspect(review.at(next).serial);
     if (scene.serial == review.last().serial)
       stopReplay();
   }
@@ -85,24 +153,30 @@ class DebugVisual final : public QDialog {
           pending.sprites.append(row);
       }
     }
-    latest = std::move(pending);
     auto above = [](const auto &a, const auto &b) {
       return a[8].toInt() > b[8].toInt();
     };
-    if (!std::is_sorted(latest.sprites.cbegin(), latest.sprites.cend(), above))
-      std::stable_sort(latest.sprites.begin(), latest.sprites.end(), above);
-    if (latest.frame || latest.pose) {
-      latest.serial = ++serial;
-      frames.append(latest);
-      rows += weight(latest);
-      while (frames.size() > 480 || rows > 12000 ||
-             latest.frame - frames.first().frame >= 120) {
-        rows -= weight(frames.front());
-        frames.removeFirst();
+    if (!std::is_sorted(pending.sprites.cbegin(), pending.sprites.cend(),
+                        above))
+      std::stable_sort(pending.sprites.begin(), pending.sprites.end(), above);
+    if (pending.frame || pending.pose) {
+      for (auto it = impacts.cbegin(); it != impacts.cend(); ++it) {
+        Scene impact =
+            between(latest.axis ? beforeAxis : latest, pending, it.key());
+        impact.hits = it.value();
+        for (const auto &hit : std::as_const(impact.hits)) {
+          impact.contacts[hit[2]].append(hit[3]);
+          impact.contacts[hit[3]].append(hit[2]);
+        }
+        appendSample(impact);
       }
-      if (review.isEmpty())
-        historyDirty = true;
+      appendSample(pending);
     }
+    if (pending.axis)
+      beforeAxis = latest;
+    else
+      beforeAxis = {};
+    latest = std::move(pending);
     if (!review.isEmpty())
       return;
     if (latest.serial && refresh.isValid() && refresh.elapsed() < 32)
@@ -144,8 +218,11 @@ class DebugVisual final : public QDialog {
     history->clear();
     for (auto it = samples.crbegin(); it != samples.crend(); ++it)
       for (const auto &hit : it->hits) {
-        new QTreeWidgetItem(history, {QString::number(it->serial), it->stamp(),
-                                      hit[2], hit[3], hit[4], hit[5]});
+        new QTreeWidgetItem(
+            history,
+            {QString::number(it->serial), it->stamp(), hit[2], hit[3], hit[4],
+             hit[5], it->fraction ? loc("Interpolated") : loc("Observed"),
+             it->source});
         if (history->topLevelItemCount() >= 512)
           return;
       }
@@ -166,6 +243,8 @@ class DebugVisual final : public QDialog {
     const auto &samples = timeline();
     int end = scene.serial ? scene.serial : serial;
     for (const auto &sample : samples) {
+      if (sample.axis && sample.serial != end)
+        continue;
       if (sample.serial > end)
         break;
       if (sample.serial <= end - 48 || sample.size != scene.size)
@@ -309,11 +388,11 @@ class DebugVisual final : public QDialog {
 
 public:
   QByteArray options() const {
-    QByteArray motion = isVisible() ? QByteArray("~") : QByteArray();
+    QByteArray motion = continuous->isChecked() ? "~^" : "~";
     if (!stopContact->isChecked())
-      return motion;
+      return isVisible() ? motion : QByteArray();
     return QByteArray("!") + QByteArray::number(first->value()) + "," +
-           QByteArray::number(second->value()) + "~";
+           QByteArray::number(second->value()) + motion;
   }
   explicit DebugVisual(QWidget *parent) : QDialog(parent) {
     setObjectName("Visual debugger");
@@ -325,6 +404,9 @@ public:
     layers->setMinimumContentsLength(14);
     bar->addWidget(layers);
     bar->addWidget(summary);
+    continuous->setChecked(true);
+    continuous->setObjectName("Continuous");
+    bar->addWidget(continuous);
     bar->addStretch();
     for (auto key : {QString("Debug / Continue"), QString("Pause")}) {
       auto button =
@@ -397,7 +479,15 @@ public:
     audio = table("Audio", {loc("Channel"), loc("State"), loc("Sample frame"),
                             loc("Gain"), loc("Loops")});
     history = table("Contact history",
-                    {loc("Sample"), loc("Frame"), "PID A", "PID B", "X", "Y"});
+                    {loc("Sample"), loc("Frame"), "PID A", "PID B", "X", "Y",
+                     loc("Contact type"), loc("Function")});
+    native = table("Native calls",
+                   {loc("Function"), loc("Calls"), "ms", loc("Samples")});
+    for (int column : {0, 1, 2, 3, 4, 5, 6})
+      history->header()->setSectionResizeMode(column,
+                                              QHeaderView::ResizeToContents);
+    history->header()->setResizeContentsPrecision(30);
+    native->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     history->setSelectionMode(QAbstractItemView::ExtendedSelection);
     auto playback = new QHBoxLayout;
     layout->addLayout(playback);
@@ -414,10 +504,10 @@ public:
     for (int hz : {2, 5, 10, 20})
       rate->addItem(QString::number(hz) + " Hz", 1000 / hz);
     rate->setCurrentIndex(1);
-    replay.setInterval(rate->currentData().toInt());
+    replay.setInterval(16);
     playback->addWidget(rate);
     connect(rate, &QComboBox::currentIndexChanged, this,
-            [this, rate] { replay.setInterval(rate->currentData().toInt()); });
+            [this, rate] { interval = rate->currentData().toInt(); });
     connect(&replay, &QTimer::timeout, this, [this] { advanceReplay(); });
     connect(play, &QToolButton::clicked, this, [this] {
       if (replay.isActive()) {
@@ -439,6 +529,7 @@ public:
       }
       inspect(start);
       play->setText(loc("Pause"));
+      segment.start();
       replay.start();
     });
     connect(tabs, &QTabWidget::currentChanged, this,
@@ -483,9 +574,13 @@ public:
     mapsDirty = true;
     scene = {};
     latest = {};
+    beforeAxis = {};
     stopReplay();
     review.clear();
     serial = 0;
+    nativeRows.clear();
+    native->clear();
+    impacts.clear();
     frames.clear();
     history->clear();
     rows = 0;
@@ -500,8 +595,42 @@ public:
     if (t == "VBEGIN" || t == "VFAST") {
       delta = false;
       removed.clear();
+      impacts.clear();
     }
-    if (t == "VDELTA") {
+    if (t == "VNATIVE") {
+      if (f.size() == 7) {
+        auto *item = nativeRows.value(f[2]);
+        if (!item && nativeRows.size() < 1024) {
+          item = new QTreeWidgetItem(native);
+          nativeRows.insert(f[2], item);
+        }
+        if (item) {
+          item->setText(0, f[3]);
+          item->setText(1, f[4]);
+          item->setText(2, QString::number(f[5].toDouble() / 1000, 'f', 3));
+          item->setText(3, f[6]);
+        }
+      }
+    } else if (t == "VNATIVE_LIMIT") {
+      if (!nativeRows.contains("limit"))
+        nativeRows.insert("limit",
+                          new QTreeWidgetItem(native, {loc("Partial scan")}));
+    } else if (t == "VSOURCE") {
+      if (receiving)
+        pending.source = f.value(2);
+    } else if (t == "VSWEEP") {
+      if (receiving && f.size() == 8) {
+        int k = f[6].toInt(), n = f[7].toInt();
+        if (k > 0 && k < n) {
+          double fraction = double(k) / n;
+          if ((impacts.contains(fraction) || impacts.size() < 32) &&
+              impacts[fraction].size() < 512)
+            impacts[fraction].append(f);
+          else
+            pending.limited = true;
+        }
+      }
+    } else if (t == "VDELTA") {
       if (receiving)
         delta = true;
     } else if (t == "VDROP") {
@@ -512,6 +641,9 @@ public:
       pending.size = latest.size;
       pending.maps = latest.maps;
       receiving = true;
+    } else if (t == "VAXIS") {
+      if (receiving)
+        pending.axis = true;
     } else if (t == "VPOSE") {
       if (receiving) {
         pending.frame = f.value(2).toInt();
