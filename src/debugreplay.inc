@@ -1,4 +1,17 @@
 void BennuPanel::liveReverse(char mode) {
+  if (paused && faulted && mode == 'b') {
+    // The faulting instruction cannot resume. Rebuild the most recent
+    // recorded pause in isolation, preserving its watchpoints.
+    for (qsizetype i = session.events.size(); i-- > 0;) {
+      if (!session.events.at(i).contains("vm"))
+        continue;
+      auto vm = Bennu::DebugDelta::at(session.events, i);
+      if (compatible(vm))
+        return rebuildVm(vm);
+    }
+    message(loc("Reverse unavailable"));
+    return;
+  }
   if (paused && mode == 'j' && compatible(pinned) &&
       (!pinned["bundle"].toString().isEmpty() || !canRestore ||
        pinned.value("points").toString() != machine.points.join(";")))

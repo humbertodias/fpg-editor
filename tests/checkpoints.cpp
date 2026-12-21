@@ -15,7 +15,7 @@ static QJsonObject checkpoint(int i) {
   // and a distinct VM image at each pause.
   QByteArray bytes(49152, 'a');
   bytes.replace(24000, 4, QByteArray::number(i).rightJustified(4, '0'));
-  return {{"version", 1},
+  QJsonObject vm{{"version", 2},
           {"program", QString(64, 'a')},
           {"clock", ""},
           {"step", i},
@@ -23,6 +23,8 @@ static QJsonObject checkpoint(int i) {
           {"readings", QString(16 * i, 'b')},
           {"bundle", QString::fromLatin1(bytes.toBase64())},
           {"image", QString::fromLatin1(qCompress(bytes).toBase64())}};
+  vm["checksum"] = Replay::checksum(vm);
+  return vm;
 }
 
 // Exercise the same history and import code with frames captured from bgdi.
@@ -89,6 +91,12 @@ int main(int argc, char **argv) {
     return !replay.load(QJsonDocument(obj).toJson());
   };
   auto bad = vm;
+  bad["step"] = 74;
+  VERIFY(invalid(bad));
+  bad = vm;
+  bad.remove("checksum");
+  VERIFY(invalid(bad));
+  bad = vm;
   bad["baseSeq"] = event["seq"];
   VERIFY(invalid(bad));
   bad["baseSeq"] = 999999;

@@ -133,6 +133,13 @@ bool BennuPanel::debugEvent(const QString &text) {
     log(reason);
     return true;
   }
+  if (type == "BARRIER") {
+    auto detail = loc("VM restore unavailable") + " • " + fields.value(3) +
+                  "(" + fields.value(4) + ") #" + fields.value(2);
+    log(detail);
+    session.add("barrier", {{"detail", detail}});
+    return true;
+  }
   if (type == "FAULT") {
     faulted = true;
     destination = nullptr;

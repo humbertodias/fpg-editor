@@ -612,6 +612,9 @@ int main(int argc, char **argv) {
     CHECK(command("Restore snapshot") && pause(4));
     CHECK(armedDivisor());
     CHECK(command("Debug / Continue") && pause(5));
+    CHECK(command("Step back") && pause(4));
+    CHECK(armedDivisor());
+    CHECK(command("Debug / Continue") && pause(5));
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(console->toPlainText().contains("Exit code: 1"));

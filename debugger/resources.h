@@ -110,7 +110,9 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
   intptr_t *args = r->stack_ptr;
   const char *name = sysproc_name(code);
   const char *types = p->paramtypes;
-  if (!name || !types || vm_blocked || !vm.step)
+  if (vm_blocked)
+    return visual_native(r, p, code, name, args);
+  if (!name || !types || !vm.step)
     goto unsupported;
   int random = !strcmp(name, "RAND") && !strcmp(types, "II");
   int key = !strcmp(name, "KEY") && !strcmp(types, "I");
@@ -132,7 +134,9 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
        (args[1] == 0 || args[1] == 3));
   int rebuild =
       scalar &&
-      vm_named("SET_MODE SET_FPS MAP_NEW MAP_CLEAR MAP_PUT MAP_XPUT MAP_UNLOAD "
+      vm_named("ADVANCE XADVANCE GET_ANGLE GET_DIST MAP_INFO MAP_CLONE "
+               "SET_POINT POINT_SET MAP_SET_CENTER SET_CENTER "
+               "SET_MODE SET_FPS MAP_NEW MAP_CLEAR MAP_PUT MAP_XPUT MAP_UNLOAD "
                "UNLOAD_MAP UNLOAD_FPG FPG_UNLOAD UNLOAD_FNT FNT_UNLOAD PUT "
                "XPUT PUT_SCREEN CLEAR_SCREEN PUT_PIXEL GET_PIXEL MAP_GET_PIXEL "
                "MAP_PUT_PIXEL RGB RGBA NEW_MAP SET_TEXT_COLOR DELETE_TEXT "
@@ -147,13 +151,22 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
   // arguments. The destination is checked in the reconstructed image.
   int binary = !strcmp(name, "FREAD") &&
                (!strcmp(types, "IV++") || !strcmp(types, "PII"));
+  // Output addresses belong to the new process. Only allow known
+  // synchronous getters that write through the program's own pointers.
+  int output =
+      (vm_named("GET_POINT POINT_GET", name) && !strcmp(types, "IIIPP")) ||
+      (!strcmp(name, "GET_REAL_POINT") && !strcmp(types, "IPP")) ||
+      (vm_named("GET_RGB RGB_GET", name) &&
+       vm_named("IPPP IPPPI IIIPPP", types)) ||
+      (vm_named("GET_RGBA RGBA_GET", name) &&
+       vm_named("IPPPP IPPPPI IIIPPPP", types));
   int label = !strcmp(name, "WRITE") &&
               (!strcmp(types, "IIIIS") || !strcmp(types, "IIIIIS"));
-  if (!observe && !asset && !rebuild && !binary && !label)
+  if (!observe && !asset && !rebuild && !binary && !output && !label)
     goto unsupported;
   unsigned signature = (unsigned)code ^ vm.step;
   for (int i = 0; i < p->params; i++)
-    if (!binary || types[i] == 'I')
+    if ((!binary && !output) || types[i] == 'I')
       signature = signature * 16777619u ^ (unsigned)args[i];
   if (asset)
     vm_asset(signature, string_get(args[0]));
@@ -170,6 +183,9 @@ static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
   vm_record(signature, result, 0);
   return result;
 unsupported:
+  printf("@dbg\tBARRIER\t%u\t%.96s\t%.32s\n", vm.step,
+         name ? name : "?", types ? types : "?");
+  fflush(stdout);
   vm_barrier();
   return visual_native(r, p, code, name, args);
 }

@@ -33,6 +33,11 @@ begin
     sprite = map_new(16, 16, 32);
     map_clear(0, sprite, 255);
     graph = sprite;
+    set_point(0, sprite, 1, 40, 30);
+    get_point(0, sprite, 1, &x, &y);
+    advance(1);
+    xadvance(0, 1);
+    get_rgb(rgb(42, 30, 7), &x, &y, &z);
     x = 42;
     y = 30;
     z = -3;
@@ -168,4 +173,6 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work, check=True)
     assert "@dbg\tZ\tblocked" in debug(command)
     assert data.read_bytes() == b"first\nedited\n"
+    failure = debug(command)
+    assert "\tFOPEN\tSI" in failure and failure.count("@dbg\tBARRIER") == 1
     print("Resource replay and changed-file rejection passed")

@@ -39,7 +39,7 @@ bool BennuPanel::Machine::read(const QStringList &fields) {
 QJsonObject BennuPanel::Machine::snapshot(QString programId) const {
   if (!complete)
     return {};
-  return {{"version", 1},
+  QJsonObject vm{{"version", 2},
           {"program", programId},
           {"clock", buildClock},
           {"readings", readings},
@@ -48,11 +48,13 @@ QJsonObject BennuPanel::Machine::snapshot(QString programId) const {
           {"step", step},
           {"path", path},
           {"image", QString::fromLatin1(qCompress(image, 6).toBase64())}};
+  vm["checksum"] = Bennu::Replay::checksum(vm);
+  return vm;
 }
 
 bool BennuPanel::compatible(const QJsonObject &vm) const {
   return paused && debugging && !programId.isEmpty() &&
-         vm["program"] == programId && vm["version"].toInt() == 1 &&
+         vm["program"] == programId && (vm["version"] == 1 || vm["version"] == 2) &&
          vm["step"].toInt() > 0 && vm["step"].toInt() <= 1000000 &&
          vm["path"].toString().size() == 16 &&
          (!vm["image"].toString().isEmpty() || vm["image"].isArray());
@@ -61,6 +63,11 @@ bool BennuPanel::compatible(const QJsonObject &vm) const {
 void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
   if (!paused || !trial.target.isEmpty())
     return;
+  if (target.contains("image") &&
+      (!compatible(target) || !Bennu::Replay::intact(target))) {
+    message(loc("VM replay failed. Original state preserved."));
+    return;
+  }
   auto clock = target.value("clock").toString(machine.buildClock);
   if (!clock.isEmpty() &&
       (clock.size() != 19 ||

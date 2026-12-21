@@ -28,6 +28,29 @@ struct Replay {
         return false;
     return true;
   }
+  // Hash expanded checkpoints so storage deltas never affect integrity.
+  static QString checksum(const QJsonObject &vm) {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for (auto key : {"program", "clock", "step", "path", "points",
+                     "readings", "bundle", "image"}) {
+      const auto bytes = key == QByteArrayLiteral("step")
+                             ? QByteArray::number(vm[key].toInt())
+                             : vm[key].toString().toUtf8();
+      hash.addData(QByteArray::number(bytes.size()) + ":");
+      hash.addData(bytes);
+    }
+    return QString::fromLatin1(hash.result().toHex());
+  }
+  static bool intact(const QJsonObject &vm) {
+    static const QRegularExpression path("\\A[0-9a-f]{16}\\z");
+    static const QRegularExpression program("\\A[0-9a-f]{64}\\z");
+    if (!path.match(vm["path"].toString()).hasMatch() ||
+        !program.match(vm["program"].toString()).hasMatch())
+      return false;
+    if (vm["version"].toInt() == 1)
+      return !vm.contains("checksum");
+    return vm["version"].toInt() == 2 && vm["checksum"] == checksum(vm);
+  }
   static bool validBundle(const QJsonValue &value) {
     if (value.isUndefined())
       return true;
@@ -89,10 +112,8 @@ struct Replay {
             vm["clock"].toString().size() > 19 ||
             !validBundle(vm.value("bundle")) ||
             !validReadings(vm["readings"].toString()) ||
-            vm["version"].toInt() != 1 ||
-            vm["program"].toString().size() != 64 || vm["step"].toInt(-1) < 0 ||
+            !intact(vm) || vm["step"].toInt(-1) < 0 ||
             vm["step"].toInt() > 1000000 ||
-            vm["path"].toString().size() != 16 ||
             vm["image"].toString().isEmpty() ||
             vm["image"].toString().size() > 6000000)
           return false;

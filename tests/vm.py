@@ -77,10 +77,11 @@ with sync_playwright() as pw:
 
     # A failed comparison must leave the original player usable.
     broken = json.loads(payload)
-    # Preserve the base length so reverse deltas still resolve. Corrupt
-    # the bytes to exercise the candidate comparison, not the JSON parser.
-    value = checkpoint["image"]
-    broken["events"][-1]["vm"]["image"] = ("A" if value[0] != "A" else "B") + value[1:]
+    # Exercise candidate comparison with a legacy, checksum-free checkpoint.
+    target = broken["events"][-1]["vm"]
+    assert target["version"] == 2 and len(target.pop("checksum")) == 64
+    target["version"] = 1
+    target["path"] = "0" * 16
     restore(json.dumps(broken).encode())
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)

@@ -91,6 +91,10 @@ During F5 debugging, a fatal interpreter error such as integer division by
 zero pauses at the failing statement. Inspect the stack, processes and
 variables, then restore an earlier compatible snapshot with Shift+F7 or
 choose **Restore VM** in a recording. The fault itself is read-only.
+**Step back** (Alt+F8) at a fatal stop tries the most recent compatible
+recorded pause, including its data breakpoints. This can skip multiple
+statements. Successful recovery sets that pause as the restore point.
+A failed attempt leaves the fault available for inspection.
 Continuing from a fatal stop ends the program with a nonzero exit status.
 **Stop** cancels the session. The history and JSON export retain the
 exception, source location and stack even after a successful rollback.
@@ -190,6 +194,14 @@ asset checks and operation results. It checks each entry against the
 current statement and call or frame field. Live input resumes at the target.
 The reconstruction runs the game's own code, so use trusted projects.
 
+- **Movement and graphics.** Replay supports ADVANCE, XADVANCE,
+  GET_ANGLE, GET_DIST, MAP_INFO, MAP_CLONE, control point and center
+  setters, GET_POINT, GET_REAL_POINT and RGB/RGBA component getters.
+  Output pointers come from the running program. Replay checks scalar
+  arguments and return values, then compares the reconstructed VM image.
+  The first unsupported native call logs its name, parameter signature
+  and statement number in the console and session history. The live game
+  continues. Replay stops before executing that call.
 - **Input and time.** Replay supplies recorded RAND, GET_TIMER, KEY,
   selected joystick queries and playback status. After the frame hooks
   run, it applies recorded changes to the ten timers, FPS, speed gauge,
@@ -241,6 +253,12 @@ resolves them against the reconstructed program and resets their
 baselines. Stepping back keeps the current rules for surviving instances.
 Rules for processes that do not exist at the destination are skipped.
 
+- Version 2 VM checkpoints include a SHA-256 checksum of the program ID,
+  clock, statement, execution path, data breakpoints, readings, resource
+  bundle and image. Import verifies expanded checkpoints after applying
+  deltas. Restore verifies the checksum again before starting a candidate.
+  This detects accidental corruption. It does not authenticate recordings.
+  Legacy version 1 checkpoints still use replay comparison without a checksum.
 - Small pauses capture images automatically (under 64 KiB). F7 allows
   images under 4 MiB. A separate bundle permits 64 MiB of asset records,
   96 MiB total before compression and 12 MiB compressed. Each open counts
