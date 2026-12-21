@@ -7,8 +7,7 @@
 Open an archive from `samples/` or another FPG (plain or gzip-compressed). Select a
 thumbnail to rename, export or remove the image. Raster imports use the first
 available code from 1 to 999. Removing an image updates the in-memory
-archive immediately. You can add images to an empty archive. Save a copy
-before switching files or closing the editor.
+archive immediately. You can add images to an empty archive. Save each changed archive before closing it.
 
 | Signature | Bits | Raster import conversion |
 | --- | --- | --- |
@@ -79,6 +78,42 @@ dialog or every historical archive variant.
 With the WebAssembly build served at port 8175, run
 `build-tools/env/bin/python tests/convert_web.py` for the browser test.
 
+## Working with multiple archives
+
+In the Qt desktop and WebAssembly editors, use **File → Open** to select
+several FPGs at once. **New FPG** opens another archive at the selected
+color depth. When two or more documents are open, switch between them
+using the tabs at the bottom. Drag the tabs to reorder them.
+
+Each tab keeps its own selection, palette, animation settings, gzip mode
+and history. **Save** writes the active document. An asterisk indicates
+changes since opening or saving. Use the tab close button or **File → Close tab**.
+The editor asks before discarding changes. In the browser, the asterisk
+clears when a download is requested. Check that it finished before leaving
+the page.
+
+### Copying and moving images
+
+1. Select one or more images with Shift or Ctrl/Cmd.
+2. Choose **Images → Copy to FPG** or **Images → Move to FPG**. The same
+   actions are available on the image list context menu.
+3. Choose the destination tab and confirm. The editor selects the new
+   images in that tab. Save both affected archives after a move.
+
+Transfers also work between open FPG assets in the same project. Images
+are appended in source order with their names, internal filenames and
+control points. Free codes are reserved first. Conflicts receive the
+lowest available codes. Matching formats and palettes preserve packed
+pixels. Other transfers use the destination format and palette, which
+can reduce color or alpha precision. The dialog warns before conversion.
+If the selection exceeds 999 images or 64 MiB in the destination, neither
+archive changes.
+
+Undo a copy in the destination. A move links the two history entries.
+While both tabs and checkpoints remain available, undo or redo in either
+tab updates both. Resolve intervening edits in the other tab first.
+Editing after a linked undo cancels the move's redo in both histories.
+
 ## Creating archives and previewing animations
 
 - Select the color depth next to **New FPG**. The initial 8-bit palette
@@ -110,8 +145,7 @@ With the WebAssembly build served at port 8175, run
 - **Animate** previews the list at the displayed speed. Select two or
   more images with Shift or Ctrl/Cmd to limit the sequence. **Stop**
   returns to the current image.
-- Use **Save** before opening another archive. The alternative Canvas
-  interface supports a smaller set of editing features.
+- The alternative Canvas interface supports one FPG at a time.
 
 ## Animation and spritesheets
 
@@ -238,7 +272,7 @@ indices. Index 0 remains transparent. **Cancel** discards the changes.
 
 **Edit → Undo** and **Redo** cover transformations, depth conversion, sorting, palette edits, code and name
 changes, control points, image removal and batch imports. Opening or
-creating an FPG clears the history. Editing after undo clears the redo
+creating an FPG starts a separate history. Editing after undo clears the redo
 stack. The editor keeps up to 50 states and drops the oldest states when
 a new edit pushes history above 96 MiB. View changes stay outside the
 undo history.

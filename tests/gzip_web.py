@@ -14,6 +14,7 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(3000)
 
     def upload(x, y, path):
+        page.wait_for_timeout(350)
         with page.expect_file_chooser() as picker:
             page.mouse.click(x, y)
         picker.value.set_files(path)

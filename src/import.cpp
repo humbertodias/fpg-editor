@@ -1,38 +1,46 @@
-#include "language.h"
 #include "import.h"
+#include "language.h"
 
 #ifdef Q_OS_WASM
 #include <emscripten.h>
-static ImportHandler acceptFile;
-static std::function<void()> complete;
+// Each tab may have an asynchronous file read in progress.
+struct PendingPicker {
+  QPointer<QWidget> owner;
+  ImportHandler receive;
+  std::function<void()> finish;
+};
+static QHash<unsigned, PendingPicker> pending;
 static unsigned generation;
 
-extern "C" EMSCRIPTEN_KEEPALIVE void receiveImage(unsigned id, const char *name,
-                                                const char *data, int length) {
-  if (id != generation || !acceptFile)
-    return;
+extern "C" EMSCRIPTEN_KEEPALIVE void
+receiveImage(unsigned id, const char *name, const char *data, int length) {
   if (!name) {
-    acceptFile = {};
-    auto done = std::move(complete);
-    if (done) done();
+    auto done = pending.take(id);
+    if (done.owner)
+      done.finish();
     return;
   }
-  acceptFile(QString::fromUtf8(name), QByteArray::fromRawData(data, length));
+  auto picker = pending.value(id);
+  if (picker.owner)
+    picker.receive(QString::fromUtf8(name),
+                   QByteArray::fromRawData(data, length));
 }
 
 // QFileDialog::getOpenFileContent only returns one file. Read in picker order.
-EM_JS(void, chooseImageFiles, (unsigned id), {
+EM_JS(void, chooseMultipleFiles, (unsigned id, int documents), {
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.multiple = true;
-  picker.accept = '.png,.bmp,.jpg,.jpeg,.gif,.ico,.map,.gz';
-  picker.oncancel = function(){_receiveImage(id,0,0,0);};
+  picker.accept = documents ? '.fpg,.map,.fnt,.fnx,.gz,.prg,.inc'
+                            : '.png,.bmp,.jpg,.jpeg,.gif,.ico,.map,.gz';
+  picker.oncancel = function() { _receiveImage(id, 0, 0, 0); };
   picker.onchange = async function() {
     try {
       for (const file of picker.files) {
         const encoded = new TextEncoder().encode(file.name);
         const name = _malloc(encoded.length + 1);
-        if (!name) break;
+        if (!name)
+          break;
         HEAPU8.set(encoded, name);
         HEAPU8[name + encoded.length] = 0;
         let ptr = 0;
@@ -41,7 +49,8 @@ EM_JS(void, chooseImageFiles, (unsigned id), {
             throw Error();
           const bytes = new Uint8Array(await file.arrayBuffer());
           ptr = _malloc(bytes.length);
-          if (!ptr) throw Error();
+          if (!ptr)
+            throw Error();
           HEAPU8.set(bytes, ptr);
           _receiveImage(id, name, ptr, bytes.length);
         } catch (e) {
@@ -59,18 +68,24 @@ EM_JS(void, chooseImageFiles, (unsigned id), {
 });
 #endif
 
-void chooseImages(QWidget *owner, ImportHandler receive,
-                  std::function<void()> finish) {
+void chooseFiles(QWidget *owner, FilePicker picker, ImportHandler receive,
+                 std::function<void()> finish) {
 #ifdef Q_OS_WASM
-  QPointer<QWidget> guard(owner);
-  acceptFile = [guard, receive](const QString &name, const QByteArray &data) {
-    if (guard) receive(name,data);
-  };
-  complete = [guard, finish] { if (guard) finish(); };
-  chooseImageFiles(++generation);
+  unsigned id = ++generation;
+  pending.insert(id,
+                 PendingPicker{owner, std::move(receive), std::move(finish)});
+  chooseMultipleFiles(id, picker == FilePicker::Documents);
 #else
-  auto dialog = new QFileDialog(owner, loc("Import images"), QString(),
-                                loc("Images") + " (*.png *.PNG *.bmp *.BMP *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.ico *.ICO *.map *.MAP *.gz *.GZ)");
+  const bool documents = picker == FilePicker::Documents;
+  auto dialog = new QFileDialog(
+      owner, loc(documents ? "Open" : "Import images"), QString(),
+      documents
+          ? QString(
+                "FPG / MAP / FNT / FNX / PRG (*.fpg *.FPG *.map *.MAP *.fnt "
+                "*.FNT *.fnx *.FNX *.gz *.GZ *.prg *.PRG *.inc *.INC)")
+          : loc("Images") +
+                " (*.png *.PNG *.bmp *.BMP *.jpg *.JPG *.jpeg *.JPEG *.gif "
+                "*.GIF *.ico *.ICO *.map *.MAP *.gz *.GZ)");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setFileMode(QFileDialog::ExistingFiles);
   QObject::connect(dialog, &QDialog::finished, owner, [=](int result) {

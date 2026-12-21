@@ -19,6 +19,7 @@ static QImage image(const Bytes &bytes, int w, int h) {
 }
 
 class Editor : public QWidget {
+  friend class Workspace;
   Archive doc;
   AssetTab *projectWriter;
   bool standalone = false;
@@ -107,11 +108,38 @@ class Editor : public QWidget {
     });
     dialog->open();
   }
+  void saveDocument(const QByteArray &bytes, const QString &hint) {
+    auto saved = [this, revision = history.revision(),
+                  gzip = gzipAction->isChecked()] {
+      savedRevision = revision;
+      savedGzip = gzip;
+      updateTitle();
+    };
+#ifdef Q_OS_WASM
+    QFileDialog::saveFileContent(bytes, hint, this);
+    saved();
+    status.setText(loc("Download requested. Check the saved file."));
+#else
+    auto dialog = new QFileDialog(this, loc("Save as"), hint);
+    dialog->setAcceptMode(QFileDialog::AcceptSave);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QFileDialog::fileSelected, this,
+            [this, saved, bytes](const QString &path) {
+              QSaveFile file(path);
+              if (!file.open(QIODevice::WriteOnly) ||
+                  file.write(bytes) != bytes.size() || !file.commit())
+                return status.setText(loc("Export failed."));
+              saved();
+            });
+    dialog->open();
+#endif
+  }
   void saveMap() {
     stop();
-    auto rows=selectedRows();
-    if(rows.size()>1)
-      return Images::exportSelection(this,&status,doc,rows,"map",Images::Code,gzipAction->isChecked());
+    auto rows = selectedRows();
+    if (rows.size() > 1)
+      return Images::exportSelection(this, &status, doc, rows, "map",
+                                     Images::Code, gzipAction->isChecked());
     int row = list.currentRow();
     auto data = AssetBytes::encode(doc.exportMap(row), gzipAction->isChecked());
     if (data.isEmpty()) {
@@ -120,9 +148,13 @@ class Editor : public QWidget {
     }
     auto hint = standalone ? "edited-" + filename
                            : QString::number(doc.sprites()[row].code) + ".map";
-    QFileDialog::saveFileContent(data, hint, this);
+    if (standalone)
+      saveDocument(data, hint);
+    else
+      QFileDialog::saveFileContent(data, hint, this);
   }
-  void loadFont(const QString &path, const QByteArray &bytes, bool gzip = false) {
+  void loadFont(const QString &path, const QByteArray &bytes,
+                bool gzip = false) {
     BitmapFont font;
     if (bytes.size() > Archive::maxBytes ||
         !font.open(Bytes(bytes.begin(), bytes.end()))) {
@@ -130,55 +162,236 @@ class Editor : public QWidget {
       return;
     }
     stop();
-    showFontEditor(this, std::move(font), QFileInfo(AssetBytes::basePath(path)).completeBaseName(),
+    showFontEditor(this, std::move(font),
+                   QFileInfo(AssetBytes::basePath(path)).completeBaseName(),
                    gzip || AssetBytes::compressed(bytes));
   }
   void chooseFile(bool onlyMap) {
-    QFileDialog::getOpenFileContent(
-        onlyMap ? "MAP (*.map *.MAP *.gz *.GZ)"
-                : "FPG / MAP / FNT / FNX / PRG (*.fpg *.FPG *.map *.MAP *.fnt "
-                  "*.FNT "
-                  "*.fnx *.FNX *.gz *.GZ *.prg *.PRG *.inc *.INC)",
-        [this, onlyMap](const QString &path, const QByteArray &bytes) {
-          if (path.isEmpty())
-            return;
-          if (!onlyMap && (path.endsWith(".prg", Qt::CaseInsensitive) ||
-                           path.endsWith(".inc", Qt::CaseInsensitive))) {
-            stop();
-            showPrgEditor(this, path, bytes);
-            return;
-          }
-          const auto name = AssetBytes::basePath(path);
-          const auto ext = QFileInfo(name).suffix().toLower();
-          const bool gzip = AssetBytes::compressed(bytes);
-          if (bytes.size() > Archive::maxBytes)
-            return status.setText(loc("64 MiB limit per file."));
-          Bytes decoded;
-          QByteArray content = bytes;
-          if (gzip) {
-            decoded = Gzip::unpack(Bytes(bytes.begin(), bytes.end()));
-            if (decoded.empty())
-              return status.setText(loc("Invalid or oversized gzip file."));
-            content = QByteArray::fromRawData(
-                reinterpret_cast<const char *>(decoded.data()), decoded.size());
-          }
-          if (!onlyMap && (ext == "fnt" || ext == "fnx" ||
-                           content.startsWith("fnt") || content.startsWith("fnx"))) {
-            loadFont(name, content, gzip);
-            return;
-          }
-          load(name, content, onlyMap || ext == "map" || content.startsWith('m'), gzip);
-        },
-        this);
+    auto failures = std::make_shared<QStringList>();
+    auto receive = [this, onlyMap, failures](const QString &path,
+                                             const QByteArray &bytes) {
+      auto report = [this, failures, path](const QString &reason) {
+        failures->append(QFileInfo(path).fileName() + " — " + reason);
+        status.setText(failures->last());
+      };
+      if (path.isEmpty())
+        return;
+      if (!onlyMap && (path.endsWith(".prg", Qt::CaseInsensitive) ||
+                       path.endsWith(".inc", Qt::CaseInsensitive))) {
+        stop();
+        showPrgEditor(this, path, bytes);
+        return;
+      }
+      const auto name = AssetBytes::basePath(path);
+      const auto ext = QFileInfo(name).suffix().toLower();
+      const bool gzip = AssetBytes::compressed(bytes);
+      if (bytes.size() > Archive::maxBytes)
+        return report(loc("64 MiB limit per file."));
+      Bytes decoded;
+      QByteArray content = bytes;
+      if (gzip) {
+        decoded = Gzip::unpack(Bytes(bytes.begin(), bytes.end()));
+        if (decoded.empty())
+          return report(loc("Invalid or oversized gzip file."));
+        content = QByteArray::fromRawData(
+            reinterpret_cast<const char *>(decoded.data()), decoded.size());
+      }
+      if (!onlyMap &&
+          (ext == "fnt" || ext == "fnx" || content.startsWith("fnt") ||
+           content.startsWith("fnx"))) {
+        loadFont(name, content, gzip);
+        return;
+      }
+      bool map = onlyMap || ext == "map" || content.startsWith('m');
+      Archive incoming;
+      Bytes raw(content.begin(), content.end());
+      if (!(map ? incoming.openMap(raw) : incoming.open(std::move(raw))))
+        return report(loc(map ? "Invalid or unsupported MAP."
+                              : "Invalid or unsupported FPG."));
+      installDocument(std::move(incoming), QFileInfo(name).fileName(), map,
+                      gzip);
+    };
+    if (onlyMap) {
+      QFileDialog::getOpenFileContent("MAP (*.map *.MAP *.gz *.GZ)", receive,
+                                      this);
+    } else {
+      chooseFiles(this, FilePicker::Documents, receive, [this, failures] {
+        if (workspace && !failures->isEmpty()) {
+          auto current = at(workspace, workspace->currentIndex());
+          if (current)
+            current->status.setText(failures->join(" • "));
+        }
+      });
+    }
   }
 
   History history;
+  QTabWidget *workspace = nullptr;
+  QAction *copyTo, *moveTo;
+  uint64_t savedRevision = 0;
+  bool savedGzip = false;
+
+  bool modified() const {
+    return history.revision() != savedRevision ||
+           gzipAction->isChecked() != savedGzip;
+  }
+  void updateTitle() {
+    if (!workspace)
+      return;
+    int i = workspace->indexOf(this);
+    if (i < 0)
+      return;
+    auto title = filename.isEmpty() ? QString("FPG Editor") : filename;
+    workspace->setTabText(i, title.replace("&", "&&") + (modified() ? " *" : ""));
+    workspace->setTabToolTip(i, filename + " • " + depthLabel());
+    if (workspace->currentWidget() == this)
+      workspace->setWindowTitle(
+          (filename.isEmpty() ? QString()
+                              : filename + (modified() ? " *" : "") + " — ") +
+          "FPG Editor");
+  }
+  QTabWidget *tabs() const {
+    if (workspace)
+      return workspace;
+    for (auto parent = parentWidget(); parent; parent = parent->parentWidget())
+      if (auto tab = qobject_cast<QTabWidget *>(parent))
+        return tab;
+    return nullptr;
+  }
+  static Editor *at(QTabWidget *tabs, int i) {
+    auto widget = tabs->widget(i);
+    if (auto tab = dynamic_cast<AssetTab *>(widget))
+      widget = tab->widget();
+    return dynamic_cast<Editor *>(widget);
+  }
+  QList<Editor *> others() const {
+    QList<Editor *> result;
+    if (auto group = tabs()) {
+      for (int i = 0; i < group->count(); ++i) {
+        auto other = at(group, i);
+        if (other && other != this && !other->standalone && other->doc.bits())
+          result << other;
+      }
+    }
+    return result;
+  }
+
+  void transfer(bool move) {
+    stop();
+    auto rows = selectedRows();
+    if (rows.isEmpty())
+      return;
+    auto targets = others();
+    targets.removeIf([](Editor *target){ return !target->isEnabled(); });
+    if (targets.isEmpty()) {
+      status.setText(loc("Open or create another FPG first."));
+      return;
+    }
+    auto dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(loc(move ? "Move to FPG" : "Copy to FPG"));
+    auto layout = new QVBoxLayout(dialog);
+    auto destination = new QComboBox;
+    for (auto target : targets) {
+      auto tab = target->projectWriter
+                     ? static_cast<QWidget *>(target->projectWriter)
+                     : target;
+      destination->addItem(QString("%1. %2 • %3")
+                               .arg(tabs()->indexOf(tab) + 1)
+                               .arg(target->filename, target->depthLabel()));
+    }
+    layout->addWidget(
+        new QLabel(loc("Images") + " (" + QString::number(rows.size()) + ") →"));
+    layout->addWidget(destination);
+    auto note = new QLabel;
+    note->setWordWrap(true);
+    note->setMinimumWidth(340);
+    layout->addWidget(note);
+    auto buttons = new QDialogButtonBox;
+    auto ok = buttons->addButton(loc(move ? "Move" : "Copy"),
+                                 QDialogButtonBox::AcceptRole);
+    buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
+    layout->addWidget(buttons);
+    auto update = [=](int index) {
+      auto target = targets[index];
+      QStringList notes;
+      if (doc.magic() != target->doc.magic() || doc.rgb6() != target->doc.rgb6())
+        notes << loc(
+            "Colors will be converted to the destination format and palette.");
+      QSet<uint32_t> used;
+      for (auto &sprite : target->doc.sprites())
+        used.insert(sprite.code);
+      for (auto row : rows)
+        if (used.contains(doc.sprites()[row].code)) {
+          notes << loc("Conflicting codes will be reassigned.");
+          break;
+        }
+      bool room = target->list.count() + rows.size() <= 999;
+      if (!room)
+        notes << loc("Transfer exceeds the FPG limits.");
+      ok->setEnabled(room);
+      note->setText(notes.join("\n"));
+      dialog->adjustSize();
+    };
+    connect(destination, &QComboBox::currentIndexChanged, dialog, update);
+    update(0);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [=] {
+      auto target = targets[destination->currentIndex()];
+      auto first = target->list.count();
+      auto from = move ? doc.data() : Bytes{};
+      auto to = target->doc.data();
+      if (!doc.transferTo(target->doc,
+                          std::vector<size_t>(rows.begin(), rows.end()), move)) {
+        note->setText(loc("Transfer exceeds the FPG limits."));
+        return;
+      }
+      auto link = move ? std::make_shared<History::Move>() : nullptr;
+      if (move) {
+        remember(std::move(from), link);
+        refresh(rows.first());
+      }
+      target->remember(std::move(to), link);
+      target->refresh(first);
+      for (int i = first; i < target->list.count(); ++i)
+        target->list.item(i)->setSelected(true);
+      dialog->accept();
+      auto tab = target->projectWriter
+                     ? static_cast<QWidget *>(target->projectWriter)
+                     : target;
+      tabs()->setCurrentWidget(tab);
+      target->list.setFocus();
+    });
+    dialog->open();
+  }
+
+  void installDocument(Archive archive, QString name, bool map, bool gzip) {
+    if (workspace && doc.bits()) {
+      auto editor = new Editor(nullptr, workspace);
+      workspace->addTab(editor, name);
+      workspace->setCurrentWidget(editor);
+      editor->installDocument(std::move(archive), name, map, gzip);
+      return;
+    }
+    doc = std::move(archive);
+    filename = name;
+    standalone = map;
+    savedGzip = gzip;
+    gzipAction->setChecked(gzip);
+    refresh(0);
+    if (map)
+      editMap();
+  }
+
   QAction *undoAction, *redoAction, *paletteAction;
   QMenu *sortMenu;
   QList<QPair<QAction *, QPushButton *>> bindings;
   int viewMode = 1;
   Bytes batchStart;
   void syncActions() {
+    updateTitle();
+    copyTo->setEnabled(!standalone && list.count() > 0);
+    moveTo->setEnabled(copyTo->isEnabled());
     gzipAction->setEnabled(!doc.data().empty());
     animationAction->setEnabled(!standalone && list.count() > 0);
     animationButton.setEnabled(animationAction->isEnabled());
@@ -199,13 +412,33 @@ class Editor : public QWidget {
     for (auto pair : bindings)
       pair.first->setEnabled(pair.second->isEnabled());
   }
-  void remember(Bytes before) {
-    if (projectWriter) projectWriter->changed();
-    history.record(std::move(before), list.currentRow(), doc);
+  void remember(Bytes before, History::Link link = {}) {
+    if (projectWriter)
+      projectWriter->changed();
+    history.record(std::move(before), list.currentRow(), doc, std::move(link));
     syncActions();
   }
   void restore(bool redo) {
-    if (projectWriter) projectWriter->changed();
+    if (redo ? !history.canRedo() : !history.canUndo())
+      return;
+    if (auto id = history.link(redo)) {
+      for (auto other : others()) {
+        if (!other->history.contains(id, redo))
+          continue;
+        if (!other->isEnabled() || other->history.link(redo) != id) {
+          status.setText(loc("Undo or redo newer changes in %1 first.")
+                             .arg(other->filename));
+          return;
+        }
+        other->restoreOne(redo);
+        break;
+      }
+    }
+    restoreOne(redo);
+  }
+  void restoreOne(bool redo) {
+    if (projectWriter)
+      projectWriter->changed();
     int row = history.restore(doc, list.currentRow(), redo);
     refresh(std::max(0, row));
     status.setText(redo ? loc("Change redone.") : loc("Change undone."));
@@ -353,12 +586,17 @@ class Editor : public QWidget {
     auto choices = new QActionGroup(this);
     for (int i = 0; i < Language::names.size(); ++i) {
       auto a = languages->addAction(Language::names[i]);
+      captions.push_back([a,i]{ a->setChecked(Language::active == i); });
       choices->addAction(a);
       a->setCheckable(true);
       a->setChecked(i == Language::active);
       connect(a, &QAction::triggered, this, [this, i] {
         Language::choose(i);
         translateUi();
+        if (workspace)
+          for (int n = 0; n < workspace->count(); ++n)
+            if (auto other = at(workspace, n); other && other != this)
+              other->translateUi();
       });
     }
     auto tools = new QHBoxLayout;
@@ -388,7 +626,15 @@ class Editor : public QWidget {
     connect(gzipAction, &QAction::triggered, this, [this] {
       if (projectWriter)
         projectWriter->changed();
+      updateTitle();
     });
+    if (workspace) {
+      auto close = file->addAction("Close tab");
+      close->setShortcut(QKeySequence::Close);
+      connect(close,&QAction::triggered,this,[this] {
+        workspace->tabCloseRequested(workspace->indexOf(this));
+      });
+    }
     files->addSeparator();
     undoAction = edit->addAction("Undo");
     redoAction = edit->addAction("Redo");
@@ -456,6 +702,11 @@ class Editor : public QWidget {
         applyAnimation(state);
       });
     });
+    images->addSeparator();
+    copyTo = images->addAction("Copy to FPG");
+    moveTo = images->addAction("Move to FPG");
+    connect(copyTo,&QAction::triggered,this,[this]{transfer(false);});
+    connect(moveTo,&QAction::triggered,this,[this]{transfer(true);});
     paletteAction = edit->addAction("Edit palette…");
     connect(paletteAction, &QAction::triggered, this, &Editor::editPalette);
     paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
@@ -633,6 +884,11 @@ class Editor : public QWidget {
     });
   }
 
+  void hideEvent(QHideEvent *event) override {
+    if (timer.isActive())
+      stop();
+    QWidget::hideEvent(event);
+  }
   void stop() {
     timer.stop();
     play.setText(loc("Animate"));
@@ -789,24 +1045,6 @@ class Editor : public QWidget {
             .arg(s.height)
             .arg(doc.sprites().size()));
   }
-  void load(QString path, const QByteArray &bytes, bool map, bool gzip) {
-    if (bytes.size() > Archive::maxBytes ||
-        !(map ? doc.openMap(Bytes(bytes.begin(), bytes.end()))
-              : doc.open(Bytes(bytes.begin(), bytes.end())))) {
-      status.setText(
-          map ? loc("Invalid or unsupported MAP.")
-              : loc("Invalid or unsupported FPG."));
-      return;
-    }
-    history.clear();
-    customCodes.clear();
-    gzipAction->setChecked(gzip);
-    standalone = map;
-    filename = QFileInfo(path).fileName();
-    refresh(0);
-    if (map)
-      editMap();
-  }
   void refresh(int row) {
     timer.stop();
     play.setText(loc("Animate"));
@@ -852,7 +1090,8 @@ public:
     browse.setEnabled(false);
     refresh(0);
   }
-  explicit Editor(AssetTab *writer = nullptr) : projectWriter(writer) {
+  explicit Editor(AssetTab *writer = nullptr, QTabWidget *host = nullptr)
+      : projectWriter(writer), workspace(host) {
     if (writer)
       writer->serialize = [this] {
         return AssetBytes::encode(doc.data(), gzipAction->isChecked());
@@ -921,32 +1160,16 @@ public:
     details.setEnabled(false);
     layout->addWidget(&details, 2, 1, 1, 2);
     connect(&create, &QPushButton::clicked, this, [this] {
-      auto start = [this] {
-        if (doc.create(signatures[format.currentIndex()].toStdString())) {
-          history.clear();
-          customCodes.clear();
-          gzipAction->setChecked(false);
-          standalone = false;
-          filename = "new.fpg";
-          refresh(0);
-        }
-      };
-      if (doc.data().empty()) {
-        start();
+      Archive incoming;
+      if (projectWriter || !incoming.create(signatures[format.currentIndex()].toStdString()))
         return;
-      }
-      auto msg = new QMessageBox(
-          QMessageBox::Question, loc("New FPG"),
-          loc("Replace the current file? Unsaved changes will be lost."),
-          QMessageBox::Yes | QMessageBox::Cancel, this);
-      msg->button(QMessageBox::Yes)->setText(loc("Yes"));
-      msg->button(QMessageBox::Cancel)->setText(loc("Cancel"));
-      msg->setAttribute(Qt::WA_DeleteOnClose);
-      connect(msg, &QDialog::finished, this, [start](int answer) {
-        if (answer == QMessageBox::Yes)
-          start();
-      });
-      msg->open();
+      QSet<QString> names;
+      for (int i = 0; workspace && i < workspace->count(); ++i)
+        names.insert(at(workspace, i)->filename.toCaseFolded());
+      QString title = "new.fpg";
+      for (int n = 2; names.contains(title); ++n)
+        title = QString("new-%1.fpg").arg(n);
+      installDocument(std::move(incoming), title, false, false);
     });
     connect(&codeButton, &QPushButton::clicked, this, [this] {
       int i = list.currentRow();
@@ -998,8 +1221,8 @@ public:
       setEnabled(false);
       batchStart = doc.data();
       imported = failed = 0;
-      chooseImages(
-          this,
+      chooseFiles(
+          this, FilePicker::Images,
           [this](const QString &path, const QByteArray &bytes) {
             if (Images::append(doc, path, bytes))
               ++imported;
@@ -1053,7 +1276,7 @@ public:
       auto bytes = AssetBytes::encode(doc.data(), gzipAction->isChecked());
       if (bytes.isEmpty())
         return status.setText(loc("Export failed."));
-      QFileDialog::saveFileContent(bytes, "edited-" + filename, this);
+      saveDocument(bytes, "edited-" + filename);
     });
     connect(&png, &QPushButton::clicked, this, [this] {
       stop();
@@ -1075,6 +1298,81 @@ public:
     resize(950, 720);
   }
 };
+class Workspace final : public QTabWidget {
+  bool exiting = false;
+  void blank() { addTab(new Editor(nullptr, this), "FPG Editor"); }
+  void confirm(QString title, std::function<void()> discard) {
+    auto box =
+        new QMessageBox(QMessageBox::Warning, title, loc("Discard changes?"),
+                        QMessageBox::Yes | QMessageBox::Cancel, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setDefaultButton(QMessageBox::Cancel);
+    box->button(QMessageBox::Yes)->setText(loc("Yes"));
+    box->button(QMessageBox::Cancel)->setText(loc("Cancel"));
+    connect(box, &QDialog::finished, this, [discard](int result) {
+      if (result == QMessageBox::Yes)
+        discard();
+    });
+    box->open();
+  }
+  void closeTab(int i) {
+    if (i < 0)
+      return;
+    auto page = static_cast<Editor *>(widget(i));
+    if (!page || !page->isEnabled())
+      return;
+    auto discard = [this, page = QPointer<Editor>(page)] {
+      if (!page || indexOf(page) < 0)
+        return;
+      removeTab(indexOf(page));
+      page->deleteLater();
+      if (!count())
+        blank();
+    };
+    if (page->modified())
+      confirm(page->filename, discard);
+    else
+      discard();
+  }
+  void closeEvent(QCloseEvent *event) override {
+    if (!exiting) {
+      QStringList changed;
+      for (int i = 0; i < count(); ++i) {
+        auto editor = static_cast<Editor *>(widget(i));
+        if (editor->modified())
+          changed << editor->filename;
+      }
+      if (!changed.isEmpty()) {
+        event->ignore();
+        confirm(changed.join(", "), [this] {
+          exiting = true;
+          close();
+        });
+        return;
+      }
+    }
+    event->accept();
+  }
+
+public:
+  Workspace() {
+    setDocumentMode(true);
+    setTabPosition(South);
+    setMovable(true);
+    setTabsClosable(true);
+    setTabBarAutoHide(true);
+    connect(this, &QTabWidget::tabCloseRequested, this, &Workspace::closeTab);
+    connect(this, &QTabWidget::currentChanged, this, [this](int i) {
+      if (i < 0)
+        return;
+      auto editor = static_cast<Editor *>(widget(i));
+      editor->syncActions();
+    });
+    blank();
+    resize(950, 720);
+  }
+};
+
 bool AssetTab::load(const QByteArray &data) {
   if (data.size() > Archive::maxBytes)
     return false;
@@ -1119,7 +1417,7 @@ bool AssetTab::load(const QByteArray &data) {
 int main(int argc, char **argv) {
   QApplication app(argc, argv);
   Language::init();
-  auto editor = new Editor;
-  editor->show();
+  Workspace editor;
+  editor.show();
   return app.exec();
 }

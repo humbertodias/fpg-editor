@@ -47,6 +47,7 @@ public:
   Bytes rgb6() const;
   int bits() const { return depth; }
   bool remove(size_t index);
+  bool transferTo(Archive &target, std::vector<size_t> rows, bool move);
   bool append(const std::string &name, uint32_t width, uint32_t height,
               const Bytes &pixels, const std::string &sourceName = {});
 
