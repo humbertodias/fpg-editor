@@ -8,7 +8,9 @@ void editor_strings(void (*word)(unsigned),
   word(string_bmp_start);
   block(string_bmp, (string_allocated >> 5) * sizeof(*string_bmp));
   for (int i = 0; i < string_allocated; i++) {
-    if (!string_ptr[i])
+    // string_alloc initializes only the bitmap. Even the reserved range
+    // has unused alignment slots whose pointers must never be read.
+    if (!bit_tst(string_bmp, i) || !string_ptr[i])
       continue;
     word(i);
     word(string_uct[i]);
@@ -23,7 +25,8 @@ int editor_clock(const char *value) {
   if (!*value || *value == '\n' || *value == '\r')
     return 1;
   const char *pattern = "0000/00/00 00:00:00";
-  if (string_reserved < 3 || !string_ptr[1] || !string_ptr[2] ||
+  if (string_allocated < 3 || string_reserved < 3 || !bit_tst(string_bmp, 1) ||
+      !bit_tst(string_bmp, 2) || !string_ptr[1] || !string_ptr[2] ||
       strlen(string_ptr[1]) != 10 || strlen(string_ptr[2]) != 8 ||
       strcspn(value, "\r\n") != 19)
     return 0;

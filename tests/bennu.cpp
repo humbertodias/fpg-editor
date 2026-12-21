@@ -11,6 +11,10 @@
     }                                                                          \
   } while (false)
 int main(int argc, char **argv) {
+#ifdef Q_OS_LINUX
+  // Have glibc expose uninitialized slots in the child VM at the first pause.
+  qputenv("MALLOC_PERTURB_", "85");
+#endif
   QApplication app(argc, argv);
   QSettings::setDefaultFormat(QSettings::IniFormat);
   QTemporaryDir project;
