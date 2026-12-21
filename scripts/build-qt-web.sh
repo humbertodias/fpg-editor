@@ -15,5 +15,5 @@ ln -sfn "$EMSDK/upstream" build-tools/qt-sdk/upstream
 export EMSDK="$PWD/build-tools/qt-sdk"
 echo "EMSCRIPTEN_ROOT = 'upstream/emscripten'" > "$EMSDK/.emscripten"
 sh "$kit/wasm_singlethread/bin/qt-cmake" -S . -B build-qt-web -G Ninja \
-  -DBENNUGD_WEB_DIR="$BENNUGD_WEB_DIR" -DQT_HOST_PATH="$kit/macos" -DCMAKE_BUILD_TYPE=Release
+  -DBENNUGD_WEB_DIR="$BENNUGD_WEB_DIR" -DQT_HOST_PATH="${QT_HOST_PATH:-$kit/macos}" -DCMAKE_BUILD_TYPE=Release
 cmake --build build-qt-web -j4

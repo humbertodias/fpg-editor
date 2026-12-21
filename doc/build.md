@@ -89,3 +89,14 @@ ui.tsv and canvas.tsv alongside the Canvas page when deploying it.
 With both local servers running, verify switching and persistence with
 
     build-tools/env/bin/python tests/languages.py
+
+## GitHub Pages
+
+In **Settings → Pages → Build and deployment**, select **GitHub Actions**
+as the source. The [Pages workflow](../.github/workflows/pages.yml) runs
+on pushes to `main`. To publish manually, choose **Actions → Publish web
+editor → Run workflow** on `main`.
+
+The workflow builds the Qt editor, the BennuGD64 web tools and the debug
+interpreter. The deployment summary links to the site. Both the site root
+and `editor.html` open the editor.

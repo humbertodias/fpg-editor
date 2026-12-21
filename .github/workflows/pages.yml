@@ -1,0 +1,87 @@
+name: Publish web editor
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BENNUGD_WEB_DIR: ${{ github.workspace }}/build-tools/BennuGD64/dist/web-wasm32-static
+      QT_HOST_PATH: ${{ github.workspace }}/build-tools/6.12.1/gcc_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the BennuGD64 revision supported by the debugger
+        uses: actions/checkout@v4
+        with:
+          repository: humbertodias/BennuGD64
+          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          path: build-tools/BennuGD64
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1 libegl1 libxkbcommon0
+          python3 -m venv build-tools/env
+          build-tools/env/bin/pip install aqtinstall==3.3.0
+
+      - name: Install Qt and Emscripten
+        working-directory: build-tools
+        run: |
+          env/bin/aqt install-qt linux desktop 6.12.1 linux_gcc_64 --archives qtbase
+          env/bin/aqt install-qt all_os wasm 6.12.1 wasm_singlethread --archives qtbase
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git
+          ./emsdk/emsdk install 5.0.5
+          ./emsdk/emsdk activate 5.0.5
+
+      - name: Build BennuGD64 and relink the debugger in its SDK
+        run: |
+          bash build-tools/BennuGD64/scripts/build.sh wasm static
+          docker run --rm -v "$PWD/build-tools/BennuGD64:/src" -v "$PWD:/editor" \
+            bennugd64-wasm python3 /editor/debugger/build.py /src/build-wasm-package
+          test -s "$BENNUGD_WEB_DIR/bgdc.wasm"
+
+      - name: Build Qt WebAssembly
+        run: ./scripts/build-qt-web.sh
+
+      - name: Stage the static site
+        working-directory: build-qt-web
+        run: |
+          mkdir ../_site
+          cp editor.html editor.js editor.wasm qtloader.js qtlogo.svg ../_site/
+          cp editor.html ../_site/index.html
+          cp -R bennu ../_site/
+          test -s ../_site/bennu/bgdi-debug.wasm
+          test -s ../_site/bennu/bgdi-debug.js
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
