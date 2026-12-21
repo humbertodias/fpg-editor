@@ -16,6 +16,11 @@ class Archive {
 public:
   static constexpr size_t maxBytes = 64 * 1024 * 1024;
   bool create(const std::string &magic);
+  std::string magic() const {
+    return raw.empty() ? std::string()
+                       : std::string(raw.begin(), raw.begin() + 3);
+  }
+  bool convert(const std::string &target);
   bool setCode(size_t i, uint32_t value);
   std::vector<Point> points(size_t i) const;
   bool setPoints(size_t i, const std::vector<Point> &points);
@@ -39,6 +44,7 @@ public:
               const Bytes &pixels, const std::string &sourceName = {});
 
 private:
+  Bytes decode(const Sprite &s) const;
   void encode(uint8_t *dst, uint32_t w, uint32_t h, const Bytes &pixels,
               const Bytes &original) const;
   Bytes raw;

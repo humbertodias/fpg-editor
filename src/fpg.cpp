@@ -6,6 +6,33 @@ static size_t pixelBytes(int bits, size_t width, size_t height) {
   return ((width * bits + 7) / 8) * height;
 }
 
+// Walk every physical record, including editor comments that do not
+// appear in the sprite list.
+static bool readRecord(const Bytes &data, int bits, size_t &pos, Sprite &s) {
+  auto read = [&](size_t offset) {
+    const auto p = data.data() + pos + offset;
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 |
+           uint32_t(p[3]) << 24;
+  };
+
+  if (data.size() - pos < 64)
+    return false;
+  s = Sprite{read(0), read(52), read(56), pos, pos + 64};
+  const auto points = read(60);
+  if (points > (data.size() - s.pixels) / 4)
+    return false;
+  s.pixels += points * 4;
+  // Legacy writers may omit the record length. Derive it from the payload.
+  if (s.width > 8192 || s.height > 8192)
+    return false;
+  const size_t count = s.width * s.height;
+  const size_t length = pixelBytes(bits, s.width, s.height);
+  if (count > 16777216 || length > data.size() - s.pixels)
+    return false;
+  pos = s.pixels + length;
+  return true;
+}
+
 bool Archive::open(Bytes data) {
   if (data.size() < 8 || data.size() > maxBytes ||
       std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
@@ -29,32 +56,15 @@ bool Archive::open(Bytes data) {
   if (pos > data.size())
     return false;
   std::vector<Sprite> parsed;
-  auto read = [&](size_t offset) {
-    const auto p = data.data() + pos + offset;
-    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 |
-           uint32_t(p[3]) << 24;
-  };
   while (pos < data.size()) {
-    if (data.size() - pos < 64)
-      return false;
-    Sprite s{read(0), read(52), read(56), pos, pos + 64};
-    const auto points = read(60);
-    if (points > (data.size() - s.pixels) / 4)
-      return false;
-    s.pixels += points * 4;
-    // Legacy writers may omit the record length. Derive it from the payload.
-    if (s.width > 8192 || s.height > 8192)
-      return false;
-    const size_t count = s.width * s.height;
-    const size_t length = pixelBytes(bits, s.width, s.height);
-    if (count > 16777216 || length > data.size() - s.pixels)
+    Sprite s;
+    if (!readRecord(data, bits, pos, s))
       return false;
     if (s.code != 1001) {
-      if (!count || parsed.size() >= 999)
+      if (!s.width || !s.height || parsed.size() >= 999)
         return false;
       parsed.push_back(s);
     }
-    pos = s.pixels + length;
   }
 
   raw = std::move(data);
@@ -90,8 +100,9 @@ Bytes Archive::palette() const {
   return colors;
 }
 
-Bytes Archive::rgba(size_t i) const {
-  const auto &s = entries[i];
+Bytes Archive::rgba(size_t i) const { return decode(entries[i]); }
+
+Bytes Archive::decode(const Sprite &s) const {
   const auto src = raw.data() + s.pixels;
   const auto colors = palette();
   Bytes result(s.width * s.height * 4);
@@ -262,6 +273,100 @@ bool Archive::create(const std::string &magic) {
       std::fill_n(data.begin() + 8 + 3 * i, 3, (i - 216) * 63 / 40);
   }
   return open(std::move(data));
+}
+
+bool Archive::convert(const std::string &target) {
+  Archive out;
+  if (!depth || !out.create(target))
+    return false;
+  if (target == magic())
+    return true;
+
+  // Validate the entire expansion before allocating pixel buffers. A small
+  // packed archive can exceed the file limit when expanded to BGRA.
+  const size_t start = depth == 8 ? 1352 : 8;
+  size_t total = out.raw.size();
+  Sprite s;
+  for (size_t pos = start; pos < raw.size();) {
+    if (!readRecord(raw, depth, pos, s))
+      return false;
+    size_t length =
+        s.pixels - s.header + pixelBytes(out.depth, s.width, s.height);
+    if (length > maxBytes - total)
+      return false;
+    total += length;
+  }
+  out.raw.reserve(total);
+  out.raw[7] = raw[7];
+
+  // Keep all representable colors when they fit. Otherwise use the normal
+  // default palette, caching the nearest match per six-bit RGB triple.
+  Bytes lookup;
+  auto colorKey = [](const uint8_t *p) {
+    return ((p[0] >> 2) << 12) | ((p[1] >> 2) << 6) | (p[2] >> 2);
+  };
+  if (out.depth == 8) {
+    lookup.resize(1 << 18);
+    Bytes colors = out.rgb6();
+    unsigned next = 1;
+    for (size_t i = 0; i < entries.size() && next <= 256; ++i) {
+      auto pixels = rgba(i);
+      for (size_t n = 0; n < pixels.size(); n += 4) {
+        auto p = pixels.data() + n;
+        if (p[3] < 128 || lookup[colorKey(p)])
+          continue;
+        if (next == 256) {
+          ++next;
+          break;
+        }
+        for (int c = 0; c < 3; ++c)
+          colors[next * 3 + c] = p[c] >> 2;
+        lookup[colorKey(p)] = next++;
+      }
+    }
+    if (next <= 256)
+      out.setPalette(colors);
+    else
+      std::fill(lookup.begin(), lookup.end(), 0);
+  }
+
+  const auto colors = out.palette();
+  for (size_t pos = start; pos < raw.size();) {
+    if (!readRecord(raw, depth, pos, s))
+      return false;
+    size_t header = out.raw.size();
+    out.raw.insert(out.raw.end(), raw.begin() + s.header,
+                   raw.begin() + s.pixels);
+    size_t offset = out.raw.size();
+    out.raw.resize(offset + pixelBytes(out.depth, s.width, s.height));
+    write32(out.raw, header + 4, out.raw.size() - header);
+    if (!s.width || !s.height)
+      continue;
+    auto pixels = decode(s);
+    auto dst = out.raw.data() + offset;
+    if (out.depth == 8) {
+      for (size_t n = 0; n < pixels.size() / 4; ++n) {
+        auto p = pixels.data() + 4 * n;
+        if (p[3] < 128)
+          continue;
+        auto &index = lookup[colorKey(p)];
+        if (!index) {
+          uint8_t rgb[] = {uint8_t(p[0] & 252), uint8_t(p[1] & 252),
+                           uint8_t(p[2] & 252)};
+          index = nearest(colors, rgb);
+        }
+        dst[n] = index;
+      }
+    } else {
+      // One-bit FPGs store a white silhouette. Preserve the coverage
+      // of dark sprites instead of applying the PNG luminance threshold.
+      if (out.depth == 1)
+        for (size_t n = 0; n < pixels.size(); n += 4)
+          std::fill_n(pixels.data() + n, 3, 255);
+      out.encode(dst, s.width, s.height, pixels, {});
+    }
+  }
+  return open(std::move(out.raw));
 }
 
 bool Archive::setCode(size_t i, uint32_t value) {

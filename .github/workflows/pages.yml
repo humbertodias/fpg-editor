@@ -62,12 +62,13 @@ jobs:
           export LD_LIBRARY_PATH="$QT_HOST_PATH/lib:${LD_LIBRARY_PATH:-}"
           ./scripts/build-qt-web.sh
 
-      - name: Test debugger restoration, exceptions and profiler in Chrome
+      - name: Test FPG conversion, debugger restoration, exceptions and profiler in Chrome
         run: |
           build-tools/env/bin/pip install playwright
           python3 -m http.server 8175 --bind 127.0.0.1 --directory build-qt-web &
           server=$!
           trap 'kill "$server"' EXIT
+          build-tools/env/bin/python tests/convert_web.py
           build-tools/env/bin/python tests/vm.py
           build-tools/env/bin/python tests/debug_fault.py
           build-tools/env/bin/python tests/web_profiler.py

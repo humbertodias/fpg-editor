@@ -19,7 +19,67 @@ class Editor : public QWidget {
   AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
-  QAction *mapEdit, *mapSave;
+  QAction *mapEdit, *mapSave, *convertAction;
+  inline static const QStringList formats{
+      "32 bits", "24 bits", "16 bits Fenix", "16 bits CDIV", "8 bits", "1 bit"};
+  inline static const QStringList signatures{"f32", "f24", "f16",
+                                             "c16", "fpg", "f01"};
+  QString depthLabel() const {
+    return formats.value(
+        signatures.indexOf(QString::fromStdString(doc.magic())));
+  }
+  void convertFpg() {
+    if (standalone || doc.data().empty())
+      return;
+    stop();
+    auto dialog = new QDialog(this);
+    dialog->setWindowTitle(loc("Convert FPG"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto layout = new QVBoxLayout(dialog);
+    auto title = new QLabel(filename + "  •  " + depthLabel());
+    title->setTextFormat(Qt::PlainText);
+    layout->addWidget(title);
+    auto target = new QComboBox;
+    for (int i = 0; i < formats.size(); ++i)
+      if (formats[i] != depthLabel())
+        target->addItem(formats[i], signatures[i]);
+    layout->addWidget(target);
+    auto note = new QLabel;
+    note->setWordWrap(true);
+    note->setMinimumWidth(330);
+    layout->addWidget(note);
+    auto update = [target, note] {
+      const auto id = target->currentData().toString();
+      QString text = loc("All images will be converted.");
+      if (id != "f32")
+        text += " " +
+                loc("Colors may change. Alpha below 128 becomes transparent.");
+      if (id == "f01")
+        text += " " + loc("Visible pixels become white.");
+      note->setText(text);
+    };
+    connect(target, &QComboBox::currentIndexChanged, dialog, update);
+    update();
+    auto buttons = new QDialogButtonBox;
+    buttons->addButton(loc("Convert FPG"), QDialogButtonBox::AcceptRole);
+    buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(
+        buttons, &QDialogButtonBox::accepted, dialog, [this, target, dialog] {
+          auto before = doc.data();
+          if (!doc.convert(target->currentData().toString().toStdString())) {
+            status.setText(loc("Conversion failed. The FPG limit is 64 MiB."));
+            dialog->reject();
+            return;
+          }
+          const int row = list.currentRow();
+          remember(std::move(before));
+          refresh(std::max(0, row));
+          dialog->accept();
+        });
+    dialog->open();
+  }
   void editMap() {
     int row = list.currentRow();
     if (row < 0)
@@ -101,6 +161,7 @@ class Editor : public QWidget {
                                : loc("FPG • Graphics archive"));
     undoAction->setEnabled(history.canUndo());
     redoAction->setEnabled(history.canRedo());
+    convertAction->setEnabled(!standalone && !doc.data().empty());
     paletteAction->setEnabled(doc.bits() == 8);
     sortMenu->setEnabled(list.count() > 1);
     for (auto pair : bindings)
@@ -197,7 +258,7 @@ class Editor : public QWidget {
     else if (list.count() == 0)
       status.setText(filename + " • " + loc("No images. Import a PNG."));
     else
-      status.setText(filename + " • " + QString::number(doc.bits()) + " bits");
+      status.setText(filename + " • " + depthLabel());
   }
   void commands(QVBoxLayout *root) {
     auto bar = new QMenuBar;
@@ -328,6 +389,9 @@ class Editor : public QWidget {
     paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
     files->addSeparator();
     files->addAction(paletteAction);
+    convertAction = edit->addAction("Convert FPG");
+    convertAction->setShortcut(QKeySequence("Ctrl+Alt+C"));
+    connect(convertAction, &QAction::triggered, this, &Editor::convertFpg);
     QStringList keys{"Code", "File name", "Image name"};
     for (int i = 0; i < keys.size(); ++i) {
       if (i)
@@ -360,6 +424,7 @@ class Editor : public QWidget {
     popup->addActions(images->actions());
     popup->addSeparator();
     popup->addMenu(sortMenu);
+    popup->addAction(convertAction);
     list.setContextMenuPolicy(Qt::CustomContextMenu);
     connect(&list, &QListWidget::customContextMenuRequested, this,
             [this, popup](QPoint p) {
@@ -533,7 +598,7 @@ class Editor : public QWidget {
     name.setText(QString::fromLatin1(doc.name(i)));
     status.setText(
         (QString("%1   •   %2 × %3 px   •   ") + loc("%4 images"))
-            .arg(filename + " • " + QString::number(doc.bits()) + " bits")
+            .arg(filename + " • " + depthLabel())
             .arg(s.width)
             .arg(s.height)
             .arg(doc.sprites().size()));
@@ -637,8 +702,7 @@ public:
         box->addWidget(w);
       return box;
     };
-    format.addItems(
-        {"32 bits", "24 bits", "16 bits", "16 bits CDIV", "8 bits", "1 bit"});
+    format.addItems(formats);
     left->addLayout(row({&format, &create}));
     fps.setRange(1, 60);
     fps.setValue(8);
@@ -665,8 +729,7 @@ public:
     layout->addWidget(&details, 2, 1, 1, 2);
     connect(&create, &QPushButton::clicked, this, [this] {
       auto start = [this] {
-        const char *magic[] = {"f32", "f24", "f16", "c16", "fpg", "f01"};
-        if (doc.create(magic[format.currentIndex()])) {
+        if (doc.create(signatures[format.currentIndex()].toStdString())) {
           history.clear();
           standalone = false;
           filename = "new.fpg";

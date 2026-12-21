@@ -29,8 +29,55 @@ and 999 images. Each image supports up to 8192 pixels per dimension and
 metadata stored under code 1001.
 
 Run `python3 tests/fixtures.py` to regenerate the six synthetic examples.
-Compatibility with real archives from different Lazarus versions still
-needs verification.
+## Converting an existing FPG
+
+Open an FPG and choose **Edit → Convert FPG** or right-click the image list
+and choose **Convert FPG**. Pick a destination and confirm. All records are
+converted, including images outside the selection. The current format is
+omitted. The two 16-bit formats use different channel orders and color keys.
+Standalone MAP files do not use this command.
+
+The conversion preserves the header version, order, codes, internal names,
+filenames, dimensions, control points and code 1001 comments. Record lengths
+are recalculated. The editor rejects results above 64 MiB before changing
+the document. **Undo** restores the original bytes in one step, including
+any original palette, gamut data and partial transparency. **Redo** restores
+the converted bytes. Save a separate copy to keep both versions.
+
+- Only 32-bit FPGs store partial alpha. Other targets use an alpha cutoff
+  of 128. A 1-bit conversion makes all visible pixels white, preserving the
+  silhouette of dark sprites. This differs from the PNG import threshold.
+- Indexed conversion reserves index 0 for transparency. Up to 255 distinct
+  visible RGB colors at six bits per channel fit in the generated palette.
+  Larger sets use the default palette and nearest-color matching.
+- Lower depths can lose color precision. The 16-bit and 24-bit encoders
+  nudge the green channel of opaque colors that would match a transparent
+  key. Converting back cannot recover discarded precision.
+- Only indexed files can store their palette and gamut block. Converting
+  away from 8 bits uses the displayed colors in the destination.
+
+### Compatibility checks
+
+CTest's `conversion` test covers all 36 source/target pairs including
+same-format no-ops, odd row widths, key colors, partial alpha, metadata
+between sprites, size rejection, and byte-exact undo and redo. For a test
+against the original Lazarus Qt6 units, build the desktop tests and run
+the following commands from the Qt repository root with Docker available.
+
+```sh
+docker build -t fpg-lazarus-qt6 - < tests/lazarus.Dockerfile
+bash tests/lazarus_fpg.sh ../fpg-editor build/check_conversion
+```
+
+The script mounts both source trees read-only. It compiles the original
+`TFpg` and `TMAPGraphic` units and checks the 36 synthetic files with
+`TFpg.LoadFromFile`. For each file, Lazarus writes the header and first
+sprite using `SaveToStream`. The Qt reader reopens that result and checks
+the bytes and pixels. The test does not exercise the Lazarus GUI save
+dialog or every historical archive variant.
+
+With the WebAssembly build served at port 8175, run
+`build-tools/env/bin/python tests/convert_web.py` for the browser test.
 
 ## Creating archives and previewing animations
 
@@ -69,7 +116,7 @@ Select a color in the grid or by index. RGB channels range from 0 to 63,
 matching the file format. **Apply** updates all images that use the edited
 indices. Index 0 remains transparent. **Cancel** discards the changes.
 
-**Edit → Undo** and **Redo** cover sorting, palette edits, code and name
+**Edit → Undo** and **Redo** cover depth conversion, sorting, palette edits, code and name
 changes, control points, image removal and batch imports. Opening or
 creating an FPG clears the history. Editing after undo clears the redo
 stack. The editor keeps up to 50 states and drops the oldest states when
