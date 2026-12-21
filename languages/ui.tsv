@@ -187,3 +187,7 @@ Edit value	Editar valor	Editar valor	Edita el valor	Wert bearbeiten	Editatu bali
 Invalid value	Valor inválido	Valor no válido	Valor no vàlid	Ungültiger Wert	Balio baliogabea	Valore non valido	Ongeldige waarde
 Invalid condition	Condição inválida	Condición no válida	Condició no vàlida	Ungültige Bedingung	Baldintza baliogabea	Condizione non valida	Ongeldige voorwaarde
 (one per line)	(uma por linha)	(una por línea)	(una per línia)	(eine pro Zeile)	(bat lerroko)	(una per riga)	(één per regel)
+Pause	Pausar	Pausar	Pausa	Pause	Pausatu	Pausa	Pauzeren
+Run to cursor	Executar até o cursor	Ejecutar hasta el cursor	Executa fins al cursor	Bis zum Cursor ausführen	Exekutatu kurtsoreraino	Esegui fino al cursore	Uitvoeren tot cursor
+Data breakpoint	Ponto de interrupção de dados	Punto de interrupción de datos	Punt d'aturada de dades	Datenhaltepunkt	Datuen eten-puntua	Punto di interruzione dati	Gegevensonderbrekingspunt
+Data breakpoint limit reached	Limite de pontos de interrupção de dados atingido	Límite de puntos de interrupción de datos alcanzado	S'ha assolit el límit de punts d'aturada de dades	Maximale Anzahl an Datenhaltepunkten erreicht	Datuen eten-puntuen mugara iritsi da	Limite dei punti di interruzione dati raggiunto	Limiet voor gegevensonderbrekingspunten bereikt

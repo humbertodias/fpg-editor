@@ -122,9 +122,37 @@ int main(int argc, char **argv) {
     CHECK(stack->topLevelItemCount() == 3 &&
           processes->topLevelItemCount() == 3);
     CHECK(vars->findItems("POINTS", Qt::MatchExactly).value(0));
+    stack->itemClicked(stack->topLevelItem(1), 0);
+    CHECK(pause(10));
+    CHECK(vars->findItems("SCORE", Qt::MatchExactly).value(0));
+    CHECK(stack->topLevelItemCount() == 3);
+    auto watched = vars->findItems("RESULT", Qt::MatchExactly).value(0);
+    CHECK(watched);
+    vars->setCurrentItem(watched);
+    CHECK(command("Data breakpoint"));
+    CHECK(QTest::qWaitFor(
+        [&] {
+          auto v = vars->findItems("RESULT", Qt::MatchExactly).value(0);
+          return v && v->data(1, Qt::UserRole).toBool();
+        },
+        5000));
+    processes->itemClicked(processes->topLevelItem(2), 0);
+    CHECK(pause(14));
+    CHECK(stack->topLevelItemCount() == 1 &&
+          !vars->findItems("SCORE", Qt::MatchExactly).size());
+    page->breakpoints.clear();
     CHECK(command("Debug / Continue") && pause(11));
     auto result = vars->findItems("RESULT", Qt::MatchExactly).value(0);
     CHECK(result && result->text(1) == "42");
+    CHECK(console->toPlainText().contains("private.RESULT"));
+    vars->setCurrentItem(result);
+    CHECK(command("Data breakpoint"));
+    CHECK(QTest::qWaitFor(
+        [&] {
+          auto v = vars->findItems("RESULT", Qt::MatchExactly).value(0);
+          return v && !v->data(1, Qt::UserRole).toBool();
+        },
+        5000));
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(command("Debug / Continue") && pause(14));
@@ -139,7 +167,21 @@ int main(int argc, char **argv) {
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
 
+    CHECK(command("Debug / Continue") && pause(14));
+    page->setTextCursor(QTextCursor(page->document()->findBlockByNumber(10)));
+    CHECK(command("Run to cursor") && pause(11));
+    CHECK(page->breakpoints.isEmpty());
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     page->breakpoints.clear();
+    page->setTextCursor(QTextCursor(page->document()->findBlockByNumber(13)));
+    CHECK(command("Run to cursor") && pause(14));
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    page->setTextCursor(QTextCursor(page->document()->findBlockByNumber(4)));
+    CHECK(command("Run to cursor") && pause(5));
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     QFile sample(QFINDTESTDATA("../samples/inspect.prg"));
     CHECK(sample.open(QIODevice::ReadOnly));
     page->setPlainText(QString::fromUtf8(sample.readAll()));
@@ -174,12 +216,31 @@ int main(int argc, char **argv) {
     CHECK(leaves.size() == 2);
     vars->itemDoubleClicked(leaves.last(), 1);
     CHECK(submit("40"));
-    CHECK(pause(13));
+    CHECK(QTest::qWaitFor(
+        [&] {
+          return vars->topLevelItemCount() &&
+                 vars->topLevelItem(0)->text(1) == "42";
+        },
+        5000));
     CHECK(vars->topLevelItem(0)->text(1) == "42");
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(console->toPlainText().contains("42"));
-    CHECK(command("Debug / Continue") && pause(11));
+    page->breakpoints.clear();
+    page->setPlainText("program spinning;\nglobal int counter;\nbegin\n loop\n "
+                       "counter++;\n end\nend\n");
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !stack->parentWidget()->isHidden(); },
+                          5000));
+    CHECK(command("Debug / Continue"));
+    QTest::qWait(100);
+    CHECK(command("Pause"));
+    CHECK(QTest::qWaitFor(
+        [&] {
+          return !stack->parentWidget()->isHidden() &&
+                 vars->headerItem()->text(0) == "Pause";
+        },
+        5000));
     panel->stop();
     CHECK(!panel->busy() && stack->parentWidget()->isHidden());
   }

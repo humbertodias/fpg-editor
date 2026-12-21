@@ -73,6 +73,11 @@ void BennuPanel::addValue(QString scope, QString name, QString text) {
       item->setToolTip(0, scope);
       item->setToolTip(1, text);
       item->setData(0, Qt::UserRole, name);
+      if (dataPoints.contains(scope + "." + name)) {
+        item->setData(1, Qt::UserRole, true);
+        item->setForeground(0, QColor("#b43360"));
+        item->setToolTip(1, loc("Data breakpoint") + " • " + text);
+      }
       return;
     }
     auto prefix = scope + "." + name.left(m.capturedEnd());

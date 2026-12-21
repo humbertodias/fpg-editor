@@ -4,6 +4,14 @@
 <style>body{margin:0;background:black}canvas{display:block;width:100vw;height:100vh;object-fit:contain;image-rendering:pixelated}</style>
 <canvas id="canvas" tabindex="0"></canvas>
 <script>
+if (location.search==='?debug') {
+  window.addEventListener('keydown', event=>{
+    if(event.key==='F6'){
+      event.preventDefault();
+      globalThis.debugPause=true;
+    }
+  },true);
+}
 const notify = message => parent.postMessage(message,location.origin);
 const print = (...args) => notify({text:args.join(' ')});
 const fail = error => {print(String(error));notify({code:-1});};

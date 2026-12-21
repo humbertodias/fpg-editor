@@ -55,11 +55,14 @@ export function launch(request, emit) {
     document.body.append(frame);
   };
   worker.postMessage({debug:request.debug, source:request.source, dos:request.dos, assets, dirs});
+  cleanup.pause = () => {
+    if (!stopped && frame && request.debug) frame.contentWindow.debugPause=true;
+  };
   cleanup.resume = command => {
     if (!stopped && frame && request.debug) {
       editor=focusedElement();
       frame.contentWindow.debugInput=command;
-      if (!command.startsWith('e')) frame.style.visibility='visible';
+      if (!'ifed'.includes(command[0])) frame.style.visibility='visible';
       if (command.startsWith('c') || command.startsWith('r')) frame.contentWindow.Module.canvas.focus();
     }
   };

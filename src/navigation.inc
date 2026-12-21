@@ -253,6 +253,12 @@ void BennuPanel::symbolCommand(QString command) {
     }
     return;
   }
+  if (command == "Pause")
+    return pauseProgram();
+  if (command == "Run to cursor")
+    return runToCursor();
+  if (command == "Data breakpoint")
+    return dataBreakpoint(variables->currentItem());
   if (command == "Step into")
     return resume('s');
   if (command == "Step over")
@@ -402,6 +408,9 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Breakpoint condition", "Ctrl+Shift+B"},
     {"Step over", "F10"},
     {"Step out", "Shift+F8"},
+    {"Pause", "F6"},
+    {"Run to cursor", "Ctrl+F10"},
+    {"Data breakpoint", "Alt+F9"},
     {"Watches", "Alt+Shift+W"}};
 }
 void BennuPanel::initNavigation() {

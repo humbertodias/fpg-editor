@@ -1,3 +1,4 @@
+#include "data.h"
 #include <errno.h>
 #include <math.h>
 
@@ -7,7 +8,8 @@ typedef struct {
   const char *scope;
   const char *target;
   const char *input;
-  int changed;
+  INSTANCE *instance;
+  int toggle, changed;
   unsigned remaining;
 } Inspection;
 
@@ -141,10 +143,17 @@ static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
   }
   if (editor_size(type, level, depth) > bytes || kind == TYPE_POINTER)
     return;
-  if (view->target && !view->changed && !strcmp(view->target, name) &&
+  int selected = view->target && !view->changed && !strcmp(view->target, name);
+  if (selected && view->toggle)
+    view->changed = 1;
+  if (selected && !view->toggle &&
       (!strcmp(view->scope, "private") || !strcmp(view->scope, "public") ||
        !strcmp(view->scope, "global")))
     view->changed = editor_write(p, kind, view->input);
+  if (point_count || (selected && view->toggle))
+    editor_point(view->instance, view->scope, name, p,
+                 editor_size(type, level, depth), kind,
+                 selected && view->toggle);
   char value[256];
   int n;
   float f;
@@ -211,7 +220,7 @@ static void editor_vars(Inspection *view, DCB_VAR *vars, unsigned count,
   }
 }
 
-static void editor_snapshot(INSTANCE *r, char *edit) {
+static void editor_snapshot(INSTANCE *r, char *edit, int toggle) {
   char *scope = edit, *name = NULL, *input = NULL;
   if (edit && (name = strchr(edit, '\t')) && (input = strchr(name + 1, '\t'))) {
     *name++ = 0;
@@ -220,7 +229,7 @@ static void editor_snapshot(INSTANCE *r, char *edit) {
   } else
     scope = NULL;
   int t = r->proc->type;
-  Inspection view = {0};
+  Inspection view = {.instance = r, .toggle = toggle};
 #define INSPECT(label, vars, count, base, size)                                \
   do {                                                                         \
     view.scope = label;                                                        \

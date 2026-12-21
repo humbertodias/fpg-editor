@@ -5,7 +5,7 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
   static char command[65536], input[65536];
   static unsigned targets[128], count;
   unsigned current = LOCDWORD(r, PROCESS_ID);
-  static unsigned locations[65536];
+  editor_register();
   unsigned shift = dcb.data.Version < 0x0710 ? 24 : 20;
   unsigned mask = (1u << shift) - 1;
   unsigned file = pc >> shift, line = pc & mask;
@@ -17,6 +17,12 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
   for (unsigned j = 0; j < count; j++)
     if (targets[j] == current)
       step = 1;
+  if (editor_pause_requested()) {
+    puts("@dbg\tM");
+    step = 1;
+  }
+  if (editor_changes())
+    step = 1;
   if (!step) {
     char key[2048];
     if (snprintf(key, sizeof key, "\t%u:%s\t", line, path) >= (int)sizeof key ||
@@ -24,13 +30,24 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
       return;
     puts("@dbg\tH");
   }
+  INSTANCE *root = r, *selected = r;
   char *edit = NULL;
+  int toggle = 0;
   for (;;) {
-    printf("@dbg\tB\t%s\t%u\n", path, line);
+    unsigned selected_id = LOCDWORD(selected, PROCESS_ID);
+    unsigned pos = locations[selected_id & 65535];
+    unsigned src = pos >> shift;
+    printf("@dbg\tB\t%s\t%u\n",
+           src < dcb.data.NSourceFiles && dcb.sourcefiles[src]
+               ? (char *)dcb.sourcefiles[src]
+               : "",
+           pos & mask);
+    printf("@dbg\tC\t%u\t%u\t%u\n", current, LOCDWORD(root, PROCESS_ID),
+           selected_id);
     for (INSTANCE *i = first_instance; i; i = i->next)
       printf("@dbg\tP\t%s\t%d\t%d\n", i->proc->name, LOCDWORD(i, PROCESS_ID),
              LOCDWORD(i, STATUS));
-    INSTANCE *i = r;
+    INSTANCE *i = root;
     for (int depth = 0; i && depth < 128 && instance_exists(i);
          ++depth, i = i->called_by) {
       unsigned at = locations[LOCDWORD(i, PROCESS_ID) & 65535];
@@ -42,19 +59,33 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
                  : "",
              at & mask);
     }
-    editor_snapshot(r, edit);
+    editor_snapshot(selected, edit, toggle);
     puts("@dbg\tE");
     fflush(stdout);
+    do {
 #ifdef __EMSCRIPTEN__
-    while (!editor_input(input, sizeof input))
-      emscripten_sleep(20);
+      while (!editor_input(input, sizeof input))
+        emscripten_sleep(20);
 #else
-    if (!fgets(input, sizeof input, stdin))
-      exit(0);
+      if (!fgets(input, sizeof input, stdin))
+        exit(0);
 #endif
-    if (*input != 'e')
+    } while (*input == 'p');
+    edit = NULL;
+    toggle = 0;
+    if (*input == 'i' || *input == 'f') {
+      unsigned id = strtoul(input + 2, NULL, 10);
+      INSTANCE *candidate = instance_get(id);
+      if (candidate && LOCDWORD(candidate, PROCESS_ID) == id) {
+        selected = candidate;
+        if (*input == 'i')
+          root = candidate;
+      }
+    } else if (*input == 'e' || *input == 'd') {
+      toggle = *input == 'd';
+      edit = input + 2;
+    } else
       break;
-    edit = input + 2;
   }
   // A rejected conditional breakpoint must preserve the pending step.
   if (*input == 'r')

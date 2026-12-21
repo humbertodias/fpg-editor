@@ -23,6 +23,14 @@ private:
   QWidget *inspector;
   QTreeWidget *stack, *processes, *variables;
   void initDebugger();
+  void selectContext(QTreeWidget *, QTreeWidgetItem *);
+  void dataBreakpoint(QTreeWidgetItem *);
+  void pauseProgram();
+  void runToCursor();
+  QPointer<PrgPage> destination;
+  int destinationLine = 0;
+  QString currentId, rootId, selectedId, reason;
+  QSet<QString> dataPoints;
   QString pointKey(QString) const;
   QJsonObject readPoints(QString) const;
   void writePoints(QString, QJsonObject);

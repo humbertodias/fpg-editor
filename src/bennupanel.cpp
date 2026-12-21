@@ -51,7 +51,12 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
     return b;
   };
   compile = button("Compile", [this] { start(false); });
-  run = button("Run", [this] { start(true); });
+  run = button("Run", [this] {
+    if (debugging)
+      pauseProgram();
+    else
+      start(true);
+  });
   cancel = button("Stop", [this] { stop(); });
   button("Console", [this] { setVisible(isHidden()); });
   save = button("Save DCB", [this] {
@@ -112,6 +117,11 @@ void BennuPanel::controls(bool busy) {
   active = busy;
   if (!busy) {
     debugging = paused = hit = false;
+    destination = nullptr;
+    reason.clear();
+    run->setText(loc("Run"));
+    run->setShortcut(Qt::Key_F9);
+    run->setToolTip("F9");
     inspector->hide();
     console->show();
   }

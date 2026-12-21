@@ -365,7 +365,36 @@ executed by the scheduler, including calls and switches between processes.
 or a caller. **Step out** (Shift+F8) waits for a caller to resume. Both
 honor breakpoints inside nested calls. If there is no live caller, stepping
 out runs until a breakpoint or program exit. The runtime follows up to
-128 live callers. Double-click a stack frame to navigate to its source.
+128 live callers.
+
+**Pause** (F6) requests a stop at the next source statement. The Run button
+becomes Pause while debugging. In the browser the game also accepts F6.
+The debugger cannot interrupt a blocking native call until it returns to
+BennuGD. **Run to cursor** (Ctrl+F10, Command+F10 on macOS) starts or
+continues debugging with a temporary destination at the current line.
+Choose an executable statement. Other breakpoints can stop execution first.
+The destination is discarded when execution stops, without changing saved
+breakpoints.
+
+Click an **Active processes** row to display that instance's stack. Click a
+**Call stack** row to inspect the corresponding caller. The source follows
+its last known statement when available. Variables, watches and edits use
+the selected frame. The process in bold owns the actual stop. Continue and
+step commands always resume from that stop.
+
+Right-click a scalar in **Variables** and choose **Data breakpoint**, or
+select it and press Alt+F9. Repeat to remove it. Marked values appear in
+red. The runtime compares values at source statement boundaries, including
+array elements and structure fields. A change stops at the next statement,
+which can belong to another process. The console records the variable and
+its owner. Intermediate writes that cancel out between statements and
+changes after the last statement are invisible. Editing a value while
+paused resets its baseline.
+
+Up to 32 data breakpoints can be active in a debug session. Global values
+are tracked across processes. Other values are bound to one instance and
+removed when it exits. Rebuild both debug runtimes after updating the
+debugger protocol.
 
 Right-click a line number or select **Breakpoint condition** (Ctrl+Shift+B)
 to set a condition. Purple dots indicate conditional breakpoints. An empty
@@ -426,7 +455,9 @@ interpreter source layout and static build flags.
 
 Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
-`build-tools/env/bin/python tests/debugger.py`. The test opens
+`build-tools/env/bin/python tests/debug_context.py` to check context switching,
+data breakpoints, running to the cursor and pausing a loop without FRAME.
+Also run `build-tools/env/bin/python tests/debugger.py`. The test opens
 `samples/navigation`, steps into a nested call, checks three stack frames
 and resumes to inspect the return value at a breakpoint in an include.
 
