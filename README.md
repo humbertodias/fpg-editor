@@ -228,3 +228,48 @@ TEST_TTF to a local path to exercise the TTF/OTF file picker.
 
     build-tools/env/bin/python tests/generate_font.py
     TEST_TTF=/path/to/font.ttf build-tools/env/bin/python tests/generate_font.py
+
+## BennuGD PRG editor
+
+Choose **PRG → New PRG** or **PRG → Open PRG**, or use **File → Open** with a
+.prg or .inc file. The PRG window keeps the FPG/MAP document open in the
+background. Try samples/FPGsTester.prg from the original Lazarus project.
+
+- Use the PRG toolbar to open additional tabs, create, save and save as.
+  Drag tabs to reorder them. An asterisk marks modified files. Closing a
+  modified tab or the editor asks before discarding changes.
+- Desktop saves use QSaveFile. On the web Save requests a download, and
+  Save as prompts for its name. The browser does not confirm completion to
+  Qt, so edited tabs keep their asterisk. Verify your downloads before
+  closing the tab or reloading the web page.
+- Open as defaults to Auto (valid UTF-8, otherwise CP850). Select the input
+  encoding before opening legacy files. Encoding controls the active tab's
+  output. UTF-8, CP850, ISO-8859-1 and ISO-8859-15 are supported. Saving stops
+  if characters cannot be represented. UTF-8 BOMs and uniform LF, CRLF or CR
+  endings are preserved. Mixed endings are normalized, preferring CRLF then CR.
+  Input is limited to 16 MiB per file. Binary files containing NUL are rejected.
+- Syntax highlighting uses the reserved words, locals, constants and function
+  names from usynprghl.pas, ubennugdwords.pas and ubennugddocs.inc.
+  Use **Complete** for identifier suggestions. Comment toggling applies to
+  selected lines. Pressing Enter carries over the indentation.
+- Find and replace operate on literal text in the current tab, with optional
+  case and whole-word matching. Previous and Next wrap at the ends. Replace
+  all is a single undo step. Escape dismisses the search panel.
+
+| Command | Shortcut |
+| --- | --- |
+| New, open, save, save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
+| Find, replace | Ctrl+F, Ctrl+H |
+| Next, previous | F3, Shift+F3 |
+| Comment, complete | Ctrl+/, Ctrl+Space |
+| Close tab | Ctrl+W |
+
+Qt uses platform shortcuts, including Command on macOS. Browsers can reserve
+shortcuts. Use toolbar buttons and tab close controls in those cases. This
+editor does not compile or execute PRG code.
+
+Native CTest covers highlighting, encoding round trips, indentation, comments,
+search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
+
+    build-tools/env/bin/python tests/prg.py
+    build-tools/env/bin/python tests/prg_save_as.py

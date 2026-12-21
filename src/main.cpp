@@ -6,6 +6,7 @@
 #include "language.h"
 #include "mapeditor.h"
 #include "palette.h"
+#include "prgeditor.h"
 #include <QtWidgets>
 #include <numeric>
 
@@ -61,11 +62,18 @@ class Editor : public QWidget {
   void chooseFile(bool onlyMap) {
     QFileDialog::getOpenFileContent(
         onlyMap ? "MAP (*.map *.MAP)"
-                : "FPG / MAP / FNT / FNX (*.fpg *.FPG *.map *.MAP *.fnt *.FNT "
-                  "*.fnx *.FNX)",
+                : "FPG / MAP / FNT / FNX / PRG (*.fpg *.FPG *.map *.MAP *.fnt "
+                  "*.FNT "
+                  "*.fnx *.FNX *.prg *.PRG *.inc *.INC)",
         [this, onlyMap](const QString &path, const QByteArray &bytes) {
           if (path.isEmpty())
             return;
+          if (!onlyMap && (path.endsWith(".prg", Qt::CaseInsensitive) ||
+                           path.endsWith(".inc", Qt::CaseInsensitive))) {
+            stop();
+            showPrgEditor(this, path, bytes);
+            return;
+          }
           if (!onlyMap && (bytes.startsWith("fnt") || bytes.startsWith("fnx") ||
                            path.endsWith(".fnt", Qt::CaseInsensitive) ||
                            path.endsWith(".fnx", Qt::CaseInsensitive))) {
@@ -200,6 +208,22 @@ class Editor : public QWidget {
     auto languages = bar->addMenu("Language");
     auto maps = bar->addMenu("MAP");
     auto fonts = bar->addMenu("Fonts");
+    auto prg = bar->addMenu("PRG");
+    connect(prg->addAction("New PRG"), &QAction::triggered, this, [this] {
+      stop();
+      showPrgEditor(this);
+    });
+    connect(prg->addAction("Open PRG"), &QAction::triggered, this, [this] {
+      QFileDialog::getOpenFileContent(
+          "BennuGD (*.prg *.PRG *.inc *.INC)",
+          [this](const QString &name, const QByteArray &bytes) {
+            if (!name.isEmpty()) {
+              stop();
+              showPrgEditor(this, name, bytes);
+            }
+          },
+          this);
+    });
     connect(fonts->addAction("New font"), &QAction::triggered, this, [this] {
       stop();
       showFontEditor(this, BitmapFont{}, "font");
@@ -308,7 +332,7 @@ class Editor : public QWidget {
       }
     }
     for (auto menu :
-         {file, edit, view, images, sortMenu, languages, maps, fonts}) {
+         {file, edit, view, images, sortMenu, languages, maps, fonts, prg}) {
       captions.push_back(
           [menu, key = menu->title()] { menu->setTitle(loc(key)); });
       if (menu == languages)

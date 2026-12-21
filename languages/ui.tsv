@@ -100,3 +100,26 @@ Generate font	Gerar fonte	Generar fuente	Genera un tipus de lletra	Schrift erzeu
 Bold	Negrito	Negrita	Negreta	Fett	Lodia	Grassetto	Vet
 Italic	Itálico	Cursiva	Cursiva	Kursiv	Etzana	Corsivo	Cursief
 Open TTF / OTF	Abrir TTF / OTF	Abrir TTF / OTF	Obre TTF / OTF	TTF / OTF öffnen	Ireki TTF / OTF	Apri TTF / OTF	TTF / OTF openen
+PRG editor	Editor PRG	Editor PRG	Editor PRG	PRG-Editor	PRG editorea	Editor PRG	PRG-editor
+New PRG	Novo PRG	Nuevo PRG	PRG nou	Neues PRG	PRG berria	Nuovo PRG	Nieuwe PRG
+Open PRG	Abrir PRG	Abrir PRG	Obre PRG	PRG öffnen	Ireki PRG	Apri PRG	PRG openen
+Save as	Salvar como	Guardar como	Anomena i desa	Speichern unter	Gorde honela	Salva con nome	Opslaan als
+Close	Fechar	Cerrar	Tanca	Schließen	Itxi	Chiudi	Sluiten
+Find	Buscar	Buscar	Cerca	Suchen	Bilatu	Trova	Zoeken
+Previous	Anterior	Anterior	Anterior	Zurück	Aurrekoa	Precedente	Vorige
+Next	Próximo	Siguiente	Següent	Weiter	Hurrengoa	Successivo	Volgende
+Replace	Substituir	Reemplazar	Substitueix	Ersetzen	Ordeztu	Sostituisci	Vervangen
+Replace all	Substituir tudo	Reemplazar todo	Substitueix-ho tot	Alle ersetzen	Ordeztu dena	Sostituisci tutto	Alles vervangen
+Match case	Diferenciar maiúsculas	Distinguir mayúsculas	Distingeix majúscules	Groß-/Kleinschreibung	Maiuskulak bereizi	Maiuscole/minuscole	Hoofdlettergevoelig
+Whole words	Palavras inteiras	Palabras completas	Paraules senceres	Ganze Wörter	Hitz osoak	Parole intere	Hele woorden
+Toggle comment	Comentar/descomentar	Comentar/descomentar	Comenta/descomenta	Kommentar umschalten	Iruzkina txandakatu	Commenta/decommenta	Commentaar wisselen
+Complete	Completar	Completar	Completa	Vervollständigen	Osatu	Completa	Aanvullen
+Open as	Abrir como	Abrir como	Obre com	Öffnen als	Ireki honela	Apri come	Openen als
+Encoding	Codificação	Codificación	Codificació	Kodierung	Kodeketa	Codifica	Codering
+Line %1, column %2	Linha %1, coluna %2	Línea %1, columna %2	Línia %1, columna %2	Zeile %1, Spalte %2	%1. lerroa, %2. zutabea	Riga %1, colonna %2	Regel %1, kolom %2
+No match	Nenhuma ocorrência	Sin coincidencias	Cap coincidència	Kein Treffer	Emaitzarik ez	Nessun risultato	Geen resultaten
+Replacements: %1	Substituições: %1	Reemplazos: %1	Substitucions: %1	Ersetzungen: %1	Ordezkapenak: %1	Sostituzioni: %1	Vervangingen: %1
+Cannot open file. Check encoding and size.	Não foi possível abrir. Confira codificação e tamanho.	No se pudo abrir. Revise la codificación y el tamaño.	No es pot obrir. Reviseu la codificació i la mida.	Öffnen fehlgeschlagen. Kodierung und Größe prüfen.	Ezin da ireki. Egiaztatu kodeketa eta tamaina.	Apertura non riuscita. Verifica codifica e dimensioni.	Openen mislukt. Controleer codering en grootte.
+Cannot save with this encoding. Use UTF-8.	Não é possível salvar nessa codificação. Use UTF-8.	No se puede guardar con esta codificación. Use UTF-8.	No es pot desar amb aquesta codificació. Utilitzeu UTF-8.	Kodierung ungeeignet. UTF-8 verwenden.	Ezin da kodeketa horrekin gorde. Erabili UTF-8.	Codifica non valida. Usa UTF-8.	Kan niet opslaan met deze codering. Gebruik UTF-8.
+Discard changes?	Descartar alterações?	¿Descartar los cambios?	Voleu descartar els canvis?	Änderungen verwerfen?	Aldaketak baztertu?	Scartare le modifiche?	Wijzigingen negeren?
+Download requested. Check the saved file.	Download solicitado. Confira o arquivo salvo.	Descarga solicitada. Compruebe el archivo.	Baixada sol·licitada. Comproveu el fitxer.	Download angefordert. Datei prüfen.	Deskarga eskatu da. Egiaztatu fitxategia.	Download richiesto. Verifica il file.	Download aangevraagd. Controleer het bestand.
