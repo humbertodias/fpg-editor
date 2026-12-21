@@ -1,0 +1,91 @@
+# Building and deploying the editor
+
+[Back to README](../README.md)
+
+## Desktop
+
+Install CMake, a C++17 compiler and Qt Widgets 6.5 or later. Run these
+commands from the repository root.
+
+    cmake -S . -B build
+    cmake --build build
+    ctest --test-dir build --output-on-failure
+    ./build/editor
+
+## Qt Widgets in the browser
+
+On macOS, install CMake and Ninja. For BennuGD execution, also follow the [runtime setup](bennugd.md#compile-and-run-bennugd64).
+
+### Set up a new macOS environment
+
+Git ignores the local toolchain in `build-tools/`. The Qt 6.12.1 kit uses
+Emscripten 5.0.5. With Python and Git installed, run these commands in a
+fresh clone.
+
+    mkdir -p build-tools
+    cd build-tools
+    python3 -m venv env
+    env/bin/pip install aqtinstall==3.3.0 playwright
+    env/bin/aqt install-qt mac desktop 6.12.1 clang_64 --archives qtbase
+    env/bin/aqt install-qt all_os wasm 6.12.1 wasm_singlethread --archives qtbase
+    git clone https://github.com/emscripten-core/emsdk.git
+    ./emsdk/emsdk install 5.0.5
+    ./emsdk/emsdk activate 5.0.5
+    cd ..
+
+### Build and serve
+
+Build and serve the editor from the repository root.
+
+    ./scripts/build-qt-web.sh
+    python3 -m http.server 8175 --bind 127.0.0.1 --directory build-qt-web
+
+Open [the editor](http://127.0.0.1:8175/editor.html).
+
+### Browser tests
+
+To run the Chrome tests, open a second terminal at the repository root.
+
+    build-tools/env/bin/python tests/browser.py
+    build-tools/env/bin/python tests/features.py
+    build-tools/env/bin/python tests/menus.py
+
+The tests use a 1000 × 760 viewport and Qt’s HTML file picker.
+`browser.py` exports a PNG, imports it, saves and reopens the archive,
+removes the image and compares the resulting bytes with the original.
+`features.py` creates a 32-bit FPG, imports two PNGs, edits a code and a
+control point, reopens the archive and checks that the animation advances.
+`menus.py` checks palette edits, sorting and history.
+
+### Deployment
+
+To deploy the editor, publish `editor.html`, `editor.js`, `editor.wasm`,
+`qtloader.js`, `qtlogo.svg` and the `bennu/` directory when available.
+Serve WebAssembly files with the `application/wasm` MIME type.
+
+## Alternative Canvas interface
+
+With Emscripten 7.0.5 active, run the following commands.
+
+    emcmake cmake -S . -B build-web -DWEB_CANVAS=ON
+    cmake --build build-web
+    python3 -m http.server 8174 --bind 127.0.0.1 --directory build-web
+
+Open [the Canvas editor](http://127.0.0.1:8174) and click **Demo**.
+
+## Languages
+
+English is the default on a fresh installation. Use **Language** to switch
+between English, Portuguese, Spanish, Catalan, German, Basque, Italian and Dutch
+without closing the document. Desktop uses QSettings. Web builds store the
+selection in localStorage for the current origin. Native file pickers use the
+language of the operating system or browser.
+
+The UTF-8 tab-separated catalog in languages/ui.tsv is embedded in Qt. Each
+entry uses the English label as its key, followed by translations in the column
+order of the header. The Canvas build also uses languages/canvas.tsv. Include
+ui.tsv and canvas.tsv alongside the Canvas page when deploying it.
+
+With both local servers running, verify switching and persistence with
+
+    build-tools/env/bin/python tests/languages.py

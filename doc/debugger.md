@@ -1,0 +1,242 @@
+# Integrated BennuGD debugger
+
+[Back to README](../README.md)
+
+See [Compile and run BennuGD64](bennugd.md#compile-and-run-bennugd64) for the compiler and interpreter prerequisites.
+
+Under **Code tools**, choose **Debug / Continue** (F5) to build with
+`bgdc -g` and pause at the first executable statement. Click a line number
+or use **Toggle breakpoint** (Ctrl+B, Command+B on macOS). Press F5 again
+to run to the next breakpoint. **Step into** (F8) follows the next statement
+executed by the scheduler, including calls and switches between processes.
+**Stop** also works while paused. F9 still uses the regular runtime.
+
+**Step over** (F10) runs to the next statement of the current instance
+or a caller. **Step out** (Shift+F8) waits for a caller to resume. Both
+honor breakpoints inside nested calls. If there is no live caller, stepping
+out runs until a breakpoint or program exit. The runtime follows up to
+128 live callers.
+
+**Pause** (F6) requests a stop at the next source statement. The Run button
+becomes Pause while debugging. In the browser the game also accepts F6.
+The debugger cannot interrupt a blocking native call until it returns to
+BennuGD. **Run to cursor** (Ctrl+F10, Command+F10 on macOS) starts or
+continues debugging with a temporary destination at the current line.
+Choose an executable statement. Other breakpoints can stop execution first.
+The destination is discarded when execution stops, without changing saved
+breakpoints.
+
+Click an **Active processes** row to display that instance's stack. Click a
+**Call stack** row to inspect the corresponding caller. The source follows
+its last known statement when available. Variables, watches and edits use
+the selected frame. The process in bold owns the actual stop. Continue and
+step commands always resume from that stop.
+
+Right-click a scalar in **Variables** and choose **Data breakpoint**, or
+select it and press Alt+F9. Repeat to remove it. Marked values appear in
+red. The runtime compares values at source statement boundaries, including
+array elements and structure fields. A change stops at the next statement,
+which can belong to another process. The console records the variable and
+its owner. Intermediate writes that cancel out between statements and
+changes after the last statement are invisible. Editing a value while
+paused resets its baseline.
+
+Up to 32 data breakpoints can be active in a debug session. Global values
+are tracked across processes. Other values are bound to one instance and
+removed when it exits. Rebuild both debug runtimes after updating the
+debugger protocol.
+
+## Reviewing and exporting a debug session
+
+Rebuild the optional debug runtime below to enable tracing between stops.
+Use **Code tools → Execution history** (Alt+Shift+H) during a pause or
+after a run. The dialog shows the current recording when opened. Search
+for a file, variable or value, or select a process. Double-click an event
+with a source location to visit that line. Reviewing history does not
+rewind the program or change the live debugger context.
+
+- **Execution history** lists statements, process events, pauses, console
+  output and changes in sequence order. The ms column measures elapsed
+  time at the editor when each event arrives, including compilation,
+  pauses and transport delays. Use the sequence numbers for ordering.
+- **Variable changes** shows the previous and new values at statement
+  boundaries. In the complete history, **Edit value** distinguishes
+  debugger edits from program changes. Changes are attributed to the
+  previous observed statement, or to the owning caller on a return.
+  Writes that cancel out between observations are invisible.
+- **Process timeline** uses one lane per instance and event numbers on
+  the horizontal axis. Blue bars show scheduling, green points mark
+  creation, amber marks pauses and red marks termination. Dashed lines
+  indicate trace gaps. Filtering keeps the original sequence positions.
+  The table below includes observed state transitions. The chart is
+  useful for understanding execution order, not measuring CPU usage.
+
+**Export session** (Alt+Shift+E) saves the full retained history to
+`<program>.debug.json` regardless of the current filters. The versioned
+JSON includes the program name, UTC start, session status, exit code
+when available, watches, ordered events, and stack frames and evaluated
+watches at pauses. Inspect the file before sharing it. Paths, console
+output, expressions and variable values can contain sensitive data.
+The editor keeps just the latest debug session in memory until the
+next debug run or the editor closes. A regular F9 run preserves it.
+
+The editor keeps up to 4,096 recent events and reports older evictions
+in `droppedEvents`. To keep tight loops responsive, the runtime allows
+a burst of 512 trace events, replenishes up to 128 events per second
+after exhaustion, and restores the burst on manual resume. The history
+marks gaps and the export includes `traceGaps`. Change tracking covers
+up to 1,024 scalar locations across live instances and globals, including
+array elements and structure fields. The export flags saturation with
+`variableLimitReached`. String comparisons use the same bounded preview
+as the variables panel. Force-stopping a program can leave processes
+without an end event.
+
+## Stepping back and replaying sessions
+
+Rebuild the debug runtime for each target before using the live controls.
+Open `samples/reverse.prg`, press F5 and use the following **Code tools**
+commands while paused.
+
+- **Step back** (Alt+F8) returns the running interpreter to the previous
+  recorded statement in the executing process. F8 runs it again.
+- **Snapshot** (F7) marks the current statement for restoration. **Restore
+  snapshot** (Shift+F7) returns to the latest live mark. For example, mark
+  line 8, step twice to line 10 and step back once. SCORE changes from 28
+  to 4. Restore the mark to return ITEMS[1] to 0.
+- New execution replaces the abandoned future in the live undo buffer.
+  The event history keeps both paths. Breakpoint counters, elapsed time and
+  console output remain chronological.
+
+Live reversal restores the instruction pointer, operand stack, numeric
+switch state and tracked numeric writes. It keeps 64 statement entries,
+up to 32 distinct writes per entry and 128 stack words. Process changes,
+calls, FRAME, string operations, unsupported instructions, untracked writes
+and exceeding the write or stack limits clear the buffer. A mark expires
+when its entry leaves the buffer. External effects such as audio and file
+writes cannot be undone.
+
+**Replay session** (Alt+Shift+R) opens a read-only copy of the current
+history. **Import session** (Alt+Shift+I) opens a version 1 debug JSON file
+(up to 32 MiB) in the same viewer. Neither action executes code or replaces
+a live session. Use **Play** with **Reverse** on or off to advance every
+300 ms, step manually, drag the slider or jump to a recorded pause or
+snapshot. The two event numbers select the comparison points. **Set
+baseline** copies the current position into the first field. Filter by
+variable name or enable **Changes only**. Process IDs distinguish local
+values belonging to different instances.
+
+The last 64 captures retain up to 1,024 inspected values each. Pauses
+also record up to 256 processes, stack frames and watches. Replay combines
+snapshots with recorded changes, including changes from live reversal.
+Earlier version 1 files support comparison using available changes alone.
+A dash indicates an unknown or absent value. Trace gaps interrupt inference.
+Exported sessions contain observations only and cannot resume a VM.
+
+## Managing line breakpoints and logpoints
+
+Open **Code tools → Breakpoints** (Alt+Shift+B) to list line breakpoints,
+their settings and live hit counts. Use the checkboxes to enable individual
+rows, or enable or disable all rows. Select multiple rows to delete them
+together. Double-click a row to navigate to the line. **At cursor** opens
+the rule editor for the current line. The list includes open desktop
+sources and all sources in the active web project, even closed tabs.
+
+Choose **Edit breakpoint** (Alt+B) at an executable line to set any of
+the following options.
+
+- **Process filter** accepts comma-separated, case-insensitive names and
+  numeric instance IDs, for example `MAIN, player, #65537`. Leave it blank
+  to match all instances. IDs can change between runs.
+- **First hit** determines the first matching visit to act on.
+  **Repeat every** sets the interval. With 2 and 3, the rule fires on
+  visits 2, 5, 8 and so on. Use 0 (**Once**) for a single visit.
+- **Breakpoint condition** is evaluated after the process and hit filters.
+  Right-click a line number or use Ctrl+Shift+B to edit only the condition.
+  An invalid condition pauses execution and displays the expression.
+- **Log message** turns a breakpoint into a logpoint. It writes to the
+  console and automatically continues. Insert watch expressions inside
+  braces, or use `{$hit}`, `{$process}` and `{$pid}`. An unavailable
+  expression displays `?`. Clear the message to pause again.
+
+Hits count visits by matching processes, including visits rejected by the
+condition. They reset on each debug run or with **Reset hits**. Switching
+frames or editing variables does not add hits. An explicit step, entry
+pause, manual pause or data breakpoint remains visible. A temporary
+run-to-cursor destination takes priority over a saved rule on that line.
+Rules use runtime snapshots, so a frequently visited logpoint can slow
+execution.
+
+The gutter uses red dots for ordinary breakpoints, purple dots for
+filtered breakpoints, teal squares for logpoints and gray for disabled
+rules. For example, set a logpoint on line 13 of `samples/inspect.prg`
+with filter `MAIN`, first hit 1, interval 2 and message
+`visit {$hit} total={team[1].scores[2] + rounds}`. Continue from the
+entry pause to log totals 10 and 12 without stopping in the loop.
+
+Desktop uses QSettings keyed by file path. Keep desktop includes open and
+saved. Browser projects use localStorage keyed by project folder name
+and relative path, including closed sources. Standalone browser files use
+their filename. Projects with identical folder names share these settings
+on the same origin. Changes to breakpoints take effect on resume. Restart
+debugging after source edits.
+
+Expand arrays and structures under **Variables**. Hover over a name for
+its scope. Double-click a private, public or global scalar to change the
+running program, including a parameter, array element or structure field.
+Enter a literal value, with no quotes for strings. Local process fields are
+read-only. Pointers are omitted. Inspection is bounded to 2,048 nodes per
+scope, 16 levels of nesting and 250 bytes per string preview or edit.
+
+Use **Watches** (Alt+Shift+W) to edit one expression per line. The editor
+saves expressions separately for each desktop project folder and each
+browser project name. Standalone browser files use their filename. The
+settings stay in the local user profile or browser origin and are excluded
+from ZIP exports. Empty the list and confirm to remove the saved watches.
+Results in blue update on
+each pause and variable edit. A question mark indicates an unavailable
+value or invalid expression. Watches and conditions use the same read-only
+expression subset, with case-insensitive names, optional scope qualifiers,
+field access, indexing, parentheses, double-quoted strings, numeric
+arithmetic, comparisons, `!`, `&&` and `||`. Function calls and assignments
+are unsupported. Expressions are limited to 512 characters.
+
+Try `samples/inspect.prg`. Set a breakpoint on the `say` line with condition
+`rounds == 2` and watch `team[1].scores[2] + rounds`. Start with F5 and
+continue with F5. Change `team[1].scores[2]` from 10 to 40. The watch should
+change from 12 to 42 before execution resumes.
+
+## Building the optional debug runtime
+
+Use a trusted, already built static BennuGD64 Ninja tree matching the
+compiler. Tested with BennuGD64 revision `fb276d7`, Apple Silicon and
+Emscripten. The helper reads the original compile and link commands and
+rebuilds two runtime objects in `build-tools/bennu-debug`. It leaves the
+original interpreter and sources untouched. Run from the editor repository
+with Python 3.9+, Ninja and Clang available.
+
+```sh
+python3 debugger/build.py ../BennuGD64/build-macos-arm64-static
+source build-tools/emsdk/emsdk_env.sh
+python3 debugger/build.py ../BennuGD64/build-wasm-package
+scripts/build-qt-web.sh
+```
+
+Desktop looks for `bgdi-debug` on PATH, beside the executable or in
+`../build-tools/bennu-debug` relative to the executable. The Qt web build
+copies `bgdi-debug.js` and `bgdi-debug.wasm` when present. Rebuild after
+changing the hook or upgrading BennuGD64. The helper depends on the
+interpreter source layout and static build flags.
+
+Run CTest after building the desktop runtime. For the browser, serve
+`build-qt-web` on port 8175 and run
+`build-tools/env/bin/python tests/debug_context.py` to check context switching,
+data breakpoints, running to the cursor and pausing a loop without FRAME.
+Run `build-tools/env/bin/python tests/reverse.py` to exercise live reversal,
+snapshot restoration, JSON import and continued execution in Chrome.
+Run `build-tools/env/bin/python tests/debug_history.py` to check statement
+order, process lifetimes, variable changes and JSON downloads both during
+a pause and after exit. Run `build-tools/env/bin/python tests/breakpoints.py` to exercise logpoints,
+bulk changes and switching between projects.
+Also run `build-tools/env/bin/python tests/debugger.py`. The test opens
+`samples/navigation`, steps into a nested call, checks three stack frames
+and resumes to inspect the return value at a breakpoint in an include.
