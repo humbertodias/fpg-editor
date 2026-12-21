@@ -4,7 +4,7 @@
 
 ## Usage and compatibility
 
-Choose **New → FPG** to start a 32-bit archive in a workspace tab.
+Choose **File → New → FPG** to start a 32-bit archive in a workspace tab.
 Use **Convert FPG** to change its depth. The standalone archive interface
 is available in [classic mode](projects.md#classic-archive-mode).
 

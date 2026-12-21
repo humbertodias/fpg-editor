@@ -10,7 +10,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(3200)
     page.mouse.click(44, 52)
     page.wait_for_timeout(250)
-    page.mouse.click(76, 272)
+    page.mouse.click(76, 184)
     page.wait_for_timeout(400)
     page.keyboard.type("My Game")
     page.wait_for_timeout(300)

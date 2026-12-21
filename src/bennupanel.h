@@ -19,7 +19,7 @@ public:
   void jump(QString text);
   void attachCode(PrgPage *);
   QMenu *codeMenu(QWidget *);
-  void initNavigation();
+  void initNavigation(QMenu *code, QMenu *debug);
   QWidget *playerPane();
   std::function<PrgPage *()> mainPage;
   QString projectRoot;

@@ -1,0 +1,27 @@
+"""Check the IDE menu language after a browser reload and open Edit > Find."""
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
+    page = browser.new_page(viewport=dict(width=1360, height=850))
+    page.set_default_timeout(7000)
+    page.goto("http://127.0.0.1:8175/editor.html")
+    page.wait_for_timeout(3300)
+    page.mouse.click(410, 50)
+    page.wait_for_timeout(300)
+    page.screenshot(path="build-tools/menu-choices.png")
+    page.mouse.click(446, 118)
+    page.wait_for_function("localStorage.getItem('fpg.language') === '1'")
+    page.reload()
+    page.wait_for_timeout(3300)
+    page.mouse.click(52, 50)
+    page.wait_for_timeout(300)
+    page.screenshot(path="build-tools/menu-arquivo.png")
+    page.keyboard.press("Escape")
+    page.mouse.click(142, 50)
+    page.wait_for_timeout(300)
+    page.screenshot(path="build-tools/menu-editar.png")
+    page.mouse.click(162, 282)
+    page.wait_for_timeout(300)
+    page.screenshot(path="build-tools/menu-buscar.png")
+    browser.close()

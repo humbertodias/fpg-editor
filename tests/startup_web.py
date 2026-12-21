@@ -14,20 +14,24 @@ with sync_playwright() as p:
 
     def save():
         with page.expect_download() as saved:
-            page.mouse.click(196, 52)
+            page.mouse.click(38, 50)
+            page.wait_for_timeout(220)
+            page.mouse.click(75, 222)
         return saved.value.path().read_bytes()
 
     for index, ext in enumerate(["fpg", "map", "fnt", "fnx"]):
         page.mouse.click(44, 52)
         page.wait_for_timeout(220)
-        page.mouse.click(54, 137 + index * 27)
+        page.mouse.move(80, 153)
+        page.wait_for_timeout(500)
+        page.mouse.click(430, 214 + index * 29)
         page.wait_for_timeout(380)
         page.screenshot(path=f"build-tools/start-{ext}.png")
         data = save()
         assert data[:3] == [b"f32", b"m32", b"fnt", b"fnx"][index], data[:8]
         assert data[3:7] == b"\x1a\r\n\x00", data[:8]
     with page.expect_file_chooser() as picker:
-        page.mouse.click(120, 50)
+        page.mouse.click(38, 50)
         page.wait_for_timeout(200)
         page.mouse.click(126, 84)
     picker.value.set_files(["samples/hello.prg", "samples/demo32.map", "samples/demo32.fpg"])

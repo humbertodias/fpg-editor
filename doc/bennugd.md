@@ -2,11 +2,11 @@
 
 [Back to README](../README.md)
 
-Use **New → PRG** or **New → INC**, or select **Open** to load existing
+Use **File → New → PRG** or **File → New → INC**, or select **File → Open files…** to load existing
 sources alongside graphics and font tabs. Try `samples/FPGsTester.prg`
 from the original Lazarus project.
 
-- Use the PRG toolbar to open additional tabs, create, save and save as.
+- Use the **File** menu to open additional tabs, create, save and save as.
   Drag tabs to reorder them. An asterisk marks modified files. Closing a
   modified tab or the editor asks before discarding changes.
 - Desktop saves use QSaveFile. On the web **Save** writes project tabs to IndexedDB.
@@ -43,7 +43,7 @@ from the original Lazarus project.
 | Rename symbol | F2 |
 
 Qt uses platform shortcuts, including Command on macOS. Browsers can reserve
-shortcuts. Use toolbar buttons and tab close controls in those cases.
+shortcuts. Use menu commands and tab close controls in those cases.
 
 Native CTest covers highlighting, encoding round trips, indentation, comments,
 search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
@@ -53,7 +53,7 @@ search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
 
 ## Navigation and refactoring
 
-Open **Code tools** on the toolbar or right-click the source editor. In a
+Open the **Code** menu or right-click the source editor. In a
 browser project the index includes readable PRG and INC files, including
 closed files. Unsaved text in open project tabs takes precedence. Desktop
 and standalone editing use open source tabs. Save modified desktop tabs
@@ -79,7 +79,7 @@ does not expand macros or evaluate conditional compilation. Member access
 through a dot is excluded from symbol renames. Review references before
 renaming, especially in projects with conditional or generated declarations.
 
-Try **Project → Open folder** with `samples/navigation`. Place the cursor on
+Try **Project → Open folder as project…** with `samples/navigation`. Place the cursor on
 `show_score` in the main program and press F12 to visit its declaration in
 `src/tasks.inc`. F9 prints 42. With Chrome and port 8175, run
 `build-tools/env/bin/python tests/navigation.py` to exercise this workflow.

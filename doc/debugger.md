@@ -4,7 +4,7 @@
 
 See [Compile and run BennuGD64](bennugd.md#compile-and-run-bennugd64) for the compiler and interpreter prerequisites.
 
-Under **Code tools**, choose **Debug / Continue** (F5) to build with
+Under **Debug**, choose **Debug / Continue** (F5) to build with
 `bgdc -g` and pause at the first executable statement. Click a line number
 or use **Toggle breakpoint** (Ctrl+B, Command+B on macOS). Press F5 again
 to run to the next breakpoint. **Step into** (F8) follows the next statement
@@ -48,7 +48,7 @@ debugger protocol.
 
 ## Live profiler
 
-Choose **Code tools → Profiler** (Alt+Shift+P) and start a debug run
+Choose **Debug → Profiler** (Alt+Shift+P) and start a debug run
 with F5. Continue with F5 and pause with F6 from the profiler. Closing
 the window keeps the counters. Starting a new debug session resets them.
 Normal F9 runs do not send telemetry.
@@ -133,7 +133,7 @@ F9 uses the normal interpreter and does not pause for inspection.
 
 Desktop releases include the instrumented runtime. For source builds,
 follow the runtime instructions below to enable tracing between stops.
-Use **Code tools → Execution history** (Alt+Shift+H) during a pause or
+Use **Debug → Execution history** (Alt+Shift+H) during a pause or
 after a run. The dialog shows the current recording when opened. Search
 for a file, variable or value, or select a process. Double-click an event
 with a source location to visit that line. Reviewing history does not
@@ -178,7 +178,7 @@ without an end event.
 ## Stepping back and replaying sessions
 
 Rebuild the debug runtime for each target before using the live controls.
-Open `samples/reverse.prg`, press F5 and use the following **Code tools**
+Open `samples/reverse.prg`, press F5 and use the following **Debug**
 commands while paused.
 
 - **Step back** (Alt+F8) returns the running interpreter to the previous
@@ -366,7 +366,7 @@ Only records with compatible VM images offer live restoration.
 
 ## Managing line breakpoints and logpoints
 
-Open **Code tools → Breakpoints** (Alt+Shift+B) to list line breakpoints,
+Open **Debug → Breakpoints → Breakpoints** (Alt+Shift+B) to list line breakpoints,
 their settings and live hit counts. Use the checkboxes to enable individual
 rows, or enable or disable all rows. Select multiple rows to delete them
 together. Double-click a row to navigate to the line. **At cursor** opens
@@ -485,7 +485,7 @@ and resumes to inspect the return value at a breakpoint in an include.
 
 ## Visual debugger
 
-Open **Code tools → Visual debugger** (Alt+Shift+V). Press F5 to
+Open **Debug → Visual debugger** (Alt+Shift+V). Press F5 to
 start or continue and F6 to pause. The instrumented desktop and browser
 runtimes capture sprites, contacts and audio on every completed game frame.
 The panel redraws at most about 31 times per second. Map previews refresh

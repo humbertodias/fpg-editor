@@ -1,4 +1,5 @@
 #include "prgeditor.h"
+#include "language.h"
 #include "projectasset.h"
 #include <QtTest>
 #include <iostream>
@@ -32,6 +33,32 @@ int main(int argc, char **argv) {
   CHECK(QFile::copy("samples/catch.prg", dir.filePath("main.prg")));
   QFile file(dir.filePath("main.prg"));
   CHECK(file.open(QIODevice::ReadOnly));
+  Language::init();
+  for (int i = 0; i < Language::names.size(); ++i) {
+    Language::active = i;
+    auto window = openIde();
+    auto menus = window->findChild<QMenuBar *>("mainMenus");
+    CHECK(menus && menus->actions().size() == 6);
+    int position = 0;
+    for (QString title : {"File", "Edit", "Code", "Project", "Debug", "Language"}) {
+      CHECK(Language::table.contains(title));
+      CHECK(menus->actions().at(position++)->text() == loc(title));
+    }
+    auto fileMenu = menus->findChild<QMenu *>("File");
+    auto editMenu = menus->findChild<QMenu *>("Edit");
+    auto languages = menus->findChild<QMenu *>("Language");
+    CHECK(fileMenu && editMenu && languages);
+    CHECK(fileMenu->actions().first()->text() == loc("Open files…"));
+    auto find = editMenu->findChild<QAction *>("Find");
+    CHECK(find && find->text() == loc("Find") && find->shortcut() == QKeySequence::Find);
+    find->trigger();
+    CHECK(window->findChild<QWidget *>("sourceSearch")->isVisible());
+    CHECK(languages->actions().size() == Language::names.size());
+    CHECK(languages->actions().at(i)->isChecked());
+    window->close();
+    QTest::qWait(20);
+  }
+  Language::active = 0;
   QTemporaryDir parent;
   CHECK(parent.isValid());
   auto maker = openIde();
@@ -258,9 +285,9 @@ int main(int argc, char **argv) {
   selected->close();
   QTest::qWait(30);
   auto ide = openIde();
-  auto open = ide->findChild<QToolButton *>("openDocument");
-  CHECK(open && open->menu());
-  auto folder = open->menu()->findChild<QAction *>("openProjectFolder");
+  auto open = ide->findChild<QMenu *>("File");
+  CHECK(open);
+  auto folder = open->findChild<QAction *>("openProjectFolder");
   CHECK(folder);
   folder->trigger();
   auto chooser = ide->findChild<QFileDialog *>();
@@ -339,9 +366,9 @@ int main(int argc, char **argv) {
             console->toPlainText().contains("Exit code: 0"));
     }
   }
-  auto create = ide->findChild<QToolButton *>("newDocument");
-  CHECK(create && create->menu());
-  for (auto action : create->menu()->actions().mid(0, 6)) {
+  auto create = ide->findChild<QMenu *>("newDocument");
+  CHECK(create);
+  for (auto action : create->actions().mid(0, 6)) {
     action->trigger();
     QApplication::processEvents();
     auto ext = action->text().toLower();

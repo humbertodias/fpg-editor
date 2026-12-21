@@ -430,32 +430,46 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Find references", "Shift+F12"},
     {"Rename symbol", "F2"},
     {"Debug / Continue", "F5"},
+    {"Pause", "F6"},
     {"Step into", "F8"},
-    {"Toggle breakpoint", "Ctrl+B"},
-    {"Breakpoint condition", "Ctrl+Shift+B"},
     {"Step over", "F10"},
     {"Step out", "Shift+F8"},
-    {"Pause", "F6"},
-    {"Run to cursor", "Ctrl+F10"},
-    {"Data breakpoint", "Alt+F9"},
-    {"Breakpoints", "Alt+Shift+B"},
-    {"Edit breakpoint", "Alt+B"},
     {"Step back", "Alt+F8"},
+    {"Run to cursor", "Ctrl+F10"},
+    {"Toggle breakpoint", "Ctrl+B"},
+    {"Breakpoint condition", "Ctrl+Shift+B"},
+    {"Data breakpoint", "Alt+F9"},
+    {"Edit breakpoint", "Alt+B"},
+    {"Breakpoints", "Alt+Shift+B"},
     {"Snapshot", "F7"},
     {"Restore snapshot", "Shift+F7"},
     {"Import session", "Alt+Shift+I"},
     {"Replay session", "Alt+Shift+R"},
-    {"Visual debugger", "Alt+Shift+V"},
-    {"Profiler", "Alt+Shift+P"},
-    {"Execution history", "Alt+Shift+H"},
     {"Export session", "Alt+Shift+E"},
-    {"Watches", "Alt+Shift+W"}};
+    {"Execution history", "Alt+Shift+H"},
+    {"Watches", "Alt+Shift+W"},
+    {"Visual debugger", "Alt+Shift+V"},
+    {"Profiler", "Alt+Shift+P"}};
 }
-void BennuPanel::initNavigation() {
+void BennuPanel::initNavigation(QMenu *code, QMenu *debug) {
+  auto target = code;
   for (auto pair : codeActions) {
-    auto key = new QShortcut(QKeySequence(pair.second), parentWidget());
-    connect(key, &QShortcut::activated, this,
-            [this, pair] { symbolCommand(pair.first); });
+    if (pair.first == "Debug / Continue")
+      target = debug;
+    if (pair.first == "Step into" || pair.first == "Toggle breakpoint")
+      target->addSeparator();
+    if (pair.first == "Breakpoint condition")
+      target = debug->addMenu(loc("Breakpoints"));
+    if (pair.first == "Snapshot")
+      target = debug->addMenu(loc("Snapshots and sessions"));
+    if (pair.first == "Execution history") {
+      target = debug;
+      target->addSeparator();
+    }
+    auto item = target->addAction(loc(pair.first), this,
+                                  [this, pair] { symbolCommand(pair.first); });
+    item->setShortcut(QKeySequence(pair.second));
+    parentWidget()->addAction(item);
   }
 }
 QMenu *BennuPanel::codeMenu(QWidget *parent) {

@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-Choose **New → MAP** for a blank 64 × 64 image or use **Open** to edit
+Choose **File → New → MAP** for a blank 64 × 64 image or use **File → Open files…** to edit
 a plain or gzip-compressed MAP in a tab. Toggle **Save with gzip** before
 saving. See [gzip compatibility](fpg.md#gzip-compression).
 

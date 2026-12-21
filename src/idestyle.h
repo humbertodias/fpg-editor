@@ -1,6 +1,19 @@
 #pragma once
 static constexpr auto ideStyle = R"(
 QDialog#ide {background:#101520;color:#dbe5f6}
+#ide QMenuBar#mainMenus {background:#151c2b;color:#dbe5f6;border-bottom:1px solid #28334a;padding:2px;spacing:3px}
+#ide QMenuBar#mainMenus::item {padding:9px 13px;border-radius:4px;background:transparent}
+#ide QMenuBar#mainMenus::item:selected {background:#293e61;color:white}
+#ide QMenuBar#mainMenus::item:pressed {background:#375d9e}
+#ide QMenuBar#mainMenus QMenu {background:#192235;color:#e0e9fa;border:1px solid #384a66;padding:4px}
+#ide QMenuBar#mainMenus QMenu::item {padding:5px 28px;border-radius:3px}
+#ide QMenuBar#mainMenus QMenu::item:selected {background:#365884;color:white}
+#ide QMenuBar#mainMenus QMenu::item:disabled {color:#8494af}
+#ide QMenuBar#mainMenus QMenu::separator {height:1px;background:#34425a;margin:4px 7px}
+#ide #sourceSearch QCheckBox {color:#d8e3f5}
+#ide #sourceSearch QLineEdit {background:#121927;color:#e0e9fa;border:1px solid #384a66;
+ border-radius:3px;padding:4px 7px;selection-background-color:#365884}
+#ide #sourceSearch QLineEdit:focus {border-color:#628fff}
 #ide QToolBar {background:#151c2b;border:none;spacing:3px;padding:3px}
 #ide QToolBar QToolButton, #ide QPushButton, #ide QToolButton, #ide QComboBox {
  background:#20293b;color:#d8e3f5;border:1px solid #303d54;border-radius:4px;padding:5px 8px}

@@ -19,7 +19,7 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:8175/editor.html")
     page.wait_for_timeout(3100)
     with page.expect_file_chooser() as picker:
-        page.mouse.click(120, 47)
+        page.mouse.click(38, 50)
         page.wait_for_timeout(200)
         page.mouse.click(126, 84)
     picker.value.set_files({"name": "fault.prg", "mimeType": "text/plain", "buffer": source})

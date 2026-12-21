@@ -10,7 +10,7 @@ Open	Abrir	Abrir	Obre	Öffnen	Ireki	Apri	Openen
 Save	Salvar	Guardar	Desa	Speichern	Gorde	Salva	Opslaan
 Undo	Desfazer	Deshacer	Desfés	Rückgängig	Desegin	Annulla	Ongedaan maken
 Redo	Refazer	Rehacer	Refés	Wiederholen	Berregin	Ripristina	Opnieuw
-Select all	Selecionar todas	Seleccionar todo	Selecciona-ho tot	Alle auswählen	Hautatu dena	Seleziona tutto	Alles selecteren
+Select all	Selecionar tudo	Seleccionar todo	Selecciona-ho tot	Alle auswählen	Hautatu dena	Seleziona tutto	Alles selecteren
 Invert selection	Inverter seleção	Invertir selección	Inverteix la selecció	Auswahl umkehren	Alderantzikatu hautapena	Inverti selezione	Selectie omkeren
 Thumbnails	Miniaturas	Miniaturas	Miniatures	Vorschaubilder	Koadro txikiak	Miniature	Miniaturen
 List	Lista	Lista	Llista	Liste	Zerrenda	Elenco	Lijst
@@ -381,3 +381,9 @@ Parent folder	Pasta pai	Carpeta principal	Carpeta principal	Übergeordneter Ordn
 Create project	Criar projeto	Crear proyecto	Crear projecte	Projekt erstellen	Sortu proiektua	Crea progetto	Project aanmaken
 Import files…	Importar arquivos…	Importar archivos…	Importa fitxers…	Dateien importieren…	Inportatu fitxategiak…	Importa file…	Bestanden importeren…
 This permanently deletes the item and its contents from disk.	Esta ação exclui permanentemente o item e seu conteúdo do disco.	Esta acción elimina permanentemente el elemento y su contenido del disco.	Aquesta acció elimina permanentment l'element i el contingut del disc.	Dies löscht das Element und seinen Inhalt dauerhaft vom Datenträger.	Elementua eta edukia diskotik behin betiko ezabatuko dira.	Questa azione elimina definitivamente l'elemento e il suo contenuto dal disco.	Hiermee verwijder je het item en de inhoud definitief van de schijf.
+Debug	Depurar	Depurar	Depura	Debuggen	Araztu	Debug	Debuggen
+Cut	Recortar	Cortar	Retalla	Ausschneiden	Ebaki	Taglia	Knippen
+Paste	Colar	Pegar	Enganxa	Einfügen	Itsatsi	Incolla	Plakken
+Find next	Buscar próxima	Buscar siguiente	Cerca la següent	Weitersuchen	Bilatu hurrengoa	Trova successivo	Volgende zoeken
+Find previous	Buscar anterior	Buscar anterior	Cerca l'anterior	Rückwärts suchen	Bilatu aurrekoa	Trova precedente	Vorige zoeken
+Snapshots and sessions	Snapshots e sessões	Instantáneas y sesiones	Instantànies i sessions	Momentaufnahmen und Sitzungen	Uneko kopiak eta saioak	Istantanee e sessioni	Momentopnamen en sessies

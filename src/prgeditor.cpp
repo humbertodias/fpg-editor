@@ -301,62 +301,71 @@ public:
     tabs->tabBar()->setObjectName("documentBar");
     auto layout = new QVBoxLayout(this);
     layout->setContentsMargins(7, 6, 7, 6);
-    auto tools = new QToolBar;
-    layout->addWidget(tools);
-    auto action = [this, tools](QString label, QKeySequence key, auto fn) {
-      auto a = tools->addAction(loc(label));
-      a->setShortcut(key);
-      connect(a, &QAction::triggered, this, fn);
+    auto menus = new QMenuBar;
+    menus->setNativeMenuBar(false);
+    menus->setObjectName("mainMenus");
+    layout->addWidget(menus);
+    auto menu = [menus](QString label) {
+      auto popup = menus->addMenu(loc(label));
+      popup->setObjectName(label);
+      return popup;
+    };
+    auto action = [this](QMenu *parent, QString label, QKeySequence key,
+                         auto fn) {
+      auto a = parent->addAction(loc(label), this, fn);
+      a->setObjectName(label);
+      if (!key.isEmpty()) {
+        a->setShortcut(key);
+        addAction(a);
+      }
       return a;
     };
-    setupDocuments(tools);
-    auto open = new QToolButton;
-    open->setObjectName("openDocument");
-    open->setText(loc("Open"));
-    open->setPopupMode(QToolButton::InstantPopup);
-    auto openMenu = new QMenu(open);
-    auto filesAction =
-        openMenu->addAction(loc("Open files…"), this, [this] { openFiles(); });
-    filesAction->setShortcut(QKeySequence::Open);
-    addAction(filesAction);
+    auto file = menu("File");
+    action(file, "Open files…", QKeySequence::Open, [this] { openFiles(); });
 #ifndef NO_BENNU_WEB
-    auto folderAction =
-        openMenu->addAction(loc("Open folder as project…"), this, [this] {
+    auto folderAction = action(file, "Open folder as project…", {}, [this] {
 #ifdef Q_OS_WASM
-          bennu->openProjectFolder();
+      bennu->openProjectFolder();
 #else
       chooseProjectFolder();
 #endif
-        });
+    });
     folderAction->setObjectName("openProjectFolder");
-    connect(openMenu, &QMenu::aboutToShow, this,
-            [this, folderAction] { folderAction->setEnabled(!bennu->busy()); });
 #endif
-    open->setMenu(openMenu);
-    tools->addWidget(open);
-    auto saveAction = action("Save", QKeySequence::Save, [this] { save(false); });
-    QList<QAction *> textActions;
-
+    file->addSeparator();
+    setupDocuments(file);
+    file->addSeparator();
+    auto saveAction =
+        action(file, "Save", QKeySequence::Save, [this] { save(false); });
     auto saveAs =
-        action("Save as", QKeySequence::SaveAs, [this] { save(true); });
-    const int firstText = tools->actions().size();
-    tools->addSeparator();
-    action("Undo", {}, [this] { page()->undo(); });
-    action("Redo", {}, [this] { page()->redo(); });
-    action("Toggle comment", QKeySequence("Ctrl+/"),
-           [this] { page()->toggleComment(); });
-    action("Complete", QKeySequence("Ctrl+Space"),
-           [this] { page()->complete(); });
-    tools->addSeparator();
-    action("Find", QKeySequence::Find, [this] { showSearch(false); });
-    action("Replace", QKeySequence("Ctrl+H"), [this] { showSearch(true); });
-    textActions = tools->actions().mid(firstText);
-    auto key = [this](QKeySequence seq, auto fn) {
-      connect(new QShortcut(seq, this), &QShortcut::activated, this, fn);
-    };
-    key(Qt::Key_F3, [this] { find(false); });
-    key(QKeySequence("Shift+F3"), [this] { find(true); });
-    key(QKeySequence::Close, [this] { closeTab(tabs->currentIndex()); });
+        action(file, "Save as", QKeySequence::SaveAs, [this] { save(true); });
+    file->addSeparator();
+    auto closeAction = action(file, "Close tab", QKeySequence::Close,
+                              [this] { closeTab(tabs->currentIndex()); });
+
+    auto edit = menu("Edit");
+    action(edit, "Undo", QKeySequence::Undo, [this] { page()->undo(); });
+    action(edit, "Redo", QKeySequence::Redo, [this] { page()->redo(); });
+    edit->addSeparator();
+    action(edit, "Cut", QKeySequence::Cut, [this] { page()->cut(); });
+    action(edit, "Copy", QKeySequence::Copy, [this] { page()->copy(); });
+    action(edit, "Paste", QKeySequence::Paste, [this] { page()->paste(); });
+    action(edit, "Select all", QKeySequence::SelectAll,
+           [this] { page()->selectAll(); });
+    edit->addSeparator();
+    action(edit, "Find", QKeySequence::Find, [this] { showSearch(false); });
+    action(edit, "Replace", QKeySequence("Ctrl+H"),
+           [this] { showSearch(true); });
+    action(edit, "Find next", Qt::Key_F3, [this] { find(false); });
+    action(edit, "Find previous", QKeySequence("Shift+F3"),
+           [this] { find(true); });
+    auto textActions = edit->actions();
+
+    auto code = menu("Code");
+    textActions << action(code, "Toggle comment", QKeySequence("Ctrl+/"),
+                          [this] { page()->toggleComment(); });
+    textActions << action(code, "Complete", QKeySequence("Ctrl+Space"),
+                          [this] { page()->complete(); });
     tabs->setTabsClosable(true);
     tabs->setMovable(true);
     tabs->setElideMode(Qt::ElideNone);
@@ -369,63 +378,82 @@ public:
 #ifndef NO_BENNU_WEB
     bennu = new BennuPanel(tabs, this);
     layout->addWidget(bennu);
-    bennu->initNavigation();
-#ifndef Q_OS_WASM
-    auto code = new QToolButton;
-    code->setText(loc("Code tools"));
-    code->setMenu(bennu->codeMenu(code));
-    code->setPopupMode(QToolButton::InstantPopup);
-    tools->addWidget(code);
-    workspace->insertWidget(0, desktopExplorer(layout));
-#endif
+    auto project = menu("Project");
+    auto buildRow = tabs->cornerWidget();
 #ifdef Q_OS_WASM
+    action(project, "Projects", QKeySequence("Ctrl+Shift+O"),
+           [this] { bennu->projectDialog(); });
     workspace->insertWidget(0, bennu->explorer());
-
     bennu->openSource = [this](QString path, QByteArray bytes) {
       add(path, bytes, path);
     };
-    action("Project", QKeySequence("Ctrl+Shift+O"),
-           [this] { bennu->projectDialog(); });
+#else
+    workspace->insertWidget(0, desktopExplorer(layout));
 #endif
+    auto createProject = file->findChild<QAction *>("newProject");
+    project->addAction(createProject);
+    project->addAction(folderAction);
+    for (auto popup : {file, project})
+      connect(popup, &QMenu::aboutToShow, this,
+              [this, createProject, folderAction] {
+                createProject->setEnabled(!bennu->busy());
+                folderAction->setEnabled(!bennu->busy());
+              });
+    project->addSeparator();
+    for (auto button : buildRow->findChildren<QPushButton *>()) {
+      auto item =
+          project->addAction(button->text(), button, &QPushButton::click);
+      connect(project, &QMenu::aboutToShow, item, [item, button] {
+        auto text = button->text();
+        if (!button->shortcut().isEmpty())
+          text += "\t" + button->shortcut().toString(QKeySequence::NativeText);
+        item->setText(text);
+        item->setEnabled(button->isEnabled());
+      });
+    }
+    code->addSeparator();
+    bennu->initNavigation(code, menu("Debug"));
     workspace->addWidget(bennu->playerPane());
     workspace->setStretchFactor(1, 1);
     workspace->setHandleWidth(4);
     workspace->setSizes({208, 625, 385});
 #endif
-    auto languages = new QToolButton;
-    languages->setText(loc("Language"));
-    languages->setPopupMode(QToolButton::InstantPopup);
-    auto choices = new QMenu(languages);
-    for (int i = 0; i < Language::names.size(); ++i)
-      choices->addAction(Language::names[i], this, [this, i] {
+    auto choices = menu("Language");
+    auto group = new QActionGroup(choices);
+    for (int i = 0; i < Language::names.size(); ++i) {
+      auto choice = choices->addAction(Language::names[i], this, [this, i] {
         Language::choose(i);
         feedback->setText(loc("Restart to apply language."));
       });
-    languages->setMenu(choices);
-    tools->addWidget(languages);
+      group->addAction(choice);
+      choice->setCheckable(true);
+      choice->setChecked(Language::active == i);
+    }
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
-    connect(
-        tabs, &QTabWidget::currentChanged, this, [this, textActions, saveAs, saveAction] {
-          saveAction->setEnabled(tabs->currentWidget() != nullptr);
-          if (starter)
-            QTimer::singleShot(0, this, [this] { removeStarter(); });
-          auto asset = dynamic_cast<AssetTab *>(tabs->currentWidget());
-          saveAs->setEnabled(
-              page() ||
-              (asset && (asset->loose || QFileInfo(asset->path).isAbsolute())));
+    connect(tabs, &QTabWidget::currentChanged, this,
+            [this, textActions, saveAs, saveAction, closeAction] {
+              closeAction->setEnabled(tabs->currentWidget() != nullptr);
+              saveAction->setEnabled(tabs->currentWidget() != nullptr);
+              if (starter)
+                QTimer::singleShot(0, this, [this] { removeStarter(); });
+              auto asset = dynamic_cast<AssetTab *>(tabs->currentWidget());
+              saveAs->setEnabled(
+                  page() || (asset && (asset->loose ||
+                                       QFileInfo(asset->path).isAbsolute())));
 #ifndef Q_OS_WASM
-          QTimer::singleShot(0, this, [this] { refreshTree(); });
+              QTimer::singleShot(0, this, [this] { refreshTree(); });
 #endif
-          for (auto a : textActions)
-            a->setEnabled(page() != nullptr);
-          if (!page()) {
-            search->hide();
-            position->clear();
-          }
-          output->setEnabled(page() != nullptr);
-          feedback->clear();
-          updateStatus();
-        });
+              for (auto a : textActions)
+                a->setEnabled(page() != nullptr);
+              if (!page()) {
+                search->hide();
+                position->clear();
+              }
+              output->setEnabled(page() != nullptr);
+              feedback->clear();
+              updateStatus();
+            });
+    search->setObjectName("sourceSearch");
     auto panel = new QGridLayout(search);
     panel->setContentsMargins(0, 0, 0, 0);
     query->setPlaceholderText(loc("Find"));

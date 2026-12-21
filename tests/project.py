@@ -28,7 +28,7 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(3000)
 
     page.evaluate("window.events=[]; window.addEventListener('message', e=>{if(e.data?.text || e.data?.code!==undefined) events.push(e.data)})")
-    page.mouse.click(120, 50)
+    page.mouse.click(38, 50)
     page.wait_for_timeout(250)
     page.screenshot(path="build-tools/open-menu.png")
     with page.expect_file_chooser() as picker:

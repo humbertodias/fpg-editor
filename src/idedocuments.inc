@@ -159,30 +159,28 @@ void newProject() {
   name->setFocus();
 }
 #endif
-void setupDocuments(QToolBar *tools) {
-  auto create = new QToolButton;
-  create->setText(loc("New"));
-  create->setObjectName("newDocument");
-  create->setPopupMode(QToolButton::InstantPopup);
-  auto menu = new QMenu(create);
-  for (QString ext : {"prg", "inc", "fpg", "map", "fnt", "fnx"})
-    menu->addAction(ext.toUpper(), this, [this, ext] { newDocument(ext); });
+void setupDocuments(QMenu *file) {
+  auto menu = file->addMenu(loc("New"));
+  menu->setObjectName("newDocument");
+  for (QString ext : {"prg", "inc", "fpg", "map", "fnt", "fnx"}) {
+    auto item =
+        menu->addAction(ext.toUpper(), this, [this, ext] { newDocument(ext); });
+    if (ext == "prg") {
+      item->setShortcut(QKeySequence::New);
+      addAction(item);
+    }
+  }
+  menu->addSeparator();
   menu->addAction(loc("Generate font"), this, [this] {
     generateFont(this, [this](QByteArray data) {
       openAsset(unusedName("fnx"), data, true);
     });
   });
 #ifndef NO_BENNU_WEB
-  menu->addSeparator();
-  auto project = menu->addAction(loc("New project"), this, [this] { newProject(); });
+  auto project =
+      file->addAction(loc("New project"), this, [this] { newProject(); });
   project->setObjectName("newProject");
-  connect(menu, &QMenu::aboutToShow, this,
-          [this, project] { project->setEnabled(!bennu->busy()); });
 #endif
-  create->setMenu(menu);
-  tools->addWidget(create);
-  connect(new QShortcut(QKeySequence::New, this), &QShortcut::activated, this,
-          [this] { newDocument("prg"); });
 }
 void installIdeDrops() {
   setAcceptDrops(true);

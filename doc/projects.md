@@ -3,7 +3,13 @@
 [Back to README](../README.md)
 
 The Qt editor opens directly in the workspace on desktop and WebAssembly.
-Choose **New → New project**, enter a project name and select **Create project**.
+Use **File** for documents, **Edit** for text editing and search, and **Code**
+for navigation and symbol tools. **Project** includes build and run commands.
+**Debug** groups stepping, breakpoints, snapshots, sessions and inspection.
+**Language** marks the current choice. Restart the app or reload the browser
+after saving your work to apply a new language.
+
+Choose **File → New project**, enter a project name and select **Create project**.
 On desktop, choose a parent folder. The IDE creates a new subfolder and
 refuses to overwrite an existing one. In the browser, the project is stored
 locally in IndexedDB. Export a ZIP to take it to another device.
@@ -34,9 +40,9 @@ into the folder, including images, sounds and other game resources. Existing
 files are skipped and reported. Close the last tab to leave the workspace
 empty. Click a supported file in the explorer to reopen it.
 
-Use **New** to create PRG, INC, FPG, MAP, FNT or FNX files. **Generate font**
-also opens its result in a tab. **Open → Open files…** accepts multiple documents (Ctrl+O or Cmd+O).
-**Open → Open folder as project…** opens the directory picker directly. You can
+Use **File → New** to create PRG, INC, FPG, MAP, FNT or FNX files. **Generate font**
+also opens its result in a tab. **File → Open files…** accepts multiple documents (Ctrl+O or Cmd+O).
+**File → Open folder as project…** opens the directory picker directly. You can
 also drop files onto the workspace. An untouched starter tab closes when
 the first document opens. Use **Save** for the selected document. Standalone
 browser files download separately and stay outside the saved project.
@@ -75,7 +81,7 @@ buffer until the restored state has been verified. Only run trusted desktop proj
 
 Set up the [BennuGD web runtime](bennugd.md#compile-and-run-bennugd64) before running a project.
 
-1. Choose **Open → Open folder as project…**
+1. Choose **File → Open folder as project…**
    and select a project folder, for example `samples/pulse`, and confirm the browser picker.
 2. Select **Main program**. The default is the root `main.prg`, or the first
    PRG in filename order. Click a PRG or INC in the tree to edit it.
@@ -104,7 +110,7 @@ dependencies. A diagnostic can open the corresponding source in the tree.
 
 Choose **Project → New project** for a starter with `main.prg`, or import
 a folder or ZIP containing a PRG. Each import creates an independent local
-copy. After reloading, select **Project**, then
+copy. After reloading, select **Project → Projects**, then
 choose the saved entry by name, main file and timestamp. IndexedDB is local
 to the browser profile and site origin, including its port. Clearing site
 data removes these copies. Keep ZIP backups of important work.
@@ -142,7 +148,7 @@ deleting the current one or a folder containing it.
 After 650 ms of inactivity, the editor saves project edits and session state
 to IndexedDB. Finish pending actions such as **Rename** for an image name
 or **Apply** for glyph metrics. Wait for **Project saved.** in the status
-bar before reloading. Reopen the saved project from **Project** to restore
+bar before reloading. Reopen the saved project from **Project → Projects** to restore
 the main program, tab order, active tab, source encodings and cursor positions.
 Standalone tabs, undo history, running programs and console output are
 outside the saved session. ZIP backups contain the files and entry point.

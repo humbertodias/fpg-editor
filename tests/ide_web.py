@@ -20,7 +20,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(3100)
     assert page.title() == "div-ide"
     page.screenshot(path="build-tools/qt-start.png")
-    page.mouse.click(985, 52)
+    page.mouse.click(237, 52)
+    page.wait_for_timeout(250)
+    page.mouse.click(267, 87)
     with page.expect_file_chooser() as picker:
         page.get_by_role("button", name="Import ZIP").click()
     picker.value.set_files(archive)

@@ -10,9 +10,9 @@ Edit graphics, bitmap fonts and BennuGD programs on desktop or in the
 browser with WebAssembly. Both versions share the Qt Widgets interface
 and process files locally.
 
-Both open directly in the [BennuGD workspace](doc/projects.md). Use **New → New project** to start a game,
-or **Open → Open files…** to edit documents in tabs. Choose
-**Open → Open folder as project…** to load an entire project.
+Both open directly in the [BennuGD workspace](doc/projects.md). Use **File → New project** to start a game,
+or **File → Open files…** to edit documents in tabs. Choose
+**File → Open folder as project…** to load an entire project.
 
 ## Desktop quick start
 
