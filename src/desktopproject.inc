@@ -277,11 +277,10 @@ void editProjectPath(QString command, QString path) {
             error(loc("Invalid path or duplicate name."));
             return;
           }
-        }
-        bool ok = !to.isEmpty() ? QDir(root).rename(from, to)
-                  : folder      ? QDir(source).removeRecursively()
-                                : QFile::remove(source);
-        if (!ok) {
+          if (!bennu->relocateDesktop(files, main, from, to))
+            return;
+        } else if (!(folder ? QDir(source).removeRecursively()
+                            : QFile::remove(source))) {
           error(loc("Project save failed.") + " " + from);
           return;
         }

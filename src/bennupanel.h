@@ -27,6 +27,10 @@ public:
   bool dirtyProjectPath(QString path) const;
   void updateProjectTabs(QString from, QString to);
   void relocatePoints(QString from, QString to);
+#ifndef Q_OS_WASM
+  bool relocateDesktop(const QStringList &paths, const QString &entry,
+                       const QString &from, const QString &to);
+#endif
 
 private:
   bool debugging = false, paused = false;

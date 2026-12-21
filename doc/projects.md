@@ -18,7 +18,14 @@ and the main program path, preserving unsaved edits during moves and renames.
 Choose another main program before deleting the current one or its parent.
 On desktop, confirming deletion permanently removes the item from disk,
 including the entire contents of a folder. In the browser, deletion affects
-the local project copy. Check source paths after desktop moves or renames.
+the local project copy.
+
+On both platforms, moving or renaming a file or folder updates matching literal
+paths in PRG and INC files, including relative includes, `load_*` calls and
+direct assignments. Review paths constructed with macros or concatenation
+manually. On desktop the IDE updates the saved sources and open buffers
+separately. Unrelated unsaved edits stay in their tabs. If a replacement cannot
+be encoded in a source file, the operation stops before the move.
 
 Right-click a folder such as `code/` or `assets/` in the explorer.
 **New file** creates a PRG, INC, FPG, MAP, FNT or FNX in that folder and opens

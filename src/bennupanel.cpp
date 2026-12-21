@@ -362,6 +362,7 @@ void BennuPanel::updateProjectTabs(QString from, QString to) {
 
 #include "navigation.inc"
 #ifndef Q_OS_WASM
+#include "desktopreferences.inc"
 namespace {
 // Existing BennuGD builds do not expose a capability command. The bridge
 // reads this exact environment key in all supported native runtimes.

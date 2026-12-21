@@ -53,7 +53,7 @@ int main(int argc, char **argv) {
   QFile entry(gameDir.filePath("main.prg"));
   CHECK(entry.open(QIODevice::ReadWrite));
   CHECK(entry.readAll().contains("Hello from div-ide!"));
-  CHECK(entry.write("// keep") == 7);
+  CHECK(entry.write("include \"code/helper.inc\"\n// keep") > 0);
   entry.close();
   auto createdTree = maker->findChild<QTreeWidget *>("projectFiles");
   auto docs = maker->findChild<QTabWidget *>("documents");
@@ -74,6 +74,34 @@ int main(int argc, char **argv) {
     }
     return false;
   };
+  // Reopen main after the external edit, and leave a second source closed.
+  docs->tabCloseRequested(0);
+  QTest::qWait(50);
+  auto mainItem = createdTree->findItems("main.prg", Qt::MatchRecursive).value(0);
+  CHECK(mainItem);
+  createdTree->setCurrentItem(mainItem);
+  createdTree->itemActivated(mainItem, 0);
+  QTest::qWait(50);
+  auto mainPage = dynamic_cast<PrgPage *>(docs->currentWidget());
+  CHECK(mainPage && mainPage->toPlainText().contains("code/helper.inc"));
+  CHECK(folderAction("code/", 0));
+  auto closed = maker->findChild<QInputDialog *>();
+  CHECK(closed);
+  closed->setTextValue("refs.inc");
+  closed->accept();
+  QTest::qWait(50);
+  docs->tabCloseRequested(docs->currentIndex());
+  QTest::qWait(50);
+  auto read = [&](QString path) {
+    QFile f(gameDir.filePath(path));
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+  };
+  QFile refs(gameDir.filePath("code/refs.inc"));
+  CHECK(refs.open(QIODevice::WriteOnly));
+  CHECK(refs.write("\xef\xbb\xbfinclude \"helper.inc\"\r\n"
+                   "load_map('assets/demo32.map');\n"
+                   "// load_map('assets/demo32.map');\r\n") > 0);
+  refs.close();
   CHECK(folderAction("code/", 0));
   auto filename = maker->findChild<QInputDialog *>();
   CHECK(filename);
@@ -136,15 +164,49 @@ int main(int argc, char **argv) {
   };
   auto helper = dynamic_cast<PrgPage *>(docs->currentWidget());
   CHECK(helper);
-  helper->insertPlainText("// unsaved");
+  helper->insertPlainText("image = \"assets/demo32.map\"; // unsaved");
+  imported.close();
+  CHECK(changePath("assets/demo32.map", 0, "hero.map"));
+  CHECK(helper->toPlainText() == "image = \"assets/hero.map\"; // unsaved");
+  CHECK(read("code/helper.inc").isEmpty());
+  CHECK(read("code/refs.inc") == "\xef\xbb\xbfinclude \"helper.inc\"\r\n"
+                                 "load_map('assets/hero.map');\n"
+                                 "// load_map('assets/demo32.map');\r\n");
+  helper->undo();
+  CHECK(helper->toPlainText().contains("assets/demo32.map"));
+  helper->redo();
+  // One incompatible closed file prevents partial changes to other sources.
+  const auto originalMain = read("main.prg");
+  const auto utf8Refs = read("code/refs.inc");
+  CHECK(refs.open(QIODevice::WriteOnly));
+  CHECK(refs.write("// \x82\r\ninclude \"helper.inc\"\r\n") > 0);
+  refs.close();
+  CHECK(changePath("code/helper.inc", 0, QString::fromUtf8("\xe6\xbc\xa2.inc")));
+  auto encodingWarning = qobject_cast<QMessageBox *>(app.activeModalWidget());
+  CHECK(encodingWarning);
+  encodingWarning->accept();
+  QTest::qWait(30);
+  CHECK(gameDir.exists("code/helper.inc") && read("main.prg") == originalMain);
+  CHECK(mainPage->toPlainText().contains("code/helper.inc"));
+  CHECK(refs.open(QIODevice::WriteOnly));
+  CHECK(refs.write(utf8Refs) == utf8Refs.size());
+  refs.close();
   CHECK(changePath("code/helper.inc", 0, "tools.inc"));
   CHECK(gameDir.exists("code/tools.inc") && !gameDir.exists("code/helper.inc"));
+  CHECK(read("code/refs.inc").contains("include \"tools.inc\""));
+  CHECK(mainPage->toPlainText().contains("code/tools.inc"));
+  CHECK(!mainPage->document()->isModified());
   CHECK(changePath("code/", 3, "lib"));
+  CHECK(read("main.prg").contains("lib/tools.inc"));
   CHECK(changePath("lib/", 4, "/assets/"));
   CHECK(helper->path == gameDir.filePath("assets/lib/tools.inc"));
-  CHECK(helper->document()->isModified() && helper->toPlainText() == "// unsaved");
+  CHECK(helper->document()->isModified() && helper->toPlainText().endsWith("// unsaved"));
+  CHECK(read("main.prg").contains("assets/lib/tools.inc"));
+  CHECK(mainPage->toPlainText().contains("assets/lib/tools.inc"));
   CHECK(changePath("assets/lib/tools.inc", 1, "/"));
   CHECK(gameDir.exists("tools.inc") && helper->path == gameDir.filePath("tools.inc"));
+  CHECK(read("main.prg").contains("include \"tools.inc\""));
+  CHECK(read("assets/lib/refs.inc").contains("include \"../../tools.inc\""));
   CHECK(confirmDelete("tools.inc", false));
   CHECK(gameDir.exists("tools.inc"));
   CHECK(confirmDelete("tools.inc", true));
@@ -156,7 +218,6 @@ int main(int argc, char **argv) {
   protectedMain->accept();
   QTest::qWait(30);
   CHECK(changePath("assets/lib/main.prg", 1, "/"));
-  imported.close();
   CHECK(confirmDelete("assets/", true));
   CHECK(!gameDir.exists("assets") && gameDir.exists("main.prg"));
   action->trigger();
