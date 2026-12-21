@@ -83,8 +83,8 @@ static void undo_write(unsigned char *address, unsigned width) {
 
 static void undo_before(INSTANCE *r, int instruction) {
   unsigned op = instruction & MN_MASK;
-  if (op == MN_SYSPROC)
-    vm_barrier();
+  if (op == MN_SYSPROC || op == MN_SYSCALL || op == MN_FRAME)
+    undo_clear();
   if (!undo_size)
     return;
   unsigned type = MN_TYPEOF(instruction) & ~MN_UNSIGNED;

@@ -17,52 +17,19 @@ static void vm_barrier(void) {
   }
 }
 
-// Only scalar observations with known signatures can be replayed. Never
-// substitute a recorded handle, string identifier, pointer or general call.
-#define VM_READINGS 256
-static struct {
-  unsigned key, value;
-} readings[VM_READINGS];
-static unsigned supplied;
-extern char *sysproc_name(int code);
-static int vm_syscall(INSTANCE *r, SYSPROC *p, int code) {
-  intptr_t *args = r->stack_ptr;
-  const char *name = sysproc_name(code);
-  int random = name && !strcmp(name, "RAND") && p->params == 2;
-  int key = name && !strcmp(name, "KEY") && p->params == 1;
-  int timer = name && !strcmp(name, "GET_TIMER") && !p->params;
-  if (vm_blocked || (!random && !key && !timer) || p->type != TYPE_INT ||
-      vm.inputs >= VM_READINGS || !vm.step) {
-    vm_barrier();
-    return (*p->func)(r, args);
-  }
-  unsigned signature = (unsigned)code ^ vm.step;
-  for (int i = 0; i < p->params; i++)
-    signature = signature * 16777619u ^ (unsigned)args[i];
-  unsigned index = vm.inputs++;
-  if (vm_target) {
-    if (index >= supplied || readings[index].key != signature)
-      vm_barrier();
-    int val = (int)readings[index].value;
-    if (random &&
-        ((val < args[0] && val < args[1]) || (val > args[0] && val > args[1])))
-      vm_barrier();
-    if (key && val != 0 && val != 1)
-      vm_barrier();
-    return val;
-  }
-  readings[index].key = signature;
-  int val = (*p->func)(r, args);
-  readings[index].value = (unsigned)val;
-  return val;
-}
+#include "resources.h"
 
 static int vm_inputs(char *text) {
   supplied = 0;
+  size_t length = strcspn(text, "\r\n");
+  if (length % 16 || length > VM_READINGS * 16 ||
+      strspn(text, "0123456789abcdef") != length)
+    return 0;
   while (*text && *text != '\n' && *text != '\r') {
-    if (supplied >= VM_READINGS || strspn(text, "0123456789abcdef") < 16)
-      return 0;
-    if (sscanf(text, "%8x%8x", &readings[supplied].key,
+    char pair[17];
+    memcpy(pair, text, 16);
+    pair[16] = 0;
+    if (sscanf(pair, "%8x%8x", &readings[supplied].key,
                &readings[supplied].value) != 2)
       return 0;
     supplied++;

@@ -30,7 +30,7 @@ struct Replay {
   }
   static bool validReadings(QString data) {
     static const QRegularExpression digits("\\A[0-9a-f]*\\z");
-    return data.size() <= 4096 && data.size() % 16 == 0 &&
+    return data.size() <= 32768 * 16 && data.size() % 16 == 0 &&
            digits.match(data).hasMatch();
   }
   bool load(const QByteArray &bytes) {

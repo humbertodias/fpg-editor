@@ -11,6 +11,8 @@ def prepare(src, out):
     changes = {
         '#include "interpreter_p.h"': '#include "interpreter_p.h"\n#include "hook.h"',
         'int result = ( *p->func )( r, r->stack_ptr ) ;': 'int result = vm_syscall(r, p, ptr[1]);',
+        '( *p->func )( r, r->stack_ptr ) ;\n                ptr += 2': 'vm_syscall(r, p, ptr[1]);\n                ptr += 2',
+        'handler_hook_list[n].hook();\n            }\n            /* Hook */': 'handler_hook_list[n].hook();\n                vm_frame();\n            }\n            /* Hook */',
         'switch ( *ptr )': 'undo_before(r, *ptr);\n        switch ( *ptr )',
         'trace_sentence     = ptr[1];': 'ptr = editor_sentence(r, ptr);\n                trace_sentence     = ptr[1];',
     }

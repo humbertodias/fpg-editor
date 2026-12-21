@@ -4,6 +4,9 @@ bool BennuPanel::Machine::read(const QStringList &fields) {
   auto type = fields.value(1);
   if (type == "READS") {
     readings = fields.value(2);
+  } else if (type == "MORE_READS") {
+    if (readings.size() <= 32768 * 16)
+      readings += fields.value(2);
   } else if (type == "VM") {
     step = fields.value(2).toInt();
     path = fields.value(3);

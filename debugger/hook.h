@@ -34,7 +34,7 @@ static void rearm_points(INSTANCE *active) {
 }
 
 static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
-  static char command[65536], input[65536];
+  static char command[65536], input[VM_READINGS * 16 + 65536];
   static unsigned targets[128], count;
   unsigned current = LOCDWORD(r, PROCESS_ID);
   editor_register();
@@ -135,8 +135,11 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
              points[j].name);
     printf("@dbg\tK\t%u\t%d\n", undo_size, undo_pin);
     printf("@dbg\tREADS\t");
-    for (unsigned j = 0; j < vm.inputs; j++)
+    for (unsigned j = 0; j < vm.inputs; j++) {
+      if (j && j % 256 == 0)
+        printf("\n@dbg\tMORE_READS\t");
       printf("%08x%08x", readings[j].key, readings[j].value);
+    }
     puts("");
     printf("@dbg\tVM\t%u\t%016llx\t%016llx\n", vm_blocked ? 0 : vm.step,
            (unsigned long long)vm.path, (unsigned long long)vm.previous);
@@ -232,6 +235,8 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
   if (*input == 'r')
     return ip;
   trace_budget = TRACE_BURST;
+  if (strlen(input) >= sizeof command)
+    exit(1);
   strcpy(command, input);
   count = 0;
   if (*command == 'o' || *command == 'u') {

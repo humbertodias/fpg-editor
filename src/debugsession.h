@@ -15,7 +15,8 @@ struct DebugSession {
   QQueue<qint64> snapshots;
   qsizetype vmBytes = 0;
   static qsizetype vmSize(const QJsonObject &event) {
-    return event["vm"].toObject()["image"].toString().size();
+    auto vm = event["vm"].toObject();
+    return vm["image"].toString().size() + vm["readings"].toString().size();
   }
 
   void begin(QString source, QStringList watches) {

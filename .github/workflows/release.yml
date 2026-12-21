@@ -120,7 +120,11 @@ jobs:
         env:
           TOOLS: ${{ runner.os == 'macOS' && 'package/FPG-Editor.app/Contents/Helpers' || 'package/bin/bennu' }}
         shell: bash
-        run: python tests/desktop_tools.py "$TOOLS"
+        run: |
+          python tests/desktop_tools.py "$TOOLS"
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
+          python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
 
       - name: Package Windows
         if: runner.os == 'Windows'

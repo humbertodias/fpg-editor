@@ -144,9 +144,30 @@ values beyond the inspector previews. Review files before sharing.
 The debugger starts a separate interpreter or hidden browser player with
 the locally compiled DCB. It checks program identity, restores the original
 compiler date and time, and replays the process and instruction sequence.
-It records up to 256 scalar reads from RAND, GET_TIMER and KEY. During
-reconstruction it matches the call and arguments and supplies the recorded
-result. After the target is reached, execution uses live inputs again.
+It records up to 32,768 entries shared by observations, frame changes,
+asset checks and operation results. It checks each entry against the
+current statement and call or frame field. Live input resumes at the target.
+The reconstruction runs the game's own code, so use trusted projects.
+
+- **Input and time.** Replay supplies recorded RAND, GET_TIMER, KEY,
+  selected joystick queries and playback status. After the frame hooks
+  run, it applies recorded changes to the ten timers, FPS, speed gauge,
+  frame time, keyboard and window status, mouse coordinates, buttons
+  and wheel flags. This records what the program can observe at those
+  boundaries, not the entire OS event queue.
+- **Graphics and audio.** The second player repeats supported synchronous
+  loads, map creation, clearing, blits, video setup and WAV or song
+  playback controls. Return values must match. Resources belong to the
+  new player. No graphics pointers or mixer handles are imported.
+  The player may open a window or produce sound during reconstruction.
+  GPU buffers, device latency and exact sample positions are not captured.
+- **Files.** Read-only FOPEN (O_READ or O_ZREAD), FREAD, FGETS, FSEEK,
+  FREWIND, FTELL, FLENGTH, FEOF and FCLOSE reconstruct streams and cursors.
+  Keep the same assets and working directory. Each supported open or
+  synchronous asset load checks the path, size and a 32-bit checksum
+  of up to 64 MiB per file. This detects changes but does not authenticate
+  files. Data files are not embedded. Do not modify them during replay.
+  A missing, oversized or changed asset blocks reconstruction.
 
 A checkpoint includes global memory, every live process's local, private
 and public data, process links, instruction positions, registers, operand
@@ -161,16 +182,21 @@ Rules for processes that do not exist at the destination are skipped.
 
 - Small pauses capture images automatically (under 64 KiB). F7 allows
   images under 4 MiB. The latest 64 captures share a 12 MiB budget for
-  encoded images. Older records can still be viewed without restoration.
+  encoded images and input logs. Older records can still be viewed without restoration.
 - Within one process a fast undo buffer holds 64 statements, 32 numeric
   writes per statement and 128 stack words. Outside that buffer the editor
   can reconstruct up to one million statements. For an uninterrupted stretch
   without a saved pause, step back checks the execution path only.
 - Unrecorded system calls, manual variable edits and exceeding the input
   budget prevent replay past that point. The local undo buffer can still
-  work within a later stretch. External files, graphics, audio, hardware
-  and module internals are outside the VM snapshot. Restoring an earlier
-  checkpoint cannot undo external effects.
+  work within a later stretch. Writes, asynchronous loaders and unlisted
+  module calls stop the candidate before it invokes the operation. Restoring
+  an earlier checkpoint cannot undo effects of the original run.
+
+The desktop release workflow runs `tests/debug_resources.py` with the
+installed compiler and debugger. It checks a delayed restore with a map,
+looping WAV, input, timers and a partially read file, compares both VM
+images, then verifies rejection of changed assets and writable opens.
 
 ### Reviewing recordings
 
