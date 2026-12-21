@@ -164,6 +164,8 @@ class PrgEditor final : public QDialog {
       return;
     }
     p->path = path;
+    if (!p->breakpoints.isEmpty())
+      p->updatePoints();
     p->filename = QFileInfo(path).fileName();
     p->document()->setModified(false);
     updateStatus();

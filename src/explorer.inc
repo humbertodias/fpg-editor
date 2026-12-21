@@ -247,8 +247,16 @@ void BennuPanel::applyPath(QString from, QString to) {
   if (inside(entry))
     entry = to + entry.mid(from.size());
   for (auto &path : paths)
-    if (inside(path))
-      path = to.isEmpty() ? QString() : to + path.mid(from.size());
+    if (inside(path)) {
+      auto next = to.isEmpty() ? QString() : to + path.mid(from.size());
+      if (isSource(path)) {
+        auto points = readPoints(path);
+        if (!next.isEmpty())
+          writePoints(next, points);
+        writePoints(path, {});
+      }
+      path = next;
+    }
   paths.removeAll(QString());
   paths.sort();
   for (int i = tabs->count() - 1; i >= 0; --i) {

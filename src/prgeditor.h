@@ -25,7 +25,13 @@ public:
                   QTextDocument::FindFlags flags);
   void toggleComment();
   void complete();
-  QList<QTextCursor> breakpoints;
+  struct Breakpoint {
+    QTextCursor cursor;
+    QString condition;
+  };
+  QList<Breakpoint> breakpoints;
+  std::function<void()> pointsChanged, editCondition;
+  void updatePoints();
   void toggleBreakpoint(QTextCursor);
   void paintNumbers(QPaintEvent *event);
   QString lineEnding() const;

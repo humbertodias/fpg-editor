@@ -244,7 +244,7 @@ void BennuPanel::remap(QString from, QString to) {
 void BennuPanel::symbolCommand(QString command) {
   if (command == "Debug / Continue") {
     if (paused)
-      resume(false);
+      resume('c');
     else if (!active) {
       debugging = true;
       start(true);
@@ -254,7 +254,18 @@ void BennuPanel::symbolCommand(QString command) {
     return;
   }
   if (command == "Step into")
-    return resume(true);
+    return resume('s');
+  if (command == "Step over")
+    return resume('o');
+  if (command == "Step out")
+    return resume('u');
+  if (command == "Watches")
+    return watchDialog();
+  if (command == "Breakpoint condition") {
+    if (auto p = dynamic_cast<PrgPage *>(tabs->currentWidget()))
+      conditionDialog(p);
+    return;
+  }
   if (command == "Toggle breakpoint") {
     if (auto p = dynamic_cast<PrgPage *>(tabs->currentWidget()))
       p->toggleBreakpoint(p->textCursor());
@@ -379,11 +390,19 @@ void BennuPanel::symbolCommand(QString command) {
 }
 namespace {
 const QList<QPair<QString, QString>> codeActions = {
-    {"Go to definition", "F12"},      {"Back", "Alt+Left"},
-    {"Symbols", "Ctrl+Shift+P"},      {"Find in project", "Ctrl+Shift+F"},
-    {"Find references", "Shift+F12"}, {"Rename symbol", "F2"},
-    {"Debug / Continue", "F5"},       {"Step into", "F8"},
-    {"Toggle breakpoint", "Ctrl+B"}};
+    {"Go to definition", "F12"},
+    {"Back", "Alt+Left"},
+    {"Symbols", "Ctrl+Shift+P"},
+    {"Find in project", "Ctrl+Shift+F"},
+    {"Find references", "Shift+F12"},
+    {"Rename symbol", "F2"},
+    {"Debug / Continue", "F5"},
+    {"Step into", "F8"},
+    {"Toggle breakpoint", "Ctrl+B"},
+    {"Breakpoint condition", "Ctrl+Shift+B"},
+    {"Step over", "F10"},
+    {"Step out", "Shift+F8"},
+    {"Watches", "Alt+Shift+W"}};
 }
 void BennuPanel::initNavigation() {
   for (auto pair : codeActions) {
@@ -402,6 +421,7 @@ QMenu *BennuPanel::codeMenu(QWidget *parent) {
   return menu;
 }
 void BennuPanel::attachCode(PrgPage *page) {
+  trackPoints(page);
   page->goToDefinition = [this] { symbolCommand("Go to definition"); };
   page->contextWords = [this, page] {
     refreshIndex();

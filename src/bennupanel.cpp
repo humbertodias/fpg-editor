@@ -111,7 +111,7 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
 void BennuPanel::controls(bool busy) {
   active = busy;
   if (!busy) {
-    debugging = paused = false;
+    debugging = paused = hit = false;
     inspector->hide();
     console->show();
   }

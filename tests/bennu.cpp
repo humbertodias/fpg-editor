@@ -1,4 +1,5 @@
 #include "bennupanel.h"
+#include "debugexpression.h"
 #include <QtTest>
 #include <iostream>
 #define CHECK(x)                                                               \
@@ -23,6 +24,18 @@ int main(int argc, char **argv) {
   tabs->addTab(page, page->filename);
   auto panel = new BennuPanel(tabs, &parent);
   auto console = panel->findChild<QPlainTextEdit *>("console");
+  QHash<QString, QString> snapshot = {{"TEAM[1].SCORES[2]", "40"}, {"I", "1"}};
+  CHECK(Bennu::DebugExpression(snapshot, "team[i].scores[1+1] + 2")
+            .evaluate()
+            .toDouble() == 42);
+  CHECK(!Bennu::DebugExpression(snapshot, "i / 0").evaluate().isValid());
+  CHECK(Bennu::DebugExpression(snapshot, "i >= 1 && (i + 3) * 2 == 8")
+            .evaluate()
+            .toBool());
+  CHECK(!Bennu::DebugExpression(snapshot, "i = 3").evaluate().isValid());
+  CHECK(!Bennu::DebugExpression(snapshot, "team[2].scores[0]")
+             .evaluate()
+             .isValid());
   auto start = [&](bool run) {
     panel->start(run);
     return QTest::qWaitFor([&] { return !panel->busy(); }, 10000);
@@ -115,6 +128,58 @@ int main(int argc, char **argv) {
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(command("Debug / Continue") && pause(14));
+    CHECK(command("Step into") && pause(10));
+    CHECK(command("Step over") && pause(11));
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    CHECK(command("Debug / Continue") && pause(14));
+    CHECK(command("Step into") && pause(10));
+    CHECK(command("Step into") && pause(5));
+    CHECK(command("Step out") && pause(11));
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+
+    page->breakpoints.clear();
+    QFile sample(QFINDTESTDATA("../samples/inspect.prg"));
+    CHECK(sample.open(QIODevice::ReadOnly));
+    page->setPlainText(QString::fromUtf8(sample.readAll()));
+    panel->attachCode(page);
+    page->setTextCursor(QTextCursor(page->document()->findBlockByNumber(12)));
+    auto submit = [&](QString text) {
+      for (auto d : parent.findChildren<QInputDialog *>()) {
+        if (!d->isHidden()) {
+          d->setTextValue(text);
+          d->accept();
+          return true;
+        }
+      }
+      return false;
+    };
+    CHECK(command("Breakpoint condition") && submit("rounds == 2"));
+    PrgPage reopened;
+    reopened.path = page->path;
+    reopened.setPlainText(page->toPlainText());
+    panel->attachCode(&reopened);
+    CHECK(reopened.breakpoints.size() == 1 &&
+          reopened.breakpoints.first().condition == "rounds == 2");
+    QString watch = "team[1].scores[2] + rounds";
+    CHECK(command("Watches") && submit(watch));
+    CHECK(command("Debug / Continue") && pause(11));
+    CHECK(command("Debug / Continue") && pause(13));
+    CHECK(vars->topLevelItem(0)->text(1) == "12");
+    auto leaves = vars->findItems("[2]", Qt::MatchExactly | Qt::MatchRecursive);
+    leaves.removeIf([](auto item) {
+      return !item->data(0, Qt::UserRole).toString().startsWith("TEAM[");
+    });
+    CHECK(leaves.size() == 2);
+    vars->itemDoubleClicked(leaves.last(), 1);
+    CHECK(submit("40"));
+    CHECK(pause(13));
+    CHECK(vars->topLevelItem(0)->text(1) == "42");
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    CHECK(console->toPlainText().contains("42"));
+    CHECK(command("Debug / Continue") && pause(11));
     panel->stop();
     CHECK(!panel->busy() && stack->parentWidget()->isHidden());
   }

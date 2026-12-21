@@ -38,6 +38,11 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Import ZIP").click()
     picker.value.set_files(archive)
     page.wait_for_timeout(1000)
+    click(245,155)
+    def debug_keys():
+        return page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('debug/'))")
+    original=debug_keys()
+    assert len(original)==1, original
     click(72,614)
     shot("rename")
     click(470,332)
@@ -47,6 +52,8 @@ with sync_playwright() as pw:
     page.keyboard.press("Enter")
     page.wait_for_timeout(600)
     shot("renamed")
+    renamed=debug_keys()
+    assert len(renamed)==1 and renamed!=original, renamed
     click(170,614)
     shot("move")
     click(565,330)
@@ -55,6 +62,7 @@ with sync_playwright() as pw:
     click(445,365)
     page.wait_for_timeout(600)
     shot("moved")
+    assert len(debug_keys())==1 and debug_keys()!=renamed
     click(110,178)
     click(65,645)
     shot("confirm")

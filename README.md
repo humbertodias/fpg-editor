@@ -361,17 +361,46 @@ to run to the next breakpoint. **Step into** (F8) follows the next statement
 executed by the scheduler, including calls and switches between processes.
 **Stop** also works while paused. F9 still uses the regular runtime.
 
-Inspect the active process IDs and states, double-click a stack frame to
-navigate to its source, and hover over a variable name to see its scope.
-Values are read-only and reflect the paused instance, including parameters,
-private, public, local and global scalar values. String previews are limited
-to 250 bytes. Arrays, structures and pointers are omitted. The stack follows
-up to 128 live callers. A process that has yielded may have no caller.
+**Step over** (F10) runs to the next statement of the current instance
+or a caller. **Step out** (Shift+F8) waits for a caller to resume. Both
+honor breakpoints inside nested calls. If there is no live caller, stepping
+out runs until a breakpoint or program exit. The runtime follows up to
+128 live callers. Double-click a stack frame to navigate to its source.
 
-Breakpoints belong to open tabs and are sent on resume. Use lines with
-executable statements. Keep desktop includes open and saved for navigation
-and breakpoints. In web projects the editor can open included sources on
-pause. Restart debugging after editing code to refresh the compiled program.
+Right-click a line number or select **Breakpoint condition** (Ctrl+Shift+B)
+to set a condition. Purple dots indicate conditional breakpoints. An empty
+condition restores a normal breakpoint. Conditions apply when running to a
+breakpoint. An explicit step or initial stop always shows its destination.
+An invalid condition pauses execution and displays the failed expression.
+Conditions are evaluated in the editor, so frequently hit conditional
+breakpoints can slow down execution.
+
+Desktop uses QSettings keyed by file path. Keep desktop includes open and
+saved. Browser projects use localStorage keyed by project folder name
+and relative path, including closed sources. Standalone browser files use
+their filename. Projects with identical folder names share these settings
+on the same origin. Changes to breakpoints take effect on resume. Restart
+debugging after source edits.
+
+Expand arrays and structures under **Variables**. Hover over a name for
+its scope. Double-click a private, public or global scalar to change the
+running program, including a parameter, array element or structure field.
+Enter a literal value, with no quotes for strings. Local process fields are
+read-only. Pointers are omitted. Inspection is bounded to 2,048 nodes per
+scope, 16 levels of nesting and 250 bytes per string preview or edit.
+
+Use **Watches** to edit one expression per line. Results in blue update on
+each pause and variable edit. A question mark indicates an unavailable
+value or invalid expression. Watches and conditions use the same read-only
+expression subset, with case-insensitive names, optional scope qualifiers,
+field access, indexing, parentheses, double-quoted strings, numeric
+arithmetic, comparisons, `!`, `&&` and `||`. Function calls and assignments
+are unsupported. Expressions are limited to 512 characters.
+
+Try `samples/inspect.prg`. Set a breakpoint on the `say` line with condition
+`rounds == 2` and watch `team[1].scores[2] + rounds`. Start with F5 and
+continue with F5. Change `team[1].scores[2]` from 10 to 40. The watch should
+change from 12 to 42 before execution resumes.
 
 #### Building the optional debug runtime
 

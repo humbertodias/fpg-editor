@@ -59,8 +59,8 @@ export function launch(request, emit) {
     if (!stopped && frame && request.debug) {
       editor=focusedElement();
       frame.contentWindow.debugInput=command;
-      frame.style.visibility='visible';
-      if (command.startsWith('c')) frame.contentWindow.Module.canvas.focus();
+      if (!command.startsWith('e')) frame.style.visibility='visible';
+      if (command.startsWith('c') || command.startsWith('r')) frame.contentWindow.Module.canvas.focus();
     }
   };
   return cleanup;
