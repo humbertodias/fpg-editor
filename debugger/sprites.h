@@ -118,3 +118,26 @@ void editor_sprite(INSTANCE *i, unsigned pid) {
          LOCINT32(librender, i, COORDZ), box.x, box.y, box.x2, box.y2,
          LOCINT32(librender, i, CTYPE), LOCINT32(librender, i, ANGLE));
 }
+
+// Compare renderer inputs at PRG statement boundaries. Keep plain values only:
+// a process or its map can disappear before the next statement.
+int editor_pose_changed(INSTANCE *i, unsigned pid, unsigned slot) {
+  enum { fields = XGRAPH - CTYPE + 1 };
+  static struct Pose {
+    unsigned pid;
+    int values[fields];
+  } previous[512];
+  if (slot >= 512 || !i->locdata || librender_locals_fixup[GRAPHID].size <= 0)
+    return 0;
+  struct Pose current = {pid, {0}};
+  for (int k = CTYPE; k <= XGRAPH; ++k)
+    if (librender_locals_fixup[k].size == 4)
+      current.values[k - CTYPE] = LOCINT32(librender, i, k);
+  if (previous[slot].pid == pid &&
+      !memcmp(current.values, previous[slot].values, sizeof current.values))
+    return 0;
+  int changed =
+      current.values[GRAPHID - CTYPE] || previous[slot].values[GRAPHID - CTYPE];
+  previous[slot] = current;
+  return changed;
+}

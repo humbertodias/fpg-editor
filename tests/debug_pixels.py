@@ -61,6 +61,19 @@ with tempfile.TemporaryDirectory() as folder:
             assert field(scene, "VHIT")[2:] == ["101", "80"]
     print("Pixel contacts match COLLISION for sparse masks and separated sprites")
 
+    # Touch and separate without a FRAME between the two assignments.
+    end = source.splitlines().index("    x = 201;")+1
+    trace = run_debug(runtime, work, env, f"c!0,0~\nc!0,0~\t{end}:main.prg\t\n")
+    assert trace.count("@dbg\tVSTOP\t") == 1, trace[-500:]
+    before, after = trace.split("@dbg\tVSTOP\t")
+    entry = before.rsplit("@dbg\tVPOSE\t", 1)[1]
+    leave = after.rsplit("@dbg\tVPOSE\t", 1)[1]
+    assert field(entry, "VHIT")[2:] == ["101", "80"]
+    assert entry.split("\t")[0] == leave.split("\t")[0]
+    assert "@dbg\tVHIT\t" not in leave
+    assert "@dbg\tVFRAME\t" not in after
+    print("Intra-frame entry, filtered breakpoint and separation passed")
+
     # At 120 FPS a single-frame contact is shorter than the UI refresh.
     game = source[:source.index("    result = collision")] + """    x = 101;
     frame;

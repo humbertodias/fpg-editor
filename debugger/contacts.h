@@ -1,10 +1,13 @@
-// Frame boundaries, not debugger refreshes, advance contact lifetimes.
+// Only recorded scene transitions advance contact lifetimes.
+static int track_motion;
+static unsigned pose_index;
 static unsigned visual_frame, break_a, break_b, hit_a, hit_b;
 static int contact_break, frame_step, frame_pending, scanning_frame;
 static uint64_t pairs[2][512];
 static unsigned pair_counts[2], bank;
 
 static void visual_arm(const char *command) {
+  track_motion = memchr(command, '~', strcspn(command, "\t\r\n")) != NULL;
   frame_step = command[0] == 'n';
   contact_break = command[1] == '!';
   break_a = break_b = 0;

@@ -77,6 +77,8 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       puts("@dbg\tM");
       step = 1;
     }
+    if (!arrived)
+      visual_statement();
     if (visual_stop())
       step = 1;
     if (editor_changes())

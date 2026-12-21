@@ -38,7 +38,10 @@ begin
     y = 100;
     z = -5;
     obstacle();
+    frame;
     loop
+        x = 70;
+        x = 160;
         angle += 1000;
         frame;
     end
@@ -65,18 +68,19 @@ end
         page.keyboard.press("F5")
         page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length===2")
         page.wait_for_timeout(300)
+        page.mouse.click(384, 113)  # Allow stepping through re-entry
         page.mouse.click(280, 113)  # Next frame
         page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length===3")
         stops = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSTOP\t'))")
         hit, step = [list(map(int, s.split("\t")[2:])) for s in stops]
         assert hit[1] and hit[2] and step == [hit[0]+1, 0, 0], stops
         page.wait_for_timeout(300)
-        page.mouse.click(384, 113)
     page.keyboard.press("F5")
     page.wait_for_function(r"events.filter(s=>s.startsWith('@dbg\tPERF\t')).length>=4")
     page.wait_for_timeout(500)
     page.screenshot(path=prefix + "-live.png")
     if visual:
+        assert page.evaluate(r"events.some(s=>s.startsWith('@dbg\tVPOSE\t'))")
         counts = page.evaluate(r"""() => ['VFAST','VHIT','PERF'].map(
             tag => events.filter(s=>s.split('\t')[1]===tag).length)""")
         print("Scene updates, contacts, profiler samples", counts)
@@ -100,11 +104,14 @@ end
                            arg=4 if visual else 2)
     if visual:
         page.wait_for_timeout(300)
-        page.mouse.click(310, 382)
+        page.mouse.click(310, 358)
         page.wait_for_timeout(300)
-        page.mouse.click(77, 445)
+        page.mouse.click(77, 438)
         page.wait_for_timeout(300)
         page.screenshot(path="build-tools/visual-history.png")
+        page.mouse.click(654, 503)
+        page.wait_for_timeout(450)
+        page.screenshot(path="build-tools/visual-replay.png")
     player.wait_for(state="hidden")
     assert not errors, errors
     browser.close()

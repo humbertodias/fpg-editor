@@ -105,7 +105,9 @@ static void editor_scene(int full) {
   } else {
     puts("@dbg\tVFAST");
   }
-  if (scanning_frame)
+  if (scanning_frame == 2)
+    printf("@dbg\tVPOSE\t%u\t%u\n", visual_frame, ++pose_index);
+  else if (scanning_frame)
     printf("@dbg\tVFRAME\t%u\n", visual_frame);
   unsigned count = 0;
   INSTANCE *i = first_instance;
@@ -162,17 +164,38 @@ static void profile_tick(void) {
     profile_sample(0);
   }
 }
+extern int editor_pose_changed(INSTANCE *, unsigned, unsigned);
+static int visual_changed(void) {
+  static unsigned previous;
+  unsigned count = 0;
+  int changed = 0;
+  for (INSTANCE *i = first_instance; i && count < 512; i = i->next, ++count)
+    changed |= editor_pose_changed(i, LOCDWORD(i, PROCESS_ID), count);
+  changed |= previous > count;
+  previous = count;
+  return changed;
+}
+static void capture_transition(int kind) {
+  bank = !bank;
+  pair_counts[bank] = 0;
+  scanning_frame = kind;
+  editor_scene(0);
+  scanning_frame = 0;
+}
+static void visual_statement(void) {
+  if (track_motion && !profile_waiting && visual_changed())
+    capture_transition(2);
+}
 static void profile_frame(void) {
   if (!profiling || profile_waiting)
     return;
   profile_frames++;
   // Even a one-frame contact must survive UI throttling.
   ++visual_frame;
-  bank = !bank;
-  pair_counts[bank] = 0;
-  scanning_frame = 1;
-  editor_scene(0);
-  scanning_frame = 0;
+  pose_index = 0;
+  if (track_motion)
+    visual_changed();
+  capture_transition(1);
   if (frame_step)
     frame_pending = 1;
   fflush(stdout);

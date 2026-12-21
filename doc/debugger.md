@@ -480,25 +480,42 @@ The panel keeps the last sample until a new debug run starts.
 1. Pause with F6. Enable **Break on contact**. Leave both fields at
    **Any PID** for all pairs, specify one process to follow it, or enter
    both PIDs in either order. Settings take effect when you resume.
-2. Press F5. A new pixel contact pauses at the first debuggable statement
-   after the frame. The stop reason shows the frame and both PIDs.
+2. Resume with F5 while the visual debugger is visible or a contact
+   breakpoint is armed. The runtime compares sprite transforms at PRG
+   statement boundaries, including before the first FRAME. A change triggers
+   a pixel scan. If two sprites touch and separate in consecutive statements,
+   both states can be recorded within the same frame. A new contact pauses
+   at the next debuggable statement and reports the frame and PIDs.
    A sustained overlap triggers once until the pair separates and rejoins.
-3. While paused, **Next frame** runs the game to the first debuggable
-   statement after the next completed frame. Other breakpoints can interrupt
-   the advance. A program without FRAME needs a manual pause.
-4. Open **Contact history** and select a row to inspect the captured
-   geometry, PIDs and first shared pixel. Each pair has one row per frame
-   of contact. Use **Frame** to browse adjacent frames and **Live** to
-   follow the game again. Browsing leaves VM execution and variables alone.
-   To keep a frame available, pause the game before browsing.
+3. **Next frame** runs to the first debuggable statement after the next
+   completed frame. Other breakpoints can interrupt the advance. Disable
+   **Break on contact** before advancing through repeated collisions.
+4. Open **Contact history**. Each row identifies a sample, frame, PID pair
+   and first shared pixel. For example, frame 12+3 is the third recorded
+   change after 12 completed frames. Select a row to freeze the review
+   timeline. Use **Sample** to inspect adjacent positions, including
+   samples with no contact. **Live** returns to the running scene.
 
-History retains up to 120 frames or 12,000 sprite, contact and audio rows,
-whichever comes first. The table shows the latest 512 contacts. Frame
-numbers count completed frames in the current debug run. Map previews
-use the latest thumbnail available at capture time. A one-frame contact
-is recorded even between panel refreshes. Movement that begins and ends
-inside a single frame without contact at a frame boundary is outside
-this scan. Per-frame inspection adds overhead in busy scenes.
+### Sprite trails and contact replay
+
+**Trails** connects successive screen positions over the last 48 samples.
+Select a sprite to isolate its path. The layer selector also filters trails.
+Lines connect observed positions and do not imply collisions along a segment.
+
+**Replay contacts** plays the retained scene samples from the selection or,
+from Live, just before the earliest retained contact. Choose 2, 5, 10 or 20
+samples per second. Pause, inspect a sample and resume as needed. The
+contact table highlights the active sample. Review uses a frozen copy of
+the timeline while live capture continues. Playback leaves the VM, variables
+and sound mixer untouched. Audio rows show recorded channel state.
+
+The rolling history keeps up to 120 frames, 480 samples or 12,000 sprite,
+contact and audio rows, whichever limit is reached first. The table shows
+the latest 512 contact rows. Map previews reuse the latest thumbnail.
+Statement-level tracking adds overhead in busy scenes. To return to
+frame-only capture, clear **Break on contact**, close the visual debugger
+and resume. Changes entirely inside one statement or native call, and
+pixel edits without a transform change, can escape intra-frame detection.
 
 ### Redraws during replay
 
