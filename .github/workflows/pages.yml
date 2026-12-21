@@ -35,14 +35,16 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libgl1 libegl1 libxkbcommon0
+          sudo apt-get install -y ninja-build libgl1 libegl1 libxkbcommon0 libglib2.0-0t64
           python3 -m venv build-tools/env
           build-tools/env/bin/pip install aqtinstall==3.3.0
 
       - name: Install Qt and Emscripten
         working-directory: build-tools
         run: |
-          env/bin/aqt install-qt linux desktop 6.12.1 linux_gcc_64 --archives qtbase
+          env/bin/aqt install-qt linux desktop 6.12.1 linux_gcc_64 --archives qtbase icu
+          export LD_LIBRARY_PATH="$QT_HOST_PATH/lib:${LD_LIBRARY_PATH:-}"
+          "$QT_HOST_PATH/libexec/rcc" --version
           env/bin/aqt install-qt all_os wasm 6.12.1 wasm_singlethread --archives qtbase
           git clone --depth 1 https://github.com/emscripten-core/emsdk.git
           ./emsdk/emsdk install 5.0.5
@@ -56,7 +58,9 @@ jobs:
           test -s "$BENNUGD_WEB_DIR/bgdc.wasm"
 
       - name: Build Qt WebAssembly
-        run: ./scripts/build-qt-web.sh
+        run: |
+          export LD_LIBRARY_PATH="$QT_HOST_PATH/lib:${LD_LIBRARY_PATH:-}"
+          ./scripts/build-qt-web.sh
 
       - name: Stage the static site
         working-directory: build-qt-web

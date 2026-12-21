@@ -51,7 +51,7 @@ jobs:
         with:
           version: '6.12.1'
           arch: ${{ matrix.arch }}
-          archives: qtbase
+          archives: ${{ runner.os == 'Linux' && 'qtbase icu' || 'qtbase' }}
           aqtversion: '==3.3.0'
 
       - name: Configure and build
