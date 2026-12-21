@@ -118,10 +118,17 @@ void BennuPanel::controls(bool busy) {
   if (busy && debugging) {
     hits.clear();
     armed.clear();
-    nextStatement=true;
+    nextStatement = true;
     loadWatches();
+    QString program = source ? source->filename : QString();
+#ifdef Q_OS_WASM
+    if (!entry.isEmpty())
+      program = entry;
+#endif
+    session.begin(program, watches);
   }
   if (!busy) {
+    session.end("stopped");
     debugging = paused = hit = false;
     destination = nullptr;
     reason.clear();
@@ -184,6 +191,8 @@ void BennuPanel::log(QString text) {
     return;
   if (text.size() > 8192)
     text = text.left(8192) + "…";
+  if (session.recording && running && !text.startsWith("$ "))
+    session.add("output", {{"detail", text}});
   auto m = diagnostic.match(text);
   QTextCharFormat f;
   if (m.hasMatch()) {
@@ -205,6 +214,11 @@ void BennuPanel::finish(int code) {
   if (!running && code != 0)
     log(loc("Compilation failed."));
   log(loc("Exit code: %1").arg(code));
+  if (session.recording) {
+    session.metadata["exitCode"] = code;
+    session.add("exit", {{"code", code}});
+    session.end(code ? "failed" : "completed");
+  }
   controls(false);
 }
 void BennuPanel::compiled(QByteArray result) {

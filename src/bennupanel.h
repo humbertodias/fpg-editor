@@ -1,4 +1,5 @@
 #pragma once
+#include "debugsession.h"
 #include "prgeditor.h"
 #include "prgindex.h"
 
@@ -22,6 +23,10 @@ private:
   bool debugging = false, paused = false;
   QWidget *inspector;
   QTreeWidget *stack, *processes, *variables;
+  Bennu::DebugSession session;
+  void historyDialog();
+  void exportSession();
+  void recordPause();
   void initDebugger();
   void selectContext(QTreeWidget *, QTreeWidgetItem *);
   void dataBreakpoint(QTreeWidgetItem *);

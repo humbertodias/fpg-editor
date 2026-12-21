@@ -1,0 +1,86 @@
+#pragma once
+#include <QtCore>
+
+namespace Bennu {
+// An independent copy of the last debug run. Never retain live interpreter
+// pointers or editor widgets in historical records.
+struct DebugSession {
+  static constexpr int capacity = 4096;
+  QQueue<QJsonObject> events;
+  QJsonObject metadata;
+  QElapsedTimer clock;
+  qint64 sequence = 0;
+  bool recording = false;
+  QString program;
+
+  void begin(QString source, QStringList watches) {
+    program = source;
+    sequence = 0;
+    events.clear();
+    clock.start();
+    recording = true;
+    metadata = {{"format", "fpg-editor.bennugd.debug"},
+                {"version", 1},
+                {"program", program},
+                {"startedUtc",
+                 QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                {"status", "running"},
+                {"watches", QJsonArray::fromStringList(watches)},
+                {"traceGaps", 0},
+                {"variableLimitReached", false}};
+  }
+  void add(QString kind, QJsonObject event = {}) {
+    if (!recording)
+      return;
+    event["seq"] = ++sequence;
+    event["ms"] = clock.elapsed();
+    event["kind"] = kind;
+    if (kind == "gap")
+      metadata["traceGaps"] = metadata.value("traceGaps").toInt() + 1;
+    if (kind == "limit")
+      metadata["variableLimitReached"] = true;
+    if (events.size() >= capacity)
+      events.dequeue();
+    events.enqueue(event);
+  }
+  void end(QString status) {
+    if (!recording)
+      return;
+    add(status);
+    recording = false;
+    metadata["status"] = status;
+    metadata["durationMs"] = clock.elapsed();
+  }
+  void trace(const QStringList &fields) {
+    auto kind = fields.value(2);
+    QJsonObject e{{"pid", fields.value(3).toInt()},
+                  {"process", fields.value(4)}};
+    if (fields.value(6).toInt() > 0) {
+      e["file"] = fields.value(5);
+      e["line"] = fields.value(6).toInt();
+    }
+    if (kind == "created" || kind == "observed")
+      e["parentPid"] = fields.value(7).toInt();
+    if (kind == "change" || kind == "edit") {
+      e["ownerPid"] = fields.value(7).toInt();
+      e["variable"] = fields.value(8);
+    }
+    if (kind == "change" || kind == "edit" || kind == "state") {
+      e["before"] = fields.value(9);
+      e["after"] = fields.value(10);
+    }
+    add(kind, e);
+  }
+  QByteArray json() const {
+    if (metadata.isEmpty())
+      return {};
+    auto result = metadata;
+    result["droppedEvents"] = sequence - events.size();
+    QJsonArray array;
+    for (const auto &event : events)
+      array.append(event);
+    result["events"] = array;
+    return QJsonDocument(result).toJson();
+  }
+};
+} // namespace Bennu

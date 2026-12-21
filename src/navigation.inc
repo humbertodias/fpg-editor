@@ -253,6 +253,10 @@ void BennuPanel::symbolCommand(QString command) {
     }
     return;
   }
+  if (command == "Execution history")
+    return historyDialog();
+  if (command == "Export session")
+    return exportSession();
   if (command == "Breakpoints")
     return managePoints();
   if (command == "Edit breakpoint")
@@ -417,6 +421,8 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Data breakpoint", "Alt+F9"},
     {"Breakpoints", "Alt+Shift+B"},
     {"Edit breakpoint", "Alt+B"},
+    {"Execution history", "Alt+Shift+H"},
+    {"Export session", "Alt+Shift+E"},
     {"Watches", "Alt+Shift+W"}};
 }
 void BennuPanel::initNavigation() {

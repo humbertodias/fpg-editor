@@ -36,6 +36,16 @@ int main(int argc, char **argv) {
   CHECK(!Bennu::DebugExpression(snapshot, "team[2].scores[0]")
              .evaluate()
              .isValid());
+  Bennu::DebugSession bounded;
+  bounded.begin("demo.prg", {});
+  for (int i = 0; i < Bennu::DebugSession::capacity + 2; i++)
+    bounded.add("statement");
+  bounded.add("gap");
+  bounded.end("stopped");
+  auto json = QJsonDocument::fromJson(bounded.json()).object();
+  CHECK(json["droppedEvents"].toInt() == 4 && json["traceGaps"].toInt() == 1);
+  CHECK(json["status"] == "stopped" &&
+        json["events"].toArray().size() == Bennu::DebugSession::capacity);
   auto start = [&](bool run) {
     panel->start(run);
     return QTest::qWaitFor([&] { return !panel->busy(); }, 10000);
@@ -155,6 +165,26 @@ int main(int argc, char **argv) {
         5000));
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    CHECK(command("Execution history"));
+    auto history = parent.findChild<QTreeWidget *>("Execution history");
+    auto changes = parent.findChild<QTreeWidget *>("Variable changes");
+    auto timeline = parent.findChild<QTreeWidget *>("Process timeline");
+    CHECK(history && changes && timeline);
+    CHECK(timeline->findItems("Created", Qt::MatchExactly, 4).size() == 3);
+    CHECK(timeline->findItems("Ended", Qt::MatchExactly, 4).size() == 3);
+    auto delta =
+        changes->findItems("private.RESULT", Qt::MatchExactly, 4).value(0);
+    CHECK(delta && delta->text(5) == "0" && delta->text(6) == "42");
+    CHECK(delta->text(2).startsWith("SHOW_SCORE") &&
+          delta->text(3).endsWith(":10"));
+    auto dialog = qobject_cast<QDialog *>(history->window());
+    CHECK(dialog &&
+          dialog->findChild<QGraphicsView *>()->scene()->items().size() > 3);
+    dialog->findChild<QLineEdit *>()->setText("private.RESULT");
+    CHECK(changes->topLevelItemCount() == 1);
+    changes->itemActivated(changes->topLevelItem(0), 0);
+    CHECK(page->textCursor().blockNumber() == 9);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     CHECK(command("Debug / Continue") && pause(14));
     CHECK(command("Step into") && pause(10));
     CHECK(command("Step over") && pause(11));
@@ -226,6 +256,14 @@ int main(int argc, char **argv) {
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(console->toPlainText().contains("42"));
+    CHECK(command("Execution history"));
+    auto edits = parent.findChild<QTreeWidget *>("Variable changes");
+    CHECK(edits);
+    auto changed =
+        edits->findItems("global.TEAM[1].SCORES[2]", Qt::MatchExactly, 4);
+    CHECK(changed.size() == 2 && changed.last()->text(5) == "10" &&
+          changed.last()->text(6) == "40");
+    edits->window()->close();
     auto openWatch = [&]() -> QInputDialog * {
       if (!command("Watches"))
         return nullptr;

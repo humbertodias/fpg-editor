@@ -1,5 +1,6 @@
 #include "debugcontext.inc"
 #include "debugexpression.h"
+#include "debughistory.inc"
 #include "debugmanager.inc"
 #include "debugpoints.inc"
 #include "debugwatch.inc"
@@ -111,6 +112,10 @@ bool BennuPanel::debugEvent(const QString &text) {
     return false;
   auto fields = text.split('\t');
   auto type = fields.value(1);
+  if (type == "T") {
+    session.trace(fields);
+    return true;
+  }
   if (type == "C") {
     currentId = fields.value(2);
     rootId = fields.value(3);
@@ -177,7 +182,8 @@ bool BennuPanel::debugEvent(const QString &text) {
   else if (type == "E") {
     paused = true;
     run->setEnabled(false);
-    if (std::exchange(nextStatement, false)) {
+    bool newStop = std::exchange(nextStatement, false);
+    if (newStop) {
       if (armed.isEmpty() && !hit)
         armPoints('s');
       bool lineHit = std::exchange(hit, false);
@@ -208,6 +214,8 @@ bool BennuPanel::debugEvent(const QString &text) {
       if (auto node = groups.value(prefix))
         node->setExpanded(true);
     updateWatches();
+    if (newStop)
+      recordPause();
     debugLocation(stopPath, stopLine);
     console->hide();
     inspector->show();

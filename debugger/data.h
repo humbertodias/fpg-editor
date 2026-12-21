@@ -19,7 +19,10 @@ static void editor_remove_point(unsigned index) {
 }
 
 // Drop addresses before BennuGD releases instance storage or reuses a PID.
+static void trace_created(INSTANCE *);
+static void trace_destroyed(INSTANCE *);
 static void editor_destroy(INSTANCE *instance) {
+  trace_destroyed(instance);
   unsigned id = LOCDWORD(instance, PROCESS_ID);
   locations[id & 65535] = 0;
   for (unsigned j = point_count; j > 0; --j)
@@ -41,6 +44,16 @@ static void editor_register(void) {
     instance_destroy_hook_allocated = capacity;
   }
   instance_destroy_hook_list[instance_destroy_hook_count++] = editor_destroy;
+  if (instance_create_hook_count >= instance_create_hook_allocated) {
+    int capacity = instance_create_hook_count + 1;
+    INSTANCE_HOOK *hooks =
+        realloc(instance_create_hook_list, capacity * sizeof(*hooks));
+    if (!hooks)
+      exit(1);
+    instance_create_hook_list = hooks;
+    instance_create_hook_allocated = capacity;
+  }
+  instance_create_hook_list[instance_create_hook_count++] = trace_created;
   registered = 1;
 }
 

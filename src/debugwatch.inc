@@ -42,6 +42,8 @@ void BennuPanel::watchDialog() {
         settings["expressions"] = QJsonArray::fromStringList(watches);
       writeDebugSettings(watchProject, settings);
     }
+    if (session.recording)
+      session.metadata["watches"] = QJsonArray::fromStringList(watches);
     if (paused)
       updateWatches();
   });

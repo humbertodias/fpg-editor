@@ -396,6 +396,51 @@ are tracked across processes. Other values are bound to one instance and
 removed when it exits. Rebuild both debug runtimes after updating the
 debugger protocol.
 
+#### Reviewing and exporting a debug session
+
+Rebuild the optional debug runtime below to enable tracing between stops.
+Use **Code tools → Execution history** (Alt+Shift+H) during a pause or
+after a run. The dialog shows the current recording when opened. Search
+for a file, variable or value, or select a process. Double-click an event
+with a source location to visit that line. Reviewing history does not
+rewind the program or change the live debugger context.
+
+- **Execution history** lists statements, process events, pauses, console
+  output and changes in sequence order. The ms column measures elapsed
+  time at the editor when each event arrives, including compilation,
+  pauses and transport delays. Use the sequence numbers for ordering.
+- **Variable changes** shows the previous and new values at statement
+  boundaries. In the complete history, **Edit value** distinguishes
+  debugger edits from program changes. Changes are attributed to the
+  previous observed statement, or to the owning caller on a return.
+  Writes that cancel out between observations are invisible.
+- **Process timeline** uses one lane per instance and event numbers on
+  the horizontal axis. Blue bars show scheduling, green points mark
+  creation, amber marks pauses and red marks termination. Dashed lines
+  indicate trace gaps. Filtering keeps the original sequence positions.
+  The table below includes observed state transitions. The chart is
+  useful for understanding execution order, not measuring CPU usage.
+
+**Export session** (Alt+Shift+E) saves the full retained history to
+`<program>.debug.json` regardless of the current filters. The versioned
+JSON includes the program name, UTC start, session status, exit code
+when available, watches, ordered events, and stack frames and evaluated
+watches at pauses. Inspect the file before sharing it. Paths, console
+output, expressions and variable values can contain sensitive data.
+The editor keeps just the latest debug session in memory until the
+next debug run or the editor closes. A regular F9 run preserves it.
+
+The editor keeps up to 4,096 recent events and reports older evictions
+in `droppedEvents`. To keep tight loops responsive, the runtime allows
+a burst of 512 trace events, replenishes up to 128 events per second
+after exhaustion, and restores the burst on manual resume. The history
+marks gaps and the export includes `traceGaps`. Change tracking covers
+up to 1,024 scalar locations across live instances and globals, including
+array elements and structure fields. The export flags saturation with
+`variableLimitReached`. String comparisons use the same bounded preview
+as the variables panel. Force-stopping a program can leave processes
+without an end event.
+
 #### Managing line breakpoints and logpoints
 
 Open **Code tools → Breakpoints** (Alt+Shift+B) to list line breakpoints,
@@ -495,7 +540,9 @@ Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
-Run `build-tools/env/bin/python tests/breakpoints.py` to exercise logpoints,
+Run `build-tools/env/bin/python tests/debug_history.py` to check statement
+order, process lifetimes, variable changes and JSON downloads both during
+a pause and after exit. Run `build-tools/env/bin/python tests/breakpoints.py` to exercise logpoints,
 bulk changes and switching between projects.
 Also run `build-tools/env/bin/python tests/debugger.py`. The test opens
 `samples/navigation`, steps into a nested call, checks three stack frames

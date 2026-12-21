@@ -206,3 +206,22 @@ Go to	Ir para	Ir a	Ves a	Gehe zu	Joan a	Vai a	Ga naar
 Enable all	Ativar todos	Activar todos	Activa-ho tot	Alle aktivieren	Gaitu guztiak	Attiva tutti	Alles inschakelen
 Disable all	Desativar todos	Desactivar todos	Desactiva-ho tot	Alle deaktivieren	Desgaitu guztiak	Disattiva tutti	Alles uitschakelen
 Reset hits	Zerar contadores	Reiniciar contadores	Reinicia els comptadors	Treffer zurücksetzen	Berrezarri kontagailuak	Azzera contatori	Tellers resetten
+Execution history	Histórico de execução	Historial de ejecución	Historial d'execució	Ausführungsverlauf	Exekuzio-historia	Cronologia di esecuzione	Uitvoeringsgeschiedenis
+Variable changes	Alterações de variáveis	Cambios de variables	Canvis de variables	Variablenänderungen	Aldagaien aldaketak	Modifiche alle variabili	Variabelewijzigingen
+Process timeline	Linha do tempo dos processos	Cronología de procesos	Cronologia dels processos	Prozesszeitachse	Prozesuen denbora-lerroa	Cronologia dei processi	Procestijdlijn
+Export session	Exportar sessão	Exportar sesión	Exporta la sessió	Sitzung exportieren	Esportatu saioa	Esporta sessione	Sessie exporteren
+No debug session.	Nenhuma sessão de depuração.	No hay sesión de depuración.	No hi ha cap sessió de depuració.	Keine Debugsitzung.	Ez dago arazketa-saiorik.	Nessuna sessione di debug.	Geen foutopsporingssessie.
+All processes	Todos os processos	Todos los procesos	Tots els processos	Alle Prozesse	Prozesu guztiak	Tutti i processi	Alle processen
+Process	Processo	Proceso	Procés	Prozess	Prozesua	Processo	Proces
+Event	Evento	Evento	Esdeveniment	Ereignis	Gertaera	Evento	Gebeurtenis
+Variable	Variável	Variable	Variable	Variable	Aldagaia	Variabile	Variabele
+Before	Antes	Antes	Abans	Vorher	Aurretik	Prima	Voor
+After	Depois	Después	Després	Nachher	Ondoren	Dopo	Na
+Created	Criado	Creado	Creat	Erstellt	Sortuta	Creato	Aangemaakt
+Observed	Observado	Observado	Observat	Beobachtet	Behatuta	Osservato	Waargenomen
+Ended	Finalizado	Terminado	Finalitzat	Beendet	Amaituta	Terminato	Beëindigd
+State	Estado	Estado	Estat	Zustand	Egoera	Stato	Status
+Completed	Concluído	Completado	Completat	Abgeschlossen	Osatuta	Completato	Voltooid
+Failed	Falhou	Falló	Ha fallat	Fehlgeschlagen	Huts egin du	Non riuscito	Mislukt
+Trace gap	Lacuna no histórico	Hueco en el historial	Buit a l'historial	Lücke im Verlauf	Hutsunea historian	Interruzione nella traccia	Onderbreking in geschiedenis
+Variable limit	Limite de variáveis	Límite de variables	Límit de variables	Variablenlimit	Aldagai-muga	Limite di variabili	Variabelenlimiet

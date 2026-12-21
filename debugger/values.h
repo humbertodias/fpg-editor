@@ -9,7 +9,7 @@ typedef struct {
   const char *target;
   const char *input;
   INSTANCE *instance;
-  int toggle, changed;
+  int toggle, changed, tracing;
   unsigned remaining;
 } Inspection;
 
@@ -111,6 +111,52 @@ static int editor_write(unsigned char *p, unsigned type, const char *input) {
   return 1;
 }
 
+static void editor_format(unsigned kind, const unsigned char *p, char *value) {
+  int n;
+  float f;
+  switch (kind) {
+  case TYPE_FLOAT:
+    memcpy(&f, p, 4);
+    snprintf(value, 256, "%.9g", f);
+    break;
+  case TYPE_STRING: {
+    memcpy(&n, p, 4);
+    const char *s = (const char *)string_get(n);
+    snprintf(value, 256, "\"%.250s\"", s ? s : "");
+    break;
+  }
+  case TYPE_INT:
+    memcpy(&n, p, 4);
+    snprintf(value, 256, "%d", n);
+    break;
+  case TYPE_DWORD:
+    memcpy(&n, p, 4);
+    snprintf(value, 256, "%u", (unsigned)n);
+    break;
+  case TYPE_SBYTE:
+    snprintf(value, 256, "%d", (signed char)*p);
+    break;
+  case TYPE_CHAR:
+  case TYPE_BYTE:
+    snprintf(value, 256, "%u", *p);
+    break;
+  case TYPE_SHORT:
+  case TYPE_WORD: {
+    unsigned short w;
+    memcpy(&w, p, 2);
+    snprintf(value, 256, "%d", kind == TYPE_SHORT ? (short)w : (int)w);
+    break;
+  }
+  default:
+    return;
+  }
+  for (char *q = value; *q; ++q)
+    if ((unsigned char)*q < 32)
+      *q = ' ';
+}
+static void editor_snapshot(INSTANCE *, char *, int, int);
+#include "trace.h"
+
 static void editor_vars(Inspection *, DCB_VAR *, unsigned, unsigned char *,
                         unsigned, const char *, unsigned);
 static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
@@ -143,6 +189,11 @@ static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
   }
   if (editor_size(type, level, depth) > bytes || kind == TYPE_POINTER)
     return;
+  if (view->tracing) {
+    trace_bind(view->instance, view->scope, name, p,
+               editor_size(type, level, depth), kind);
+    return;
+  }
   int selected = view->target && !view->changed && !strcmp(view->target, name);
   if (selected && view->toggle)
     view->changed = 1;
@@ -154,48 +205,8 @@ static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
     editor_point(view->instance, view->scope, name, p,
                  editor_size(type, level, depth), kind,
                  selected && view->toggle);
-  char value[256];
-  int n;
-  float f;
-  switch (kind) {
-  case TYPE_FLOAT:
-    memcpy(&f, p, 4);
-    snprintf(value, sizeof value, "%.9g", f);
-    break;
-  case TYPE_STRING: {
-    memcpy(&n, p, 4);
-    const char *s = (const char *)string_get(n);
-    snprintf(value, sizeof value, "\"%.250s\"", s ? s : "");
-    break;
-  }
-  case TYPE_INT:
-    memcpy(&n, p, 4);
-    snprintf(value, sizeof value, "%d", n);
-    break;
-  case TYPE_DWORD:
-    memcpy(&n, p, 4);
-    snprintf(value, sizeof value, "%u", (unsigned)n);
-    break;
-  case TYPE_SBYTE:
-    snprintf(value, sizeof value, "%d", (signed char)*p);
-    break;
-  case TYPE_CHAR:
-  case TYPE_BYTE:
-    snprintf(value, sizeof value, "%u", *p);
-    break;
-  case TYPE_SHORT:
-  case TYPE_WORD: {
-    unsigned short w;
-    memcpy(&w, p, 2);
-    snprintf(value, sizeof value, "%d", kind == TYPE_SHORT ? (short)w : (int)w);
-    break;
-  }
-  default:
-    return;
-  }
-  for (char *q = value; *q; ++q)
-    if ((unsigned char)*q < 32)
-      *q = ' ';
+  char value[256] = {0};
+  editor_format(kind, p, value);
   printf("@dbg\tV\t%s\t%s\t%s\n", view->scope, name, value);
 }
 
@@ -220,7 +231,7 @@ static void editor_vars(Inspection *view, DCB_VAR *vars, unsigned count,
   }
 }
 
-static void editor_snapshot(INSTANCE *r, char *edit, int toggle) {
+static void editor_snapshot(INSTANCE *r, char *edit, int toggle, int tracing) {
   char *scope = edit, *name = NULL, *input = NULL;
   if (edit && (name = strchr(edit, '\t')) && (input = strchr(name + 1, '\t'))) {
     *name++ = 0;
@@ -229,7 +240,7 @@ static void editor_snapshot(INSTANCE *r, char *edit, int toggle) {
   } else
     scope = NULL;
   int t = r->proc->type;
-  Inspection view = {.instance = r, .toggle = toggle};
+  Inspection view = {.instance = r, .toggle = toggle, .tracing = tracing};
 #define INSPECT(label, vars, count, base, size)                                \
   do {                                                                         \
     view.scope = label;                                                        \
@@ -237,7 +248,7 @@ static void editor_snapshot(INSTANCE *r, char *edit, int toggle) {
     view.target = scope && !strcmp(scope, label) ? name : NULL;                \
     view.input = input;                                                        \
     editor_vars(&view, vars, count, (unsigned char *)base, size, "", 0);       \
-    if (!view.remaining)                                                       \
+    if (!tracing && !view.remaining)                                           \
       puts("@dbg\tL");                                                         \
   } while (0)
   INSPECT("private", dcb.proc[t].privar, dcb.proc[t].data.NPriVars, r->pridata,
@@ -245,8 +256,9 @@ static void editor_snapshot(INSTANCE *r, char *edit, int toggle) {
   INSPECT("public", dcb.proc[t].pubvar, dcb.proc[t].data.NPubVars, r->pubdata,
           dcb.proc[t].data.SPublic);
   INSPECT("local", dcb.locvar, dcb.data.NLocVars, r->locdata, dcb.data.SLocal);
-  INSPECT("global", dcb.glovar, dcb.data.NGloVars, globaldata,
-          dcb.data.SGlobal);
+  if (!tracing || !trace_global)
+    INSPECT("global", dcb.glovar, dcb.data.NGloVars, globaldata,
+            dcb.data.SGlobal);
 #undef INSPECT
   if (edit && !view.changed)
     puts("@dbg\tX");

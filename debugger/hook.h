@@ -11,8 +11,9 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
   unsigned file = pc >> shift, line = pc & mask;
   if (!line || file >= dcb.data.NSourceFiles || !dcb.sourcefiles[file])
     return;
-  locations[LOCDWORD(r, PROCESS_ID) & 65535] = pc;
   const char *path = (const char *)dcb.sourcefiles[file];
+  trace_statement(r, pc);
+  locations[current & 65535] = pc;
   int step = !*command || *command == 's';
   for (unsigned j = 0; j < count; j++)
     if (targets[j] == current)
@@ -29,6 +30,10 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
         !strstr(command, key))
       return;
     puts("@dbg\tH");
+  }
+  if (trace_gap) {
+    trace_budget = TRACE_BURST;
+    trace_statement(r, pc);
   }
   INSTANCE *root = r, *selected = r;
   char *edit = NULL;
@@ -59,7 +64,9 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
                  : "",
              at & mask);
     }
-    editor_snapshot(selected, edit, toggle);
+    editor_snapshot(selected, edit, toggle, 0);
+    if (edit && !toggle)
+      trace_compare("edit", selected_id, selected->proc->name, pos);
     puts("@dbg\tE");
     fflush(stdout);
     do {
@@ -90,6 +97,7 @@ static void editor_sentence(INSTANCE *r, unsigned pc) {
   // A rejected conditional breakpoint must preserve the pending step.
   if (*input == 'r')
     return;
+  trace_budget = TRACE_BURST;
   strcpy(command, input);
   count = 0;
   if (*command == 'o' || *command == 'u') {
