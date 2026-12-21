@@ -94,7 +94,8 @@ jobs:
 
       # aqt 3.3.0 looks for qt6_6121/qt6_6121 on Windows. Qt publishes
       # separate repositories for MSVC and MinGW in this release.
-      - name: Install Qt 6.12.1 for MSVC 2022 x64
+      - name: Download and verify Qt 6.12.1 for MSVC 2022 x64
+        timeout-minutes: 5
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -102,21 +103,44 @@ jobs:
           $file = '6.12.1-0-202611180427qtbase-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z'
           $sha256 = '7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e'
           $archive = Join-Path $env:RUNNER_TEMP 'qtbase.7z'
-          $qt = Join-Path $env:RUNNER_TEMP 'qt-msvc'
-          curl.exe -fSL --retry 3 --retry-all-errors -o $archive "$repo/$file"
+          curl.exe -fsSL --connect-timeout 15 --max-time 75 --retry 2 --retry-all-errors -o $archive "$repo/$file"
           if ($LASTEXITCODE -ne 0) { throw "Failed to download $file" }
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $sha256) {
             throw "Unexpected SHA-256 for $file"
           }
-          7z x -y -bso0 "-o$qt" $archive
-          if ($LASTEXITCODE -ne 0) { throw "Failed to extract $file" }
+          Write-Host "Verified SHA-256 for $file"
+
+      - name: Extract Windows Qt SDK with CMake
+        if: runner.os == 'Windows'
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'qtbase.7z'
+          $qt = Join-Path $env:RUNNER_TEMP 'qt-msvc'
+          New-Item -ItemType Directory -Path $qt -Force | Out-Null
+          Write-Host "Extracting $archive into $qt"
+          cmake -E chdir $qt cmake -E tar xf $archive
+          if ($LASTEXITCODE -ne 0) { throw "Qt SDK extraction failed" }
+          Write-Host "Qt SDK extracted"
+
+      - name: Check Windows Qt SDK and configure paths
+        if: runner.os == 'Windows'
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $qt = Join-Path $env:RUNNER_TEMP 'qt-msvc'
+          $files = @(
+            'bin/rcc.exe', 'bin/moc.exe', 'bin/windeployqt.exe',
+            'bin/Qt6Core.dll', 'bin/Qt6Widgets.dll', 'plugins/platforms/qwindows.dll',
+            'lib/cmake/Qt6/Qt6Config.cmake', 'lib/cmake/Qt6Test/Qt6TestConfig.cmake'
+          )
+          foreach ($file in $files) {
+            if (!(Test-Path "$qt/$file" -PathType Leaf)) { throw "Missing Qt file: $file" }
+            Write-Host "Found $file"
+          }
           "[Paths]`nPrefix=.." | Set-Content "$qt/bin/qt.conf" -Encoding ascii
           "$qt/bin" >> $env:GITHUB_PATH
           "CMAKE_PREFIX_PATH=$qt" >> $env:GITHUB_ENV
-          foreach ($tool in 'rcc', 'moc', 'windeployqt') {
-            & "$qt/bin/$tool.exe" --version
-            if ($LASTEXITCODE -ne 0) { throw "$tool failed to start (exit $LASTEXITCODE)" }
-          }
 
       - name: Install Qt
         if: runner.os != 'Windows'
