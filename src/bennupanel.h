@@ -13,7 +13,21 @@ public:
   void finish(int code);
   void jump(QString text);
 
+#ifdef Q_OS_WASM
+  std::function<void(QString, QByteArray)> openSource;
+  void projectDialog();
+  bool importFolder(QString, QStringList);
+  void readSource(const char *, int);
+
 private:
+  void detachProject();
+  QStringList paths;
+  static bool isSource(const QString &path);
+  void requestSource(QString path, QString diagnostic = {});
+  QString root, entry, pendingPath, pendingDiagnostic;
+#else
+private:
+#endif
   QTabWidget *tabs;
   QPointer<PrgPage> source;
   QPlainTextEdit *console;

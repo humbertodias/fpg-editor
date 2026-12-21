@@ -133,3 +133,9 @@ Compilation succeeded.	Compilação concluída.	Compilación completada.	Compila
 Stopped.	Interrompido.	Detenido.	Aturat.	Angehalten.	Geldituta.	Interrotto.	Gestopt.
 Exit code: %1	Código de saída: %1	Código de salida: %1	Codi de sortida: %1	Exitcode: %1	Irteera-kodea: %1	Codice di uscita: %1	Afsluitcode: %1
 Duplicate file name: %1	Nome de arquivo duplicado: %1	Nombre de archivo duplicado: %1	Nom de fitxer duplicat: %1	Doppelter Dateiname: %1	Fitxategi-izen errepikatua: %1	Nome file duplicato: %1	Dubbele bestandsnaam: %1
+Project	Projeto	Proyecto	Projecte	Projekt	Proiektua	Progetto	Project
+Main program	Programa principal	Programa principal	Programa principal	Hauptprogramm	Programa nagusia	Programma principale	Hoofdprogramma
+Project files	Arquivos do projeto	Archivos del proyecto	Fitxers del projecte	Projektdateien	Proiektuaren fitxategiak	File del progetto	Projectbestanden
+Open folder	Abrir pasta	Abrir carpeta	Obre carpeta	Ordner öffnen	Ireki karpeta	Apri cartella	Map openen
+Close project	Fechar projeto	Cerrar proyecto	Tanca el projecte	Projekt schließen	Itxi proiektua	Chiudi progetto	Project sluiten
+No PRG file found.	Nenhum arquivo PRG encontrado.	No se encontró ningún archivo PRG.	No s'ha trobat cap fitxer PRG.	Keine PRG-Datei gefunden.	Ez da PRG fitxategirik aurkitu.	Nessun file PRG trovato.	Geen PRG-bestand gevonden.

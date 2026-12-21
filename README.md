@@ -298,7 +298,37 @@ WASI shim locally and stages the runtime in `build-qt-web/bennu/`.
 Serve that directory alongside editor.html, preserving the directory structure.
 Run `build-tools/env/bin/python tests/bennu.py` against port 8175.
 
-Compilation runs locally in a worker. Open all includes in tabs with unique
-filenames in a single virtual directory. The browser player receives only
-the DCB. External graphics, audio and nested project folders are currently
-unsupported. Use matching compiler and interpreter builds for each target.
+### Browser projects
+
+1. Open the PRG editor and click **Project** (Ctrl+Shift+O). Choose the
+   project folder, for example `samples/pulse`, and confirm the browser picker.
+2. Select **Main program**. The default is the root `main.prg`, or the first
+   PRG in filename order. Double-click a PRG or INC in the tree to edit it.
+3. Press **F9**. The selected program runs even when editing an include.
+   Pulse displays a rotating icon and plays a short chord sequence.
+   Use **Stop** to return to editing.
+4. Use **Project → Open folder** to refresh files from disk or switch projects.
+   **Close project** returns to compiling the active tab and sibling tabs by
+   filename. Switching or closing projects leaves existing tabs open and
+   detaches them from the project.
+
+The selected folder is the working directory. Paths are case-sensitive.
+The editor preserves nested directories, skips dot-prefixed entries and
+reserves `program.dcb` in the root. Select only files you trust the program
+to read. The browser keeps files locally. Each build mounts the folder in
+the compiler worker and overlays edits from project tabs. Unrelated tabs are
+excluded. Each run creates a fresh in-memory filesystem for the interpreter.
+The complete folder must fit in memory. Save DCB exports only bytecode.
+
+The console warns about missing literal includes and common literal media
+loads in reachable PRG/INC files. These checks cannot resolve generated names,
+macros or conditional branches. The compiler and runtime determine the actual
+dependencies. A diagnostic can open the corresponding source in the tree.
+
+Browser saves download copies. They do not update the imported folder.
+Save changes before closing tabs. Project selection, runtime writes and the
+entry point are session-only. Reopen the folder after a reload.
+
+Run `build-tools/env/bin/python tests/project.py` with the web server on
+port 8175 to check folder import, compilation, PNG loading, WAV playback
+and non-silent audio output in Chrome.

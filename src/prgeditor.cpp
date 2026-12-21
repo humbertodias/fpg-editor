@@ -258,7 +258,12 @@ public:
     tabs->setDocumentMode(true);
     layout->addWidget(tabs, 1);
 #ifndef NO_BENNU_WEB
-    layout->addWidget(new BennuPanel(tabs, this));
+    auto bennu = new BennuPanel(tabs, this);
+    layout->addWidget(bennu);
+#ifdef Q_OS_WASM
+    bennu->openSource = [this](QString path, QByteArray bytes) { add(path, bytes, path); };
+    action("Project", QKeySequence("Ctrl+Shift+O"), [bennu] { bennu->projectDialog(); });
+#endif
 #endif
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
     connect(tabs, &QTabWidget::currentChanged, this, [this] {

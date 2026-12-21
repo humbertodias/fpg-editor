@@ -1,18 +1,26 @@
+#include "projectweb.inc"
 // Only one PRG dialog can own the modal editor. Ignore callbacks after Stop.
 namespace {
 QPointer<BennuPanel> currentPanel;
-int generation=0;
-}
-extern "C" EMSCRIPTEN_KEEPALIVE void bennuEvent(int job,int type,const char* data,int size){
- if(job!=generation||!currentPanel||!currentPanel->busy())return;
- if(type==0)currentPanel->log(QString::fromUtf8(data,size));
- if(type==1)currentPanel->compiled(QByteArray(data,size));
- if(type==2)currentPanel->finish(size);
+int generation = 0;
+} // namespace
+extern "C" EMSCRIPTEN_KEEPALIVE void bennuEvent(int job, int type,
+                                                const char *data, int size) {
+  if (job != generation || !currentPanel || !currentPanel->busy())
+    return;
+  if (type == 0)
+    currentPanel->log(QString::fromUtf8(data, size));
+  if (type == 1)
+    currentPanel->compiled(QByteArray(data, size));
+  if (type == 2)
+    currentPanel->finish(size);
 }
 
+// clang-format off
 EM_JS(void, webBennuStart, (int job,const char* json), {
  const request=JSON.parse(UTF8ToString(json));
  const task={};
+ request.assets=globalThis.bennuFiles || new Map();
  globalThis.fpgBennu=task;
  function emit(type,value){
   if(globalThis.fpgBennu!==task)return;
@@ -33,34 +41,68 @@ EM_JS(void, webBennuStop, (), {
  if(task&&task.stop)task.stop();
 });
 
-void BennuPanel::start(bool runAfter){
- if(active)return;
- source=static_cast<PrgPage*>(tabs->currentWidget());
- if(!source)return;
- show();console->clear();firstError=true;running=false;dcb.clear();controls(true);
- filename=QFileInfo(source->filename).completeBaseName();
- runRequested=runAfter;
- QJsonObject files;
- for(int i=0;i<tabs->count();++i){
-  auto p=static_cast<PrgPage*>(tabs->widget(i));
-  QByteArray bytes;
-  if(!p->serialize(bytes)){log(loc("Cannot save with this encoding. Use UTF-8."));finish(-1);return;}
-  if(files.contains(p->filename)){log(loc("Duplicate file name: %1").arg(p->filename));finish(-1);return;}
-  files.insert(p->filename,QString::fromLatin1(bytes.toBase64()));
- }
- QJsonObject req{{"files",files},{"source",source->filename},{"dos",source->encoding==PrgPage::CP850},{"run",runAfter}};
- currentPanel=this;
- log("$ bgdc.wasm "+source->filename);
- webBennuStart(++generation,QJsonDocument(req).toJson(QJsonDocument::Compact).constData());
+// clang-format on
+void BennuPanel::start(bool runAfter) {
+  if (active)
+    return;
+  source = static_cast<PrgPage *>(tabs->currentWidget());
+  if (!source)
+    return;
+  show();
+  console->clear();
+  firstError = true;
+  running = false;
+  dcb.clear();
+  controls(true);
+  const QString main = entry.isEmpty() ? source->filename : entry;
+  filename = QFileInfo(main).completeBaseName();
+  bool dos = false;
+  runRequested = runAfter;
+  QJsonObject files;
+  for (int i = 0; i < tabs->count(); ++i) {
+    auto p = static_cast<PrgPage *>(tabs->widget(i));
+    const auto path = entry.isEmpty() ? p->filename : p->path;
+    if (path.isEmpty())
+      continue;
+    if (path == main)
+      dos = p->encoding == PrgPage::CP850;
+    QByteArray bytes;
+    if (!p->serialize(bytes)) {
+      log(loc("Cannot save with this encoding. Use UTF-8."));
+      finish(-1);
+      return;
+    }
+    if (files.contains(path)) {
+      log(loc("Duplicate file name: %1").arg(p->filename));
+      finish(-1);
+      return;
+    }
+    files.insert(path, QString::fromLatin1(bytes.toBase64()));
+  }
+  QJsonObject req{
+      {"files", files}, {"source", main}, {"dos", dos}, {"run", runAfter}};
+  currentPanel = this;
+  log("$ bgdc.wasm " + main);
+  webBennuStart(++generation,
+                QJsonDocument(req).toJson(QJsonDocument::Compact).constData());
 }
-void BennuPanel::stop(){
- if(currentPanel!=this||!active)return;
- ++generation;webBennuStop();controls(false);log(loc("Stopped."));
-}
-BennuPanel::~BennuPanel(){
- if(currentPanel==this){
+void BennuPanel::stop() {
+  if (currentPanel != this || !active)
+    return;
   ++generation;
   webBennuStop();
-  currentPanel=nullptr;
- }
+  controls(false);
+  log(loc("Stopped."));
+}
+BennuPanel::~BennuPanel() {
+  if (projectOwner == this) {
+    ++projectGeneration;
+    clearProjectFiles();
+    projectOwner = nullptr;
+  }
+  if (currentPanel == this) {
+    ++generation;
+    webBennuStop();
+    currentPanel = nullptr;
+  }
 }

@@ -8,12 +8,21 @@ const notify = message => parent.postMessage(message,location.origin);
 const print = (...args) => notify({text:args.join(' ')});
 const fail = error => {print(String(error));notify({code:-1});};
 let ready=false, data, started=false;
-function start(){
+async function start(){
   if(!ready || !data || started)return;
   started=true;
   try {
-    FS.writeFile('/program.dcb',data);
-    FS.chdir('/');
+    FS.mkdir('/project');
+    FS.chdir('/project');
+    for(const [path, blob] of data.assets){
+      const parts=path.split('/');
+      if(parts.some(p=>!p || p==='.' || p==='..' || p.includes('\\'))) throw Error('Invalid path: '+path);
+      parts.pop();
+      if(parts.length) FS.mkdirTree(parts.join('/'));
+      FS.writeFile(path,new Uint8Array(await blob.arrayBuffer()));
+    }
+    FS.writeFile('program.dcb',data.dcb);
+    data=null;
     Module.canvas.focus();
     Module.callMain(['program.dcb']);
     // This BennuGD64 build cancels Emscripten's loop when its last process
@@ -28,7 +37,7 @@ function start(){
 }
 window.addEventListener('message',event=>{
   if(event.source===parent && event.origin===location.origin && event.data?.dcb instanceof Uint8Array){
-    data=event.data.dcb;start();
+    data=event.data;start();
   }
 });
 window.addEventListener('error',event=>fail(event.message));

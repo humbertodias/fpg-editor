@@ -1,4 +1,8 @@
 export function launch(request, emit) {
+  const assets = new Map(request.assets);
+  for (const [name, text] of Object.entries(request.files)) {
+    assets.set(name, new Blob([Uint8Array.from(atob(text), c => c.charCodeAt(0))]));
+  }
   const worker = new Worker(new URL('./compiler.js', import.meta.url), {type:'module'});
   let frame, stopped = false;
   function cleanup() {
@@ -36,9 +40,9 @@ export function launch(request, emit) {
     frame.src=new URL('./player.html',import.meta.url);
     frame.style.cssText='position:fixed;right:4vw;top:17vh;width:min(55vw,720px);height:45vh;z-index:2147483646;border:2px solid #42648c;background:black';
     window.addEventListener('message',receive);
-    frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb},location.origin);
+    frame.onload=()=>frame.contentWindow.postMessage({dcb:data.dcb,assets},location.origin);
     document.body.append(frame);
   };
-  worker.postMessage(request);
+  worker.postMessage({source:request.source, dos:request.dos, assets});
   return cleanup;
 }

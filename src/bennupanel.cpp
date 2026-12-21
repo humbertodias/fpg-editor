@@ -122,9 +122,17 @@ void BennuPanel::jump(QString text) {
     return;
   int line = match.captured(2).toInt();
   const auto name = QFileInfo(match.captured(1).trimmed()).fileName();
+#ifdef Q_OS_WASM
+  auto path = QDir::cleanPath(match.captured(1).trimmed());
+  while (path.startsWith('/')) path.remove(0, 1);
+#endif
   for (int i = 0; i < tabs->count(); ++i) {
     auto p = static_cast<PrgPage *>(tabs->widget(i));
+#ifdef Q_OS_WASM
+    if (!entry.isEmpty() ? p->path != path : p->filename != name)
+#else
     if (p->filename != name)
+#endif
       continue;
     auto block = p->document()->findBlockByNumber(line - 1);
     if (!block.isValid())
@@ -138,8 +146,12 @@ void BennuPanel::jump(QString text) {
     mark.format.setBackground(QColor("#ffd6cf"));
     mark.format.setProperty(QTextFormat::FullWidthSelection, true);
     p->setExtraSelections({mark});
-    break;
+    return;
   }
+#ifdef Q_OS_WASM
+  if (paths.contains(path) && isSource(path))
+    requestSource(path, text);
+#endif
 }
 void BennuPanel::log(QString text) {
   text.remove('\r');

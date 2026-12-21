@@ -1,17 +1,31 @@
+import { checkDependencies } from './dependencies.js';
 // WASI preview 1, following BennuGD64's browser IDE virtual filesystem.
-import { WASI, WASIProcExit, File, OpenFile, ConsoleStdout, PreopenDirectory } from './wasi/index.js';
+import { WASI, WASIProcExit, File, OpenFile, ConsoleStdout, Directory, PreopenDirectory } from './wasi/index.js';
 
 self.onmessage = async ({ data }) => {
   try {
     const response = await fetch('./bgdc.wasm');
     if (!response.ok) throw Error('bgdc.wasm: HTTP ' + response.status);
-    const files = Object.entries(data.files).map(([name, value]) => {
-      if (!name || /[/\\]/.test(name) || name.startsWith('-')) throw Error('Invalid filename: '+name);
-      return [name, new File(Uint8Array.from(atob(value), c => c.charCodeAt(0)))];
-    });
-    const root = new PreopenDirectory('.', files);
+    const root = new PreopenDirectory('.', []);
+    const sources = new Map();
+    for (const [path, blob] of data.assets) {
+      const parts = path.split('/');
+      if (parts.some(p => !p || p === '.' || p === '..' || p.includes('\\')) ||
+          path === 'program.dcb' || data.source.startsWith('-')) throw Error('Invalid path: '+path);
+      const name = parts.pop();
+      let dir = root.dir;
+      for (const part of parts) {
+        if (!dir.contents.has(part)) dir.contents.set(part, new Directory([]));
+        dir = dir.contents.get(part);
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      dir.contents.set(name, new File(bytes));
+      if (/\.(prg|inc)$/i.test(path)) sources.set(path, new TextDecoder().decode(bytes));
+    }
     const print = text => postMessage({text});
-    const args = ['bgdc', ...(data.dos ? ['-c'] : []), '-o', 'program.dcb', data.source];
+    checkDependencies(sources, data.source, data.assets, print);
+    const folder = data.source.slice(0, data.source.lastIndexOf('/') + 1);
+    const args = ['bgdc', ...(folder ? ['-i', folder] : []), ...(data.dos ? ['-c'] : []), '-o', 'program.dcb', data.source];
     const wasi = new WASI(args, ['LANG=en','LC_ALL=C'], [
       new OpenFile(new File([])), ConsoleStdout.lineBuffered(print),
       ConsoleStdout.lineBuffered(print), root
