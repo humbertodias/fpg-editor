@@ -1,3 +1,5 @@
+#include "bitmapfont.h"
+#include "fonteditor.h"
 #include "fpg.h"
 #include "history.h"
 #include "import.h"
@@ -46,12 +48,30 @@ class Editor : public QWidget {
         QByteArray(reinterpret_cast<const char *>(data.data()), data.size()),
         hint, this);
   }
+  void loadFont(const QString &path, const QByteArray &bytes) {
+    BitmapFont font;
+    if (bytes.size() > Archive::maxBytes ||
+        !font.open(Bytes(bytes.begin(), bytes.end()))) {
+      status.setText(loc("Invalid or unsupported font."));
+      return;
+    }
+    stop();
+    showFontEditor(this, std::move(font), QFileInfo(path).completeBaseName());
+  }
   void chooseFile(bool onlyMap) {
     QFileDialog::getOpenFileContent(
-        onlyMap ? "MAP (*.map *.MAP)" : "FPG / MAP (*.fpg *.FPG *.map *.MAP)",
+        onlyMap ? "MAP (*.map *.MAP)"
+                : "FPG / MAP / FNT / FNX (*.fpg *.FPG *.map *.MAP *.fnt *.FNT "
+                  "*.fnx *.FNX)",
         [this, onlyMap](const QString &path, const QByteArray &bytes) {
           if (path.isEmpty())
             return;
+          if (!onlyMap && (bytes.startsWith("fnt") || bytes.startsWith("fnx") ||
+                           path.endsWith(".fnt", Qt::CaseInsensitive) ||
+                           path.endsWith(".fnx", Qt::CaseInsensitive))) {
+            loadFont(path, bytes);
+            return;
+          }
           bool map = onlyMap || path.endsWith(".map", Qt::CaseInsensitive) ||
                      bytes.startsWith('m');
           load(path, bytes, map);
@@ -179,6 +199,25 @@ class Editor : public QWidget {
     sortMenu = bar->addMenu("Sort");
     auto languages = bar->addMenu("Language");
     auto maps = bar->addMenu("MAP");
+    auto fonts = bar->addMenu("Fonts");
+    connect(fonts->addAction("New font"), &QAction::triggered, this, [this] {
+      stop();
+      showFontEditor(this, BitmapFont{}, "font");
+    });
+    connect(fonts->addAction("Generate font"), &QAction::triggered, this,
+            [this] {
+              stop();
+              generateFont(this);
+            });
+    connect(fonts->addAction("Open font"), &QAction::triggered, this, [this] {
+      QFileDialog::getOpenFileContent(
+          "FNT / FNX (*.fnt *.FNT *.fnx *.FNX)",
+          [this](const QString &path, const QByteArray &bytes) {
+            if (!path.isEmpty())
+              loadFont(path, bytes);
+          },
+          this);
+    });
     auto mapOpen = maps->addAction("Open MAP");
     mapEdit = maps->addAction("Edit MAP");
     mapSave = maps->addAction("Export MAP");
@@ -268,7 +307,8 @@ class Editor : public QWidget {
                 [this, i, desc] { sortBy(i, desc); });
       }
     }
-    for (auto menu : {file, edit, view, images, sortMenu, languages, maps}) {
+    for (auto menu :
+         {file, edit, view, images, sortMenu, languages, maps, fonts}) {
       captions.push_back(
           [menu, key = menu->title()] { menu->setTitle(loc(key)); });
       if (menu == languages)

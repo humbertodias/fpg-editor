@@ -77,3 +77,26 @@ Flood fill	Balde de tinta	Rellenar	Omple	Füllen	Bete	Riempimento	Opvullen
 Filled	Preenchido	Relleno	Emplenat	Gefüllt	Beteta	Pieno	Gevuld
 Invalid or unsupported MAP.	MAP inválido ou incompatível.	MAP no válido o incompatible.	MAP no vàlid o incompatible.	Ungültiges oder nicht unterstütztes MAP.	MAP baliogabea edo bateraezina.	MAP non valido o incompatibile.	Ongeldige of niet-ondersteunde MAP.
 MAP export failed.	Falha ao exportar MAP.	Error al exportar MAP.	No s’ha pogut exportar el MAP.	MAP-Export fehlgeschlagen.	Ezin izan da MAP esportatu.	Esportazione MAP non riuscita.	MAP-export mislukt.
+Fonts	Fontes	Fuentes	Tipus de lletra	Schriften	Letra-tipoak	Caratteri	Lettertypen
+New font	Nova fonte	Nueva fuente	Tipus de lletra nou	Neue Schrift	Letra-tipo berria	Nuovo carattere	Nieuw lettertype
+Open font	Abrir fonte	Abrir fuente	Obre un tipus de lletra	Schrift öffnen	Ireki letra-tipoa	Apri carattere	Lettertype openen
+Font editor	Editor de fontes	Editor de fuentes	Editor de tipus de lletra	Schrifteditor	Letra-tipoen editorea	Editor di caratteri	Lettertype-editor
+Character	Caractere	Carácter	Caràcter	Zeichen	Karakterea	Carattere	Teken
+Edit pixels	Editar pixels	Editar píxeles	Edita els píxels	Pixel bearbeiten	Editatu pixelak	Modifica pixel	Pixels bewerken
+Width	Largura	Ancho	Amplada	Breite	Zabalera	Larghezza	Breedte
+Height	Altura	Alto	Alçada	Höhe	Altuera	Altezza	Hoogte
+Advance X	Avanço X	Avance X	Avanç X	Vorschub X	X aurrerapena	Avanzamento X	Voortgang X
+Advance Y	Avanço Y	Avance Y	Avanç Y	Vorschub Y	Y aurrerapena	Avanzamento Y	Voortgang Y
+Offset X	Deslocamento X	Desplazamiento X	Desplaçament X	Versatz X	X desplazamendua	Scostamento X	Verschuiving X
+Offset Y	Deslocamento Y	Desplazamiento Y	Desplaçament Y	Versatz Y	Y desplazamendua	Scostamento Y	Verschuiving Y
+Import PNG	Importar PNG	Importar PNG	Importa PNG	PNG importieren	Inportatu PNG	Importa PNG	PNG importeren
+Export font	Exportar fonte	Exportar fuente	Exporta el tipus de lletra	Schrift exportieren	Esportatu letra-tipoa	Esporta carattere	Lettertype exporteren
+Text preview	Prévia de texto	Vista previa de texto	Previsualització del text	Textvorschau	Testuaren aurrebista	Anteprima testo	Tekstvoorbeeld
+Text PNG	Texto PNG	Texto PNG	Text PNG	Text als PNG	Testua PNG gisa	Testo PNG	Tekst als PNG
+Invalid or unsupported font.	Fonte inválida ou incompatível.	Fuente no válida o incompatible.	Tipus de lletra no vàlid.	Ungültige Schrift.	Letra-tipo baliogabea.	Carattere non valido.	Ongeldig lettertype.
+FNT keeps only the Y offset and uses 8-bit color.	FNT mantém apenas o deslocamento Y e usa 8 bits.	FNT solo conserva el desplazamiento Y y usa 8 bits.	FNT només conserva el desplaçament Y i usa 8 bits.	FNT speichert nur den Y-Versatz und verwendet 8 Bit.	FNTk Y desplazamendua bakarrik gordetzen du eta 8 bit erabiltzen ditu.	FNT mantiene solo lo scostamento Y e usa 8 bit.	FNT bewaart alleen de Y-verschuiving en gebruikt 8 bits.
+Discard font changes?	Descartar alterações da fonte?	¿Descartar los cambios?	Voleu descartar els canvis?	Änderungen verwerfen?	Aldaketak baztertu?	Scartare le modifiche?	Wijzigingen negeren?
+Generate font	Gerar fonte	Generar fuente	Genera un tipus de lletra	Schrift erzeugen	Sortu letra-tipoa	Genera carattere	Lettertype genereren
+Bold	Negrito	Negrita	Negreta	Fett	Lodia	Grassetto	Vet
+Italic	Itálico	Cursiva	Cursiva	Kursiv	Etzana	Corsivo	Cursief
+Open TTF / OTF	Abrir TTF / OTF	Abrir TTF / OTF	Obre TTF / OTF	TTF / OTF öffnen	Ireki TTF / OTF	Apri TTF / OTF	TTF / OTF openen
