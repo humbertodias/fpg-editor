@@ -37,17 +37,22 @@ int main(int argc, char **argv) {
   Language::apply(0);
   auto window = openIde();
   auto bar = window->findChild<QMenuBar *>("mainMenus");
-  CHECK(bar && !bar->isNativeMenuBar() && bar->actions().size() == 6);
-  CHECK(QTest::qWaitFor([&] {
-    return bar->isVisible() && bar->height() > 0 &&
-           !bar->actionGeometry(bar->actions().value(0)).isEmpty();
-  }, 1500));
-  auto firstMenu = bar->actions().first()->menu();
-  CHECK(firstMenu);
-  QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
-                    bar->actionGeometry(bar->actions().first()).center());
-  CHECK(QTest::qWaitFor([&] { return firstMenu->isVisible(); }));
-  firstMenu->close();
+  CHECK(bar && bar->actions().size() == 6);
+  CHECK(bar->isNativeMenuBar() == (app.platformName() == "cocoa"));
+  if (bar->isNativeMenuBar()) {
+    CHECK(!bar->isVisible());
+  } else {
+    CHECK(QTest::qWaitFor([&] {
+      return bar->isVisible() && bar->height() > 0 &&
+             !bar->actionGeometry(bar->actions().value(0)).isEmpty();
+    }, 1500));
+    auto firstMenu = bar->actions().first()->menu();
+    CHECK(firstMenu);
+    QTest::mouseClick(bar, Qt::LeftButton, Qt::NoModifier,
+                      bar->actionGeometry(bar->actions().first()).center());
+    CHECK(QTest::qWaitFor([&] { return firstMenu->isVisible(); }));
+    firstMenu->close();
+  }
   auto source = window->findChild<QTabWidget *>("documents");
   auto draft = dynamic_cast<PrgPage *>(source->currentWidget());
   CHECK(draft);
@@ -71,6 +76,7 @@ int main(int argc, char **argv) {
     auto languages = menus->findChild<QMenu *>("Language");
     CHECK(fileMenu && editMenu && languages);
     CHECK(fileMenu->actions().first()->text() == loc("Open files…"));
+    CHECK(fileMenu->actions().first()->shortcut() == QKeySequence::Open);
     auto find = editMenu->findChild<QAction *>("Find");
     CHECK(find && find->text() == loc("Find") && find->shortcut() == QKeySequence::Find);
     find->trigger();
