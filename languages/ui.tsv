@@ -338,3 +338,17 @@ Keep aspect ratio	Manter proporção	Mantener proporción	Mantén la proporció	
 Clockwise	Sentido horário	Sentido horario	Sentit horari	Im Uhrzeigersinn	Erlojuaren noranzkoan	Senso orario	Met de klok mee
 Points outside the crop become undefined.	Pontos fora do recorte ficarão indefinidos.	Los puntos fuera del recorte quedarán indefinidos.	Els punts fora del retall quedaran indefinits.	Punkte außerhalb des Ausschnitts werden undefiniert.	Ebakitik kanpoko puntuak definitu gabe geratuko dira.	I punti fuori dal ritaglio saranno indefiniti.	Punten buiten de uitsnede worden ongedefinieerd.
 Check the crop bounds and image size limits.	Verifique os limites do recorte e o tamanho das imagens.	Compruebe los límites del recorte y el tamaño de las imágenes.	Comproveu els límits del retall i la mida de les imatges.	Ausschnitt und Bildgröße prüfen.	Egiaztatu ebakiaren mugak eta irudiaren tamaina.	Controlla i limiti del ritaglio e le dimensioni delle immagini.	Controleer de uitsnede en de afbeeldingsgrootte.
+Animation editor	Editor de animações	Editor de animaciones	Editor d’animacions	Animationseditor	Animazio-editorea	Editor di animazioni	Animatie-editor
+Import spritesheet	Importar spritesheet	Importar hoja de sprites	Importa el full de sprites	Spritebogen importieren	Inportatu sprite-orria	Importa foglio di sprite	Spritesheet importeren
+Export spritesheet	Exportar spritesheet	Exportar hoja de sprites	Exporta el full de sprites	Spritebogen exportieren	Esportatu sprite-orria	Esporta foglio di sprite	Spritesheet exporteren
+Loop	Repetir	Repetir	Repeteix	Wiederholen	Errepikatu	Ripeti	Herhalen
+Fit to window	Ajustar à janela	Ajustar a la ventana	Ajusta a la finestra	An Fenster anpassen	Egokitu leihora	Adatta alla finestra	Aan venster aanpassen
+Columns	Colunas	Columnas	Columnes	Spalten	Zutabeak	Colonne	Kolommen
+Margin	Margem	Margen	Marge	Rand	Marjina	Margine	Marge
+Spacing	Espaçamento	Espaciado	Espaiat	Abstand	Tartea	Spaziatura	Tussenruimte
+Frames	Quadros	Fotogramas	Fotogrames	Einzelbilder	Fotogramak	Fotogrammi	Beelden
+Reset	Restaurar	Restablecer	Restableix	Zurücksetzen	Berrezarri	Ripristina	Herstellen
+Frame codes in playback order (comma-separated)	Códigos na ordem de reprodução (separados por vírgulas)	Códigos en orden de reproducción (separados por comas)	Codis en ordre de reproducció (separats per comes)	Bildcodes in Abspielreihenfolge (durch Kommas getrennt)	Kodeak erreprodukzio-ordenan (komaz bereizita)	Codici in ordine di riproduzione (separati da virgole)	Beeldcodes in afspeelvolgorde (gescheiden door komma’s)
+Enter valid image codes.	Informe códigos de imagem válidos.	Introduzca códigos de imagen válidos.	Introduïu codis d’imatge vàlids.	Gültige Bildcodes eingeben.	Idatzi baliozko irudi-kodeak.	Inserisci codici immagine validi.	Voer geldige afbeeldingscodes in.
+Sheet too large. Adjust the grid.	Spritesheet muito grande. Ajuste a grade.	Hoja demasiado grande. Ajuste la cuadrícula.	Full massa gran. Ajusteu la graella.	Bogen zu groß. Raster anpassen.	Orri handiegia. Egokitu sareta.	Foglio troppo grande. Regola la griglia.	Spritesheet te groot. Pas het raster aan.
+Check grid and frame limits.	Verifique a grade e o limite de quadros.	Compruebe la cuadrícula y el límite de fotogramas.	Comproveu la graella i el límit de fotogrames.	Raster und Bildanzahl prüfen.	Egiaztatu sareta eta fotograma kopurua.	Controlla griglia e numero di fotogrammi.	Controleer raster en aantal beelden.

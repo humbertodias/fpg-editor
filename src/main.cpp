@@ -1,3 +1,4 @@
+#include "animation.h"
 #include "bitmapfont.h"
 #include "fonteditor.h"
 #include "fpg.h"
@@ -21,7 +22,11 @@ class Editor : public QWidget {
   AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
-  QAction *transformAction;
+  QAction *transformAction, *animationAction, *importSheetAction;
+  QPushButton animationButton{"…"};
+  QString customCodes, selectionCodes;
+  int interval = 125;
+  bool looping = true;
   QAction *mapEdit, *mapSave, *convertAction, *batchExport, *copyImage, *pasteAction;
   inline static const QStringList formats{
       "32 bits", "24 bits", "16 bits Fenix", "16 bits CDIV", "8 bits", "1 bit"};
@@ -162,6 +167,9 @@ class Editor : public QWidget {
   int viewMode = 1;
   Bytes batchStart;
   void syncActions() {
+    animationAction->setEnabled(!standalone && list.count() > 0);
+    animationButton.setEnabled(animationAction->isEnabled());
+    importSheetAction->setEnabled(!standalone && !doc.data().empty() && list.count() < 999);
     transformAction->setEnabled(list.count() > 0);
     batchExport->setEnabled(list.count()>0);
     copyImage->setEnabled(list.count()>0);
@@ -413,6 +421,22 @@ class Editor : public QWidget {
     connect(pasteAction, &QAction::triggered, this, &Editor::pasteImage);
     transformAction = images->addAction("Transform images");
     connect(transformAction, &QAction::triggered, this, &Editor::transformImages);
+    animationAction = images->addAction("Animation editor");
+    animationAction->setEnabled(false);
+    connect(animationAction, &QAction::triggered, this, &Editor::editAnimation);
+    connect(&animationButton, &QPushButton::clicked, animationAction, &QAction::trigger);
+    importSheetAction = images->addAction("Import spritesheet");
+    importSheetAction->setEnabled(false);
+    connect(importSheetAction, &QAction::triggered, this, [this] {
+      stop();
+      Animation::importSheet(this, doc, [this](Bytes before, Animation::Playback state) {
+        remember(std::move(before));
+        refresh(state.rows.first());
+        for (int row : state.rows)
+          list.item(row)->setSelected(true);
+        applyAnimation(state);
+      });
+    });
     paletteAction = edit->addAction("Edit palette…");
     connect(paletteAction, &QAction::triggered, this, &Editor::editPalette);
     paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
@@ -477,7 +501,8 @@ class Editor : public QWidget {
   QComboBox format;
   QPushButton create{"New FPG"}, codeButton{"Apply code"}, plus{"+ Point"},
       minus{"Delete"}, updatePoint{"Apply X/Y"}, play{"Animate"};
-  QSpinBox code, point, x, y, fps;
+  QSpinBox code, point, x, y;
+  QDoubleSpinBox fps;
   QTimer timer;
   QList<int> frames;
   int frame = 0;
@@ -595,28 +620,51 @@ class Editor : public QWidget {
     if (list.currentRow() >= 0)
       select(list.currentRow());
   }
-  void animate() {
-    if (timer.isActive()) {
-      stop();
-      return;
+  void applyAnimation(const Animation::Playback &state) {
+    selectionCodes = Animation::codes(doc, selectedRows());
+    customCodes = Animation::codes(doc, state.rows);
+    looping = state.loop;
+    interval = state.ms;
+    QSignalBlocker guard(fps);
+    fps.setValue(1000.0 / interval);
+    play.setEnabled(!state.rows.isEmpty());
+  }
+  QList<int> playbackRows() const {
+    auto rows = selectedRows();
+    if (!customCodes.isEmpty() && selectionCodes == Animation::codes(doc, rows)) {
+      auto custom = Animation::parse(doc, customCodes);
+      if (!custom.isEmpty())
+        return custom;
     }
-    frames.clear();
-    for (int i = 0; i < list.count(); ++i)
-      if (list.item(i)->isSelected())
-        frames.append(i);
-    if (frames.size() < 2) {
-      frames.clear();
+    if (rows.size() < 2) {
+      rows.clear();
       for (int i = 0; i < list.count(); ++i)
-        frames.append(i);
+        rows.append(i);
     }
-    if (frames.size() < 2)
+    return rows;
+  }
+  void editAnimation() {
+    stop();
+    Animation::edit(this, doc, {interval, looping, playbackRows()},
+                    [this](Animation::Playback state) { applyAnimation(state); });
+  }
+  void animate() {
+    if (timer.isActive())
+      return stop();
+    frames = playbackRows();
+    if (frames.isEmpty())
       return;
     frame = 0;
     play.setText(loc("Stop"));
-    timer.start(1000 / fps.value());
+    timer.start(interval);
     advance();
   }
   void advance() {
+    if (frame == frames.size()) {
+      if (!looping)
+        return stop();
+      frame = 0;
+    }
     int i = frames[frame];
     auto s = doc.sprites()[i];
     preview.setPixmap(
@@ -627,7 +675,7 @@ class Editor : public QWidget {
                        .arg(frames.size())
                        .arg(s.code)
                        .arg(QString::fromLatin1(doc.name(i))));
-    frame = (frame + 1) % frames.size();
+    ++frame;
   }
   void showPoints() {
     if (list.currentRow() < 0)
@@ -732,6 +780,7 @@ class Editor : public QWidget {
       return;
     }
     history.clear();
+    customCodes.clear();
     standalone = map;
     filename = QFileInfo(path).fileName();
     refresh(0);
@@ -823,10 +872,15 @@ public:
     };
     format.addItems(formats);
     left->addLayout(row({&format, &create}));
-    fps.setRange(1, 60);
+    timer.setTimerType(Qt::PreciseTimer);
+    fps.setKeyboardTracking(false);
+    fps.setDecimals(3);
+    fps.setRange(0.017, 1000);
     fps.setValue(8);
     fps.setSuffix(" fps");
-    left->addLayout(row({&play, &fps}));
+    animationButton.setFixedWidth(36);
+    animationButton.setEnabled(false);
+    left->addLayout(row({&play, &fps, &animationButton}));
     play.setToolTip(loc("Select multiple images with Shift or Ctrl. A single "
                         "selection plays all."));
     play.setEnabled(false);
@@ -850,6 +904,7 @@ public:
       auto start = [this] {
         if (doc.create(signatures[format.currentIndex()].toStdString())) {
           history.clear();
+          customCodes.clear();
           standalone = false;
           filename = "new.fpg";
           refresh(0);
@@ -895,8 +950,10 @@ public:
     });
     connect(&play, &QPushButton::clicked, this, &Editor::animate);
     connect(&timer, &QTimer::timeout, this, &Editor::advance);
-    connect(&fps, &QSpinBox::valueChanged, this,
-            [this](int v) { timer.setInterval(1000 / v); });
+    connect(&fps, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+      interval = qRound(1000.0 / v);
+      timer.setInterval(interval);
+    });
     layout->addWidget(&preview, 1, 1, 1, 2, Qt::AlignCenter);
     left->insertWidget(0, &palette, 0, Qt::AlignCenter);
     layout->addWidget(&name, 3, 1);
@@ -987,6 +1044,7 @@ public:
           [button, key = button->text()] { button->setText(loc(key)); });
     }
     captions.push_back([this] {
+      animationButton.setToolTip(loc("Animation editor"));
       play.setToolTip(loc("Select multiple images with Shift or Ctrl. A single "
                           "selection plays all."));
       preview.setToolTip(loc("Click to place the active point."));

@@ -107,11 +107,52 @@ With the WebAssembly build served at port 8175, run
   index and click the preview to move it, or enter X and Y coordinates
   from 0 to 65535 and click **Apply X/Y**. **Delete** removes the selected
   point and renumbers subsequent points. PNG exports omit the markers.
-- **Animate** loops through the list at 1–60 frames per second. Select two
-  or more images with Shift or Ctrl/Cmd to limit the sequence. **Stop**
-  returns to the current image. The sequence and speed affect only the preview.
+- **Animate** previews the list at the displayed speed. Select two or
+  more images with Shift or Ctrl/Cmd to limit the sequence. **Stop**
+  returns to the current image.
 - Use **Save** before opening another archive. The alternative Canvas
   interface supports a smaller set of editing features.
+
+## Animation and spritesheets
+
+Open **Images → Animation editor** or click **…** beside the FPS field.
+With one sprite selected the editor starts with all images in archive
+order. Enter image codes separated by commas to change the order or
+repeat a frame. For example, try `1, 2, 3, 2` with `samples/demo32.fpg`.
+**Reverse** flips the current sequence and **Reset** restores the sequence
+that was active when the dialog opened.
+
+Use **Play**, **Pause**, **Stop**, the slider or **Previous** and **Next**.
+**Loop** wraps at the ends. With looping disabled the editor stops on the
+last frame. Adjust FPS or set an interval of 1–60,000 ms per frame.
+Intervals use whole milliseconds. Actual playback speed depends on rendering
+and browser scheduling. **Apply** uses these settings for quick playback
+with the same selection. Preview settings are local to the editor and
+do not change the order or contents of the FPG.
+
+### Export a PNG
+
+In the animation editor choose the number of columns, outer margin and
+spacing in pixels, then click **Export PNG**. The sheet follows playback
+order from left to right and top to bottom, including repeated frames.
+Cells use the widest and tallest frames. Smaller sprites are centered on
+transparent padding without resizing. The PNG stores the grid, frame count,
+interval and loop setting in its `FPG-Animation` text field. It does not
+store original sprite codes, names, dimensions or control points.
+
+### Import a sheet
+
+Create or open an FPG, then choose **Images → Import spritesheet**.
+PNG, BMP, JPEG and GIF are supported. For GIF the first image is used.
+The editor reads its own PNG grid and playback settings automatically.
+For external images or PNGs with metadata removed, set the cell width,
+height, margin and spacing. Check the grid preview and adjust columns and
+frame count to skip unused trailing cells. **Apply** imports each cell
+as a new sprite with the next free code and selects the imported sequence.
+Undo and redo affect the whole import.
+
+Sheets are limited to 8192 pixels per side, 16,777,216 pixels total and
+999 frames. The destination FPG must also fit its 999-image and 64 MiB limits.
 
 ## Qt interface and undo history
 

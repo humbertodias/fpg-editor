@@ -349,6 +349,18 @@ bool Archive::insertRecord(Bytes record, uint32_t preferred) {
   while (used[code])
     ++code;
   write32(record, 0, code);
+  // Avoid copying the growing archive for every tile in a spritesheet.
+  if (pos == raw.size()) {
+    size_t offset = 0;
+    Sprite sprite;
+    if (!readRecord(record, depth, offset, sprite) || offset != record.size())
+      return false;
+    sprite.header += pos;
+    sprite.pixels += pos;
+    raw.insert(raw.end(), record.begin(), record.end());
+    entries.push_back(sprite);
+    return true;
+  }
   // Insert before trailing application metadata, keeping record order.
   Bytes next;
   next.reserve(raw.size() + record.size());
