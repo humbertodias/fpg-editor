@@ -91,6 +91,7 @@ static void profile_resume(void) {
   profile_waiting = 0;
 }
 
+#include "contacts.h"
 extern void editor_maps(void);
 extern void editor_channels(void);
 extern void editor_sprite(INSTANCE *, unsigned);
@@ -104,6 +105,8 @@ static void editor_scene(int full) {
   } else {
     puts("@dbg\tVFAST");
   }
+  if (scanning_frame)
+    printf("@dbg\tVFRAME\t%u\n", visual_frame);
   unsigned count = 0;
   INSTANCE *i = first_instance;
   for (; i && count < 512; i = i->next, ++count)
@@ -163,11 +166,16 @@ static void profile_frame(void) {
   if (!profiling || profile_waiting)
     return;
   profile_frames++;
-  // Sample completed frames independently of the half-second cost report.
-  if (trace_clock() - scene_time >= 32) {
-    editor_scene(0);
-    fflush(stdout);
-  }
+  // Even a one-frame contact must survive UI throttling.
+  ++visual_frame;
+  bank = !bank;
+  pair_counts[bank] = 0;
+  scanning_frame = 1;
+  editor_scene(0);
+  scanning_frame = 0;
+  if (frame_step)
+    frame_pending = 1;
+  fflush(stdout);
   profile_sample(0);
 }
 static EditorCost *profile_enter(INSTANCE *r) {

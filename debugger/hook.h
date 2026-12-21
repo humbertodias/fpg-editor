@@ -77,6 +77,8 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       puts("@dbg\tM");
       step = 1;
     }
+    if (visual_stop())
+      step = 1;
     if (editor_changes())
       step = 1;
     if (!step) {
@@ -263,6 +265,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
   if (strlen(input) >= sizeof command)
     exit(1);
   strcpy(command, input);
+  visual_arm(command);
   count = 0;
   if (*command == 'o' || *command == 'u') {
     INSTANCE *frame = *command == 'o' ? r : r->called_by;

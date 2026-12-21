@@ -54,8 +54,8 @@ static int editor_contact(VisualSprite *a, VisualSprite *b, REGION r) {
         memcpy(&u, l + x * (depth / 8), depth / 8);
         memcpy(&v, q + x * (depth / 8), depth / 8);
         if (u && v) {
-          printf("@dbg\tVHIT\t%u\t%u\t%d\t%d\n", a->pid, b->pid, r.x + x,
-                 r.y + y);
+          extern void editor_pixel_hit(unsigned, unsigned, int, int);
+          editor_pixel_hit(a->pid, b->pid, r.x + x, r.y + y);
           hit = 1;
           break;
         }

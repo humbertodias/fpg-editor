@@ -292,6 +292,8 @@ void BennuPanel::symbolCommand(QString command) {
     return runToCursor();
   if (command == "Data breakpoint")
     return dataBreakpoint(variables->currentItem());
+  if (command == "Next frame")
+    return resume('n');
   if (command == "Step into")
     return resume('s');
   if (command == "Step over")

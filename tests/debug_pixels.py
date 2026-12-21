@@ -60,3 +60,40 @@ with tempfile.TemporaryDirectory() as folder:
         if expected:
             assert field(scene, "VHIT")[2:] == ["101", "80"]
     print("Pixel contacts match COLLISION for sparse masks and separated sprites")
+
+    # At 120 FPS a single-frame contact is shorter than the UI refresh.
+    game = source[:source.index("    result = collision")] + """    x = 101;
+    frame;
+    x = 100;
+    frame;
+    x = 101;
+    frame;
+    frame;
+    x = 100;
+    frame;
+    x = 101;
+    frame;
+    x = 200;
+    frame;
+    x = 204;
+end
+"""
+    game = game.replace("    set_mode", "    set_fps(120, 0);\n    set_mode")
+    (work / "main.prg").write_text(game)
+    subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work, check=True)
+    output = run_debug(runtime, work, env, "c!0,0\nc!0,0\nc!0,0\nn\n")
+    pauses = [line.split("\t")[2:] for line in output.splitlines()
+              if line.startswith("@dbg\tVSTOP\t")]
+    assert len(pauses) == 4, pauses
+    a, b = pauses[0][1:]
+    start = int(pauses[0][0])
+    assert a != b and pauses == [[str(start+i), a, b] for i in (0, 2, 5)] + [
+        [str(start+6), "0", "0"]], pauses
+    end = game.splitlines().index("    x = 204;")+1
+    filtered = run_debug(runtime, work, env, f"c!{b},{a}\nc!1,0\t{end}:main.prg\t\n")
+    assert filtered.count("@dbg\tVSTOP\t") == 1
+    assert field(filtered, "VSTOP") == pauses[0]
+    frames = [int(line.split("\t")[2]) for line in filtered.splitlines()
+              if line.startswith("@dbg\tVFRAME\t")]
+    assert frames == list(range(1, frames[-1]+1)) and frames[-1] >= start+6
+    print("Single-frame contact, re-entry, PID filters and frame stepping passed")

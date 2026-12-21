@@ -5,12 +5,78 @@
 namespace Bennu {
 class DebugVisual final : public QDialog {
   struct Scene {
+    int frame = 0;
     QSize size;
     QHash<QString, QStringList> contacts;
     QList<QStringList> hits;
     bool limited = false;
     QList<QStringList> sprites, maps, audio;
-  } pending, scene;
+  } pending, scene, latest;
+  QList<Scene> frames;
+  int rows = 0;
+  QElapsedTimer refresh;
+  QCheckBox *live = new QCheckBox(loc("Live"));
+  QCheckBox *stopContact = new QCheckBox(loc("Break on contact"));
+  QSpinBox *number = new QSpinBox;
+  QSpinBox *first = new QSpinBox, *second = new QSpinBox;
+  QTreeWidget *history;
+  bool historyDirty = false;
+  void inspect(int id) {
+    for (const auto &snapshot : frames)
+      if (snapshot.frame == id) {
+        QSignalBlocker lock(live);
+        live->setChecked(false);
+        scene = snapshot;
+        mapsDirty = true;
+        render();
+        break;
+      }
+  }
+  static int weight(const Scene &s) {
+    return s.sprites.size() + s.hits.size() + s.audio.size();
+  }
+  void acceptScene() {
+    latest = std::move(pending);
+    std::stable_sort(latest.sprites.begin(), latest.sprites.end(),
+                     [](const auto &a, const auto &b) {
+                       return a[8].toInt() > b[8].toInt();
+                     });
+    if (latest.frame) {
+      frames.append(latest);
+      rows += weight(latest);
+      while (frames.size() > 120 || rows > 12000) {
+        rows -= weight(frames.front());
+        frames.removeFirst();
+      }
+      historyDirty = true;
+      if (!live->isChecked() && scene.frame < frames.first().frame)
+        live->setChecked(true);
+    } else
+      live->setChecked(true);
+    if (latest.frame && refresh.isValid() && refresh.elapsed() < 32)
+      return;
+    refresh.start();
+    if (live->isChecked())
+      scene = latest;
+    render();
+  }
+  void updateHistory() {
+    QSignalBlocker lock(number);
+    number->setRange(frames.isEmpty() ? 0 : frames.first().frame,
+                     frames.isEmpty() ? 0 : frames.last().frame);
+    number->setValue(live->isChecked() ? number->maximum() : scene.frame);
+    if (!historyDirty || !history->isVisible())
+      return;
+    historyDirty = false;
+    history->clear();
+    for (auto it = frames.crbegin(); it != frames.crend(); ++it)
+      for (const auto &hit : it->hits) {
+        new QTreeWidgetItem(history, {QString::number(it->frame), hit[2],
+                                      hit[3], hit[4], hit[5]});
+        if (history->topLevelItemCount() >= 512)
+          return;
+      }
+  }
   bool mapsDirty = true;
   QLabel *summary = new QLabel;
   QLabel *canvas = new QLabel;
@@ -69,6 +135,7 @@ class DebugVisual final : public QDialog {
   void render() {
     if (!isVisible())
       return;
+    updateHistory();
     QHash<QTreeWidget *, int> offsets;
     for (auto tree : {sprites, maps, audio})
       offsets.insert(tree, tree->verticalScrollBar()->value());
@@ -132,6 +199,12 @@ class DebugVisual final : public QDialog {
   }
 
 public:
+  QByteArray options() const {
+    if (!stopContact->isChecked())
+      return {};
+    return QByteArray("!") + QByteArray::number(first->value()) + "," +
+           QByteArray::number(second->value());
+  }
   explicit DebugVisual(QWidget *parent) : QDialog(parent) {
     setObjectName("Visual debugger");
     setWindowTitle(loc("Visual debugger"));
@@ -152,6 +225,40 @@ public:
           QKeySequence(key == "Pause" ? Qt::Key_F6 : Qt::Key_F5));
       bar->addWidget(button);
     }
+    auto controls = new QHBoxLayout;
+    layout->addLayout(controls);
+    live->setChecked(true);
+    controls->addWidget(live);
+    controls->addWidget(new QLabel(loc("Frame")));
+    number->setObjectName("Visual frame");
+    number->setKeyboardTracking(false);
+    number->setMinimumWidth(85);
+    controls->addWidget(number);
+    auto advance = new QPushButton(loc("Next frame"));
+    advance->setObjectName("Next frame");
+    advance->setAutoDefault(false);
+    controls->addWidget(advance);
+    controls->addStretch();
+    stopContact->setObjectName("Break on contact");
+    controls->addWidget(stopContact);
+    for (auto pid : {first, second}) {
+      pid->setRange(0, INT_MAX);
+      pid->setSpecialValueText(loc("Any PID"));
+      pid->setMinimumWidth(94);
+      pid->setEnabled(false);
+      connect(stopContact, &QCheckBox::toggled, pid, &QWidget::setEnabled);
+      controls->addWidget(pid);
+    }
+    connect(number, &QSpinBox::valueChanged, this,
+            [this](int id) { inspect(id); });
+    connect(live, &QCheckBox::toggled, this, [this](bool on) {
+      if (on) {
+        scene = latest;
+        mapsDirty = true;
+        render();
+      } else if (!frames.isEmpty())
+        inspect(number->value());
+    });
     canvas->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     canvas->setMinimumHeight(120);
     layout->addWidget(canvas, 3);
@@ -173,6 +280,13 @@ public:
     maps->setIconSize({40, 40});
     audio = table("Audio", {loc("Channel"), loc("State"), loc("Sample frame"),
                             loc("Gain"), loc("Loops")});
+    history =
+        table("Contact history", {loc("Frame"), "PID A", "PID B", "X", "Y"});
+    connect(tabs, &QTabWidget::currentChanged, this,
+            [this] { updateHistory(); });
+    connect(
+        history, &QTreeWidget::itemClicked, this,
+        [this](QTreeWidgetItem *item, int) { inspect(item->text(0).toInt()); });
     connect(layers, &QComboBox::currentIndexChanged, this,
             [this] { render(); });
     connect(sprites, &QTreeWidget::itemSelectionChanged, this,
@@ -206,6 +320,12 @@ public:
   void reset() {
     mapsDirty = true;
     scene = {};
+    latest = {};
+    frames.clear();
+    history->clear();
+    rows = 0;
+    refresh.invalidate();
+    live->setChecked(true);
     pending = {};
     receiving = false;
     render();
@@ -214,9 +334,12 @@ public:
     const auto t = f.value(1);
     if (t == "VFAST") {
       pending = {};
-      pending.size = scene.size;
-      pending.maps = scene.maps;
+      pending.size = latest.size;
+      pending.maps = latest.maps;
       receiving = true;
+    } else if (t == "VFRAME") {
+      if (receiving)
+        pending.frame = f.value(2).toInt();
     } else if (t == "VHIT") {
       if (receiving && f.size() == 6 && pending.hits.size() < 512) {
         pending.hits.append(f);
@@ -234,12 +357,7 @@ public:
     } else if (t == "VEND") {
       if (receiving) {
         receiving = false;
-        scene = std::move(pending);
-        std::stable_sort(scene.sprites.begin(), scene.sprites.end(),
-                         [](const auto &a, const auto &b) {
-                           return a[8].toInt() > b[8].toInt();
-                         });
-        render();
+        acceptScene();
       }
     } else if (t == "VSPR") {
       if (receiving && f.size() == 15 && pending.sprites.size() < 512)

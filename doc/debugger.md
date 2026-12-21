@@ -443,11 +443,11 @@ and resumes to inspect the return value at a breakpoint in an include.
 
 Open **Code tools → Visual debugger** (Alt+Shift+V). Press F5 to
 start or continue and F6 to pause. The instrumented desktop and browser
-runtimes sample sprites, contacts and audio on completed frames at least
-32 ms apart (up to about 31 updates per second). Map previews refresh
+runtimes capture sprites, contacts and audio on every completed game frame.
+The panel redraws at most about 31 times per second. Map previews refresh
 roughly twice per second. Every stop refreshes the whole scene, including
-after resource restoration. Programs without FRAME use a slower fallback. The panel keeps the last sample
-until a new debug run starts.
+after resource restoration. Programs without FRAME use a slower fallback.
+The panel keeps the last sample until a new debug run starts.
 
 - **Sprites** lists process IDs, file/map IDs, resolution-adjusted X and Y,
   Z, bounding coordinates, coordinate type and rotation in degrees. Select
@@ -465,8 +465,8 @@ until a new debug run starts.
   rotation, scaling and mirroring, following the engine's COLLISION test.
   Each sample checks up to 512 overlapping pairs and 1,048,576 intersection
   pixels. **Partial scan** warns when the instance or collision budget is
-  exceeded or scratch space is unavailable. Brief contacts between samples
-  may be missed. Pause or step to inspect a particular statement.
+  exceeded or scratch space is unavailable. A partial scan can miss a
+  contact or make a continuous contact appear to start again.
 - **Maps** shows the background (0/0), library and map numbers, dimensions
   and bit depth. RGB thumbnails sample a 16 × 16 grid for the background
   and first 16 maps at 8, 16 or 32 bpp. The runtime sends up to 512 maps
@@ -474,6 +474,31 @@ until a new debug run starts.
 - **Audio** lists active music and sound channels, playback state, position
   in decoded sample frames, gain and loop count. A debugger-induced pause
   preserves the game's playback state in this view.
+
+### Collision breakpoints and frame inspection
+
+1. Pause with F6. Enable **Break on contact**. Leave both fields at
+   **Any PID** for all pairs, specify one process to follow it, or enter
+   both PIDs in either order. Settings take effect when you resume.
+2. Press F5. A new pixel contact pauses at the first debuggable statement
+   after the frame. The stop reason shows the frame and both PIDs.
+   A sustained overlap triggers once until the pair separates and rejoins.
+3. While paused, **Next frame** runs the game to the first debuggable
+   statement after the next completed frame. Other breakpoints can interrupt
+   the advance. A program without FRAME needs a manual pause.
+4. Open **Contact history** and select a row to inspect the captured
+   geometry, PIDs and first shared pixel. Each pair has one row per frame
+   of contact. Use **Frame** to browse adjacent frames and **Live** to
+   follow the game again. Browsing leaves VM execution and variables alone.
+   To keep a frame available, pause the game before browsing.
+
+History retains up to 120 frames or 12,000 sprite, contact and audio rows,
+whichever comes first. The table shows the latest 512 contacts. Frame
+numbers count completed frames in the current debug run. Map previews
+use the latest thumbnail available at capture time. A one-frame contact
+is recorded even between panel refreshes. Movement that begins and ends
+inside a single frame without contact at a frame boundary is outside
+this scan. Per-frame inspection adds overhead in busy scenes.
 
 ### Redraws during replay
 

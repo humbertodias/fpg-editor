@@ -127,6 +127,12 @@ bool BennuPanel::debugEvent(const QString &text) {
 #endif
     return true;
   }
+  if (type == "VSTOP") {
+    reason=loc(fields.value(3)=="0"?"Next frame":"Break on contact")+" #"+fields.value(2);
+    if(fields.value(3)!="0") reason+=" • "+fields.value(3)+" / "+fields.value(4);
+    log(reason);
+    return true;
+  }
   if (type == "FAULT") {
     faulted = true;
     destination = nullptr;
@@ -289,6 +295,7 @@ void BennuPanel::resume(char mode) {
 }
 QByteArray BennuPanel::armPoints(char mode) {
   QByteArray data(1, mode);
+  data += visual->options();
   data += '\t';
   armed.clear();
   auto append = [&](QString path, int line, Armed config) {

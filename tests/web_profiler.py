@@ -60,6 +60,18 @@ end
     page.wait_for_timeout(400)
     prefix = "build-tools/visual" if visual else "build-tools/profiler"
     page.screenshot(path=prefix + "-first.png")
+    if visual:
+        page.mouse.click(384, 113)  # Break on contact
+        page.keyboard.press("F5")
+        page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length===2")
+        page.wait_for_timeout(300)
+        page.mouse.click(280, 113)  # Next frame
+        page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length===3")
+        stops = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSTOP\t'))")
+        hit, step = [list(map(int, s.split("\t")[2:])) for s in stops]
+        assert hit[1] and hit[2] and step == [hit[0]+1, 0, 0], stops
+        page.wait_for_timeout(300)
+        page.mouse.click(384, 113)
     page.keyboard.press("F5")
     page.wait_for_function(r"events.filter(s=>s.startsWith('@dbg\tPERF\t')).length>=4")
     page.wait_for_timeout(500)
@@ -84,7 +96,15 @@ end
     player = page.locator('iframe[title="BennuGD"]')
     assert player.bounding_box()["width"] < 430
     page.keyboard.press("F6")
-    page.wait_for_function(r"events.filter(s=>s==='@dbg\tE').length >= 2")
+    page.wait_for_function(r"n=>events.filter(s=>s==='@dbg\tE').length >= n",
+                           arg=4 if visual else 2)
+    if visual:
+        page.wait_for_timeout(300)
+        page.mouse.click(310, 382)
+        page.wait_for_timeout(300)
+        page.mouse.click(77, 445)
+        page.wait_for_timeout(300)
+        page.screenshot(path="build-tools/visual-history.png")
     player.wait_for(state="hidden")
     assert not errors, errors
     browser.close()
