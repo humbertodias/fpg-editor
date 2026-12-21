@@ -1,59 +1,104 @@
 #include "input.h"
 #include "values.h"
 
-static int *editor_sentence(INSTANCE *r, int *ip) {
-  unsigned pc = ip[1];
+// Resolve each saved watchpoint against the new instance's DCB. Ignore
+// instances that do not yet exist when rewinding across process creation.
+static char saved_points[24576];
+static void rearm_points(INSTANCE *active) {
+  char *list = saved_points;
+  while (*list) {
+    char *next = strchr(list, ';');
+    if (next)
+      *next++ = 0;
+    char *scope = strchr(list, ':');
+    if (!scope)
+      break;
+    *scope++ = 0;
+    char *name = strchr(scope, ':');
+    if (!name)
+      break;
+    *name++ = 0;
+    unsigned pid = strtoul(list, NULL, 10);
+    INSTANCE *owner = pid ? instance_get(pid) : active;
+    if (owner && (!pid || LOCDWORD(owner, PROCESS_ID) == pid)) {
+      char edit[560];
+      int n = snprintf(edit, sizeof edit, "%s\t%s\t", scope, name);
+      if (n > 0 && n < sizeof edit)
+        editor_snapshot(owner, edit, 2, 0);
+    }
+    if (!next)
+      break;
+    list = next;
+  }
+  saved_points[0] = 0;
+}
+
+static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
   static char command[65536], input[65536];
   static unsigned targets[128], count;
   unsigned current = LOCDWORD(r, PROCESS_ID);
   editor_register();
   unsigned shift = dcb.data.Version < 0x0710 ? 24 : 20;
   unsigned mask = (1u << shift) - 1;
-  unsigned file = pc >> shift, line = pc & mask;
-  if (!line || file >= dcb.data.NSourceFiles || !dcb.sourcefiles[file])
-    return ip;
-  const char *path = (const char *)dcb.sourcefiles[file];
-  vm_enter(r, ip);
-  int arrived = vm_target && vm.step == vm_target;
-  if (vm_target && !arrived) {
-    locations[current & 65535] = pc;
-    if (editor_pause_requested())
+  unsigned pc = fault ? locations[current & 65535] : ip[1];
+  int arrived = 0;
+  if (fault) {
+    if (vm_target) {
       vm_barrier();
-    return ip;
-  }
-  vm_target = 0;
-  undo_checkpoint(r, ip);
-  trace_statement(r, pc);
-  locations[current & 65535] = pc;
-  int step = arrived || !*command || *command == 's';
-  for (unsigned j = 0; j < count; j++)
-    if (targets[j] == current)
-      step = 1;
-  if (editor_pause_requested()) {
-    puts("@dbg\tM");
-    step = 1;
-  }
-  if (editor_changes())
-    step = 1;
-  if (!step) {
-    char key[2048];
-    if (snprintf(key, sizeof key, "\t%u:%s\t", line, path) >= (int)sizeof key ||
-        !strstr(command, key))
+      return NULL;
+    }
+    undo_clear();
+    vm_blocked = 1;
+    printf("@dbg\tFAULT\t%s\n", fault);
+  } else {
+    unsigned file = pc >> shift, line = pc & mask;
+    if (!line || file >= dcb.data.NSourceFiles || !dcb.sourcefiles[file])
       return ip;
-    puts("@dbg\tH");
-  }
-  if (trace_gap) {
-    trace_budget = TRACE_BURST;
+    const char *path = (const char *)dcb.sourcefiles[file];
+    vm_enter(r, ip);
+    arrived = vm_target && vm.step == vm_target;
+    if (vm_target && !arrived) {
+      locations[current & 65535] = pc;
+      if (editor_pause_requested())
+        vm_barrier();
+      return ip;
+    }
+    vm_target = 0;
+    undo_checkpoint(r, ip);
     trace_statement(r, pc);
+    locations[current & 65535] = pc;
+    int step = arrived || !*command || *command == 's';
+    for (unsigned j = 0; j < count; j++)
+      if (targets[j] == current)
+        step = 1;
+    if (editor_pause_requested()) {
+      puts("@dbg\tM");
+      step = 1;
+    }
+    if (editor_changes())
+      step = 1;
+    if (!step) {
+      char key[2048];
+      if (snprintf(key, sizeof key, "\t%u:%s\t", line, path) >=
+              (int)sizeof key ||
+          !strstr(command, key))
+        return ip;
+      puts("@dbg\tH");
+    }
+    if (trace_gap) {
+      trace_budget = TRACE_BURST;
+      trace_statement(r, pc);
+    }
+    // Keep small pauses replayable without requiring an explicit pin.
+    if (!arrived && !vm_blocked && dcb.data.SGlobal < 65536)
+      vm_capture(r, ip, 65536);
   }
-  // Keep small pauses replayable without requiring an explicit pin.
-  if (!arrived && !vm_blocked && dcb.data.SGlobal < 65536)
-    vm_capture(r, ip, 65536);
   INSTANCE *root = r, *selected = r;
   char *edit = NULL;
   int toggle = 0;
   for (;;) {
     if (arrived) {
+      rearm_points(r);
       vm_capture(r, ip, 4194304);
       arrived = 0;
     }
@@ -85,6 +130,9 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
     editor_snapshot(selected, edit, toggle, 0);
     if (edit && !toggle)
       trace_compare("edit", selected_id, selected->proc->name, pos);
+    for (unsigned j = 0; j < point_count; j++)
+      printf("@dbg\tPOINT\t%u:%s:%s\n", points[j].owner, points[j].scope,
+             points[j].name);
     printf("@dbg\tK\t%u\t%d\n", undo_size, undo_pin);
     printf("@dbg\tREADS\t");
     for (unsigned j = 0; j < vm.inputs; j++)
@@ -103,6 +151,13 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
         exit(0);
 #endif
     } while (*input == 'p');
+    if (fault && *input != 'i' && *input != 'f') {
+      if (strchr("edbjk", *input)) {
+        puts("@dbg\tR\tblocked");
+        continue;
+      }
+      exit(1);
+    }
     edit = NULL;
     toggle = 0;
     if (*input == 'z' && vm.step == 1 && !vm_blocked) {
@@ -112,6 +167,14 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
       char *data = strchr(clock, '\t');
       if (data)
         *data++ = 0;
+      char *rules = data ? strchr(data, '\t') : NULL;
+      if (rules) {
+        *rules++ = 0;
+        rules[strcspn(rules, "\r\n")] = 0;
+        if (strlen(rules) >= sizeof saved_points)
+          exit(1);
+        strcpy(saved_points, rules);
+      }
       if ((data && !vm_inputs(data)) ||
           (*clock == ' ' && !editor_clock(clock + 1))) {
         puts("@dbg\tZ\tclock");
@@ -179,4 +242,13 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
     }
   }
   return ip;
+}
+
+static int *editor_sentence(INSTANCE *r, int *ip) {
+  return editor_stop(r, ip, NULL);
+}
+
+static void editor_fault(INSTANCE *r, const char *detail) {
+  editor_stop(r, NULL, detail);
+  exit(1);
 }

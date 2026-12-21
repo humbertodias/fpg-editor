@@ -14,6 +14,20 @@ struct Replay {
   static QString key(int id, QString name) {
     return id ? "#" + QString::number(id) + " " + name : name;
   }
+  static bool validPoints(const QString &rules) {
+    if (rules.isEmpty())
+      return true;
+    static const QRegularExpression rule(
+        "\\A[0-9]{1,10}:(?:global|local|public|private):[\\p{L}0-9_.\\[\\]]{1,"
+        "511}\\z");
+    auto entries = rules.split(';');
+    if (entries.size() > 32 || rules.toUtf8().size() >= 24576)
+      return false;
+    for (const auto &item : entries)
+      if (!rule.match(item).hasMatch())
+        return false;
+    return true;
+  }
   static bool validReadings(QString data) {
     static const QRegularExpression digits("\\A[0-9a-f]*\\z");
     return data.size() <= 4096 && data.size() % 16 == 0 &&
@@ -44,7 +58,10 @@ struct Replay {
         return false;
       if (e.contains("vm")) {
         auto vm = e["vm"].toObject();
-        if (!vm["readings"].isString() || !vm["clock"].isString() ||
+        if ((vm.contains("points") &&
+             (!vm["points"].isString() ||
+              !validPoints(vm["points"].toString()))) ||
+            !vm["readings"].isString() || !vm["clock"].isString() ||
             vm["clock"].toString().size() > 19 ||
             !validReadings(vm["readings"].toString()) ||
             vm["version"].toInt() != 1 ||

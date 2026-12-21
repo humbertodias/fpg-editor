@@ -59,6 +59,7 @@ QString historyLabel(QString kind) {
       {"output", "Console"},
       {"completed", "Completed"},
       {"stopped", "Stopped."},
+      {"exception", "Runtime exception"},
       {"failed", "Failed"},
       {"exit", "Exit code: %1"}};
   return loc(labels.value(kind, kind));

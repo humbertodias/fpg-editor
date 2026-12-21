@@ -103,6 +103,7 @@ void BennuPanel::controls(bool busy) {
     if (!trial.target.isEmpty())
       finishTrial(false);
     session.end("stopped");
+    faulted = false;
     reverseDepth = 0;
     canRestore = false;
     reverseEvent.clear();
@@ -188,6 +189,8 @@ void BennuPanel::log(QString text) {
   console->setTextCursor(c);
 }
 void BennuPanel::finish(int code) {
+  if (faulted && !code)
+    code = 1;
   if (!running && code != 0)
     log(loc("Compilation failed."));
   log(loc("Exit code: %1").arg(code));
@@ -246,7 +249,15 @@ namespace {
 QString resolve(QString tool) {
   if (QFileInfo(tool).isAbsolute())
     return tool;
-  auto path = QStandardPaths::findExecutable(tool);
+  auto app = QCoreApplication::applicationDirPath();
+#ifdef Q_OS_MACOS
+  auto bundled = app + "/../Helpers";
+#else
+  auto bundled = app + "/bennu";
+#endif
+  auto path = QStandardPaths::findExecutable(tool, {bundled});
+  if (path.isEmpty())
+    path = QStandardPaths::findExecutable(tool);
   if (path.isEmpty())
     path = QStandardPaths::findExecutable(
         tool, {QCoreApplication::applicationDirPath(), "/opt/homebrew/bin",
@@ -329,8 +340,17 @@ void BennuPanel::bindProcess(QProcess *child) {
             drain(true);
             if (!active)
               return;
-            if (status == QProcess::CrashExit)
+            if (status == QProcess::CrashExit) {
+              if (running) {
+                log(loc("Interpreter crashed."));
+                if (session.recording)
+                  session.add("exception",
+                              {{"detail", loc("Interpreter crashed.")}});
+              }
               code = -1;
+            }
+            if (faulted && !code)
+              code = 1;
             if (running || code) {
               finish(code);
               return;
@@ -370,9 +390,13 @@ void BennuPanel::launch(bool execute) {
   auto binary = resolve(execute ? interpreter : compiler);
   if (execute && debugging) {
     binary = resolve("bgdi-debug");
-    if (binary == "bgdi-debug")
-      binary = QCoreApplication::applicationDirPath() +
-               "/../build-tools/bennu-debug/bgdi-debug";
+    if (binary == "bgdi-debug") {
+      auto fallback = QStandardPaths::findExecutable(
+          binary, {QCoreApplication::applicationDirPath() +
+                   "/../build-tools/bennu-debug"});
+      if (!fallback.isEmpty())
+        binary = fallback;
+    }
   }
   const auto output = temp->filePath("program.dcb");
   QStringList args;

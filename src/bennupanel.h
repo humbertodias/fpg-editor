@@ -34,6 +34,7 @@ private:
   struct Machine {
     int step = 0;
     QString path, previous, buildClock, readings;
+    QStringList points;
     QByteArray image;
     bool complete = false;
     bool read(const QStringList &fields);
@@ -54,6 +55,7 @@ private:
   void finishTrial(bool success);
   int reverseDepth = 0;
   bool canRestore = false;
+  bool faulted = false;
   QString reverseEvent;
   QJsonObject captured;
   QJsonArray capturedProcesses;

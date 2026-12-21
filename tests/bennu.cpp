@@ -16,6 +16,11 @@ int main(int argc, char **argv) {
   QTemporaryDir project;
   QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
                      project.path());
+  const auto tools = qEnvironmentVariable("TEST_BENNU_DIR");
+  if (!tools.isEmpty()) {
+    qputenv("PATH", QDir::toNativeSeparators(tools).toLocal8Bit() +
+                        QDir::listSeparator().toLatin1() + qgetenv("PATH"));
+  }
   QWidget parent;
   auto tabs = new QTabWidget(&parent);
   auto page = new PrgPage;
@@ -105,8 +110,14 @@ int main(int argc, char **argv) {
   page->undo();
   CHECK(page->toPlainText() == "begin sample_task(); end");
 
-  if (QFileInfo::exists(app.applicationDirPath() +
-                        "/../build-tools/bennu-debug/bgdi-debug")) {
+  if (!tools.isEmpty())
+    CHECK(!QStandardPaths::findExecutable("bgdi-debug", {tools}).isEmpty());
+  if (!tools.isEmpty() ||
+      !QStandardPaths::findExecutable("bgdi-debug").isEmpty() ||
+      !QStandardPaths::findExecutable(
+           "bgdi-debug",
+           {app.applicationDirPath() + "/../build-tools/bennu-debug"})
+           .isEmpty()) {
     page->setPlainText(
         "program demo;\nimport \"mod_say\";\n"
         "function int twice(int points)\nbegin\n return points * 2;\nend\n"
@@ -442,6 +453,29 @@ int main(int argc, char **argv) {
     CHECK(reading("N") == child);
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    page->setPlainText("program fault_demo;\nglobal int divisor;\nbegin\n"
+                       " divisor=0;\n divisor=42/divisor;\nend\n");
+    CHECK(command("Debug / Continue") && pause(4));
+    auto divisor = vars->findItems("DIVISOR", Qt::MatchExactly).value(0);
+    CHECK(divisor);
+    vars->setCurrentItem(divisor);
+    CHECK(command("Data breakpoint"));
+    auto armedDivisor = [&] {
+      auto v = vars->findItems("DIVISOR", Qt::MatchExactly).value(0);
+      return v && v->data(1, Qt::UserRole).toBool();
+    };
+    CHECK(QTest::qWaitFor(armedDivisor));
+    CHECK(command("Snapshot") && QTest::qWaitFor([&] {
+            return vars->headerItem()->text(0) == "Snapshot";
+          }));
+    CHECK(command("Debug / Continue") && pause(5));
+    CHECK(vars->headerItem()->text(0).contains("Division by zero"));
+    CHECK(command("Restore snapshot") && pause(4));
+    CHECK(armedDivisor());
+    CHECK(command("Debug / Continue") && pause(5));
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    CHECK(console->toPlainText().contains("Exit code: 1"));
     page->setPlainText("program spinning;\nglobal int counter;\nbegin\n loop\n "
                        "counter++;\n end\nend\n");
     CHECK(command("Debug / Continue"));

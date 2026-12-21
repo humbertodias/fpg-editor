@@ -11,7 +11,7 @@ export function launch(request, emit) {
     return element;
   }
   let editor=focusedElement();
-  let candidate, bytecode;
+  let candidate, bytecode, faulted=false;
   let frame, stopped = false, resumed = false;
   function cleanup() {
     if (stopped) return;
@@ -36,6 +36,7 @@ export function launch(request, emit) {
     if(event.source!==frame.contentWindow)return;
     const {text,code}=event.data;
     resumed=false;
+    if (request.debug && text?.startsWith('@dbg\tFAULT\t')) faulted=true;
     if (typeof text==='string') emit(0,text);
     if (request.debug && !resumed && text==='@dbg\tE') {
       frame.style.visibility='hidden';
@@ -80,6 +81,7 @@ export function launch(request, emit) {
     if(ok){
       frame.remove();
       frame=candidate;
+      faulted=false;
       frame.title='BennuGD';
       editor?.focus({preventScroll:true});
     }else candidate.remove();
@@ -90,6 +92,9 @@ export function launch(request, emit) {
   };
   cleanup.resume = command => {
     if (!stopped && frame && request.debug) {
+      // A fatal stop cannot resume. With noExitRuntime, exit(1) can leave
+      // the Emscripten loop registered indefinitely. Dispose the player here.
+      if(faulted && !'if'.includes(command[0])){finish(1);return;}
       resumed=true;
       frame.contentWindow.debugInput=command;
       if (command.startsWith('r')) return;

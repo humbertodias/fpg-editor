@@ -46,9 +46,24 @@ are tracked across processes. Other values are bound to one instance and
 removed when it exits. Rebuild both debug runtimes after updating the
 debugger protocol.
 
+## Runtime exceptions
+
+During F5 debugging, a fatal interpreter error such as integer division by
+zero pauses at the failing statement. Inspect the stack, processes and
+variables, then restore an earlier compatible snapshot with Shift+F7 or
+choose **Restore VM** in a recording. The fault itself is read-only.
+Continuing from a fatal stop ends the program with a nonzero exit status.
+**Stop** cancels the session. The history and JSON export retain the
+exception, source location and stack even after a successful rollback.
+
+An unexpected native interpreter crash is recorded as a failure. The
+process may have already terminated before it can supply a stack.
+F9 uses the normal interpreter and does not pause for inspection.
+
 ## Reviewing and exporting a debug session
 
-Rebuild the optional debug runtime below to enable tracing between stops.
+Desktop releases include the instrumented runtime. For source builds,
+follow the runtime instructions below to enable tracing between stops.
 Use **Code tools → Execution history** (Alt+Shift+H) during a pause or
 after a run. The dialog shows the current recording when opened. Search
 for a file, variable or value, or select a process. Double-click an event
@@ -138,8 +153,11 @@ and public data, process links, instruction positions, registers, operand
 stacks and the string pool. The editor compares the reconstructed image
 with the saved one before replacing the paused VM. It never loads executable
 code or writes addresses from JSON. A mismatch or 30-second timeout leaves
-the original player paused. The trace marks the switch as a gap. Runtime
-data breakpoints need to be set again in the new interpreter.
+the original player paused. The trace marks the switch as a gap. Snapshots store
+data breakpoints by process ID, scope and variable name. Restoration
+resolves them against the reconstructed program and resets their
+baselines. Stepping back keeps the current rules for surviving instances.
+Rules for processes that do not exist at the destination are skipped.
 
 - Small pauses capture images automatically (under 64 KiB). F7 allows
   images under 4 MiB. The latest 64 captures share a 12 MiB budget for
@@ -246,7 +264,13 @@ Try `samples/inspect.prg`. Set a breakpoint on the `say` line with condition
 continue with F5. Change `team[1].scores[2]` from 10 to 40. The watch should
 change from 12 to 42 before execution resumes.
 
-## Building the optional debug runtime
+## Building the debug runtime
+
+For desktop releases see [Building a package with BennuGD64](build.md#building-a-package-with-bennugd64).
+The editor checks `Contents/Helpers` on macOS and `bin/bennu` on Windows
+and Linux before looking for external tools.
+
+### Relinking an existing macOS or WebAssembly build
 
 Use a trusted, already built static BennuGD64 Ninja tree matching the
 compiler. Tested with BennuGD64 revision `fb276d7`, Apple Silicon and
@@ -262,7 +286,7 @@ python3 debugger/build.py ../BennuGD64/build-wasm-package
 scripts/build-qt-web.sh
 ```
 
-Desktop looks for `bgdi-debug` on PATH, beside the executable or in
+Without bundled tools, desktop searches for `bgdi-debug` on PATH, beside the executable or in
 `../build-tools/bennu-debug` relative to the executable. The Qt web build
 copies `bgdi-debug.js` and `bgdi-debug.wasm` when present. Rebuild after
 changing the hook or upgrading BennuGD64. The helper depends on the
@@ -272,6 +296,8 @@ Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
+Run `build-tools/env/bin/python tests/debug_fault.py` to test a fatal stop,
+rollback and exported exception history.
 Run `build-tools/env/bin/python tests/vm.py` to check cross-process reversal,
 recorded inputs, rejection of an altered image and restoration after restart.
 Run `build-tools/env/bin/python tests/reverse.py` to exercise live reversal,

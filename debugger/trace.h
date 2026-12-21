@@ -19,6 +19,11 @@ static char trace_name[256];
 static double trace_clock(void) {
 #ifdef __EMSCRIPTEN__
   return emscripten_get_now();
+#elif defined(_WIN32)
+  LARGE_INTEGER frequency, counter;
+  QueryPerformanceFrequency(&frequency);
+  QueryPerformanceCounter(&counter);
+  return (double)counter.QuadPart * 1000.0 / frequency.QuadPart;
 #else
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);

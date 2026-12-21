@@ -25,6 +25,17 @@ static int editor_pause_requested(void) {
   }
   return editor_pause_flag();
 }
+#elif defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+static int editor_pause_requested(void) {
+  HANDLE pipe = GetStdHandle(STD_INPUT_HANDLE);
+  DWORD available = 0;
+  if (!PeekNamedPipe(pipe, NULL, 0, NULL, &available, NULL) || available < 2)
+    return 0;
+  char line[8];
+  return fgets(line, sizeof line, stdin) && line[0] == 'p';
+}
 #else
 #include <poll.h>
 static int editor_pause_requested(void) {

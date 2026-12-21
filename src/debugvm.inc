@@ -28,6 +28,7 @@ QJsonObject BennuPanel::Machine::snapshot(QString programId) const {
           {"program", programId},
           {"clock", buildClock},
           {"readings", readings},
+          {"points", points.join(";")},
           {"step", step},
           {"path", path},
           {"image", QString::fromLatin1(qCompress(image, 6).toBase64())}};
@@ -56,9 +57,15 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
   if (!Bennu::Replay::validReadings(readings))
     return;
   trial.state.readings = readings;
+  auto rules = backward
+                   ? machine.points.join(";")
+                   : target.value("points").toString(machine.points.join(";"));
+  if (!Bennu::Replay::validPoints(rules))
+    return;
+  trial.target = target;
+  trial.target["rearm"] = rules;
   trial.state.buildClock = clock;
   trial.backward = backward;
-  trial.target = target;
   paused = false;
   trialTimeout.start(30000);
 #ifdef Q_OS_WASM
@@ -91,7 +98,7 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
 void BennuPanel::trialLine(QString text) {
   if (trial.target.isEmpty() || !text.startsWith("@dbg\t"))
     return;
-  if (text.startsWith("@dbg\tZ"))
+  if (text.startsWith("@dbg\tZ") || text.startsWith("@dbg\tFAULT"))
     return finishTrial(false);
   if (!trial.seeking) {
     if (text != "@dbg\tE")
@@ -100,7 +107,8 @@ void BennuPanel::trialLine(QString text) {
     auto request = QByteArray("z ") +
                    QByteArray::number(trial.target["step"].toInt()) + " " +
                    trial.state.buildClock.toLatin1() + "\t" +
-                   trial.state.readings.toLatin1() + "\n";
+                   trial.state.readings.toLatin1() + "\t" +
+                   trial.target["rearm"].toString().toUtf8() + "\n";
 #ifdef Q_OS_WASM
     EM_ASM(
         { globalThis.fpgBennu.stop.seek(UTF8ToString($0)); },
@@ -170,6 +178,7 @@ void BennuPanel::finishTrial(bool success) {
       message(loc("VM replay failed. Original state preserved."));
     return;
   }
+  faulted = false;
   machine = std::move(result.state);
   if (!result.backward && result.target.contains("image"))
     pinned = result.target;

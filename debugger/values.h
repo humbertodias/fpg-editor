@@ -208,10 +208,14 @@ static void editor_value(Inspection *view, DCB_TYPEDEF type, unsigned level,
       undo_write(p, editor_size(type, level, depth));
     view->changed = editor_write(p, kind, view->input);
   }
+  if (view->toggle == 2 && !selected)
+    return;
   if (point_count || (selected && view->toggle))
     editor_point(view->instance, view->scope, name, p,
                  editor_size(type, level, depth), kind,
                  selected && view->toggle);
+  if (view->toggle == 2)
+    return;
   char value[256] = {0};
   editor_format(kind, p, value);
   printf("@dbg\tV\t%s\t%s\t%s\n", view->scope, name, value);
@@ -267,6 +271,6 @@ static void editor_snapshot(INSTANCE *r, char *edit, int toggle, int tracing) {
     INSPECT("global", dcb.glovar, dcb.data.NGloVars, globaldata,
             dcb.data.SGlobal);
 #undef INSPECT
-  if (edit && !view.changed)
+  if (edit && toggle != 2 && !view.changed)
     puts("@dbg\tX");
 }

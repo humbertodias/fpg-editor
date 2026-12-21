@@ -121,6 +121,17 @@ bool BennuPanel::debugEvent(const QString &text) {
 #endif
     return true;
   }
+  if (type == "FAULT") {
+    faulted = true;
+    destination = nullptr;
+    reason = loc("Runtime exception") + " • " + fields.value(2);
+    log(reason);
+    return true;
+  }
+  if (type == "POINT") {
+    machine.points.append(fields.value(2));
+    return true;
+  }
   if (type == "T") {
     session.trace(fields);
     return true;
@@ -156,6 +167,7 @@ bool BennuPanel::debugEvent(const QString &text) {
   else if (type == "H")
     hit = true;
   else if (type == "B") {
+    machine.points.clear();
     captured = {};
     capturedProcesses = {};
     partialSnapshot = false;
@@ -218,7 +230,7 @@ bool BennuPanel::debugEvent(const QString &text) {
     paused = true;
     run->setEnabled(false);
     bool newStop = std::exchange(nextStatement, false);
-    if (newStop) {
+    if (newStop && !faulted) {
       if (armed.isEmpty() && !hit)
         armPoints('s');
       bool lineHit = std::exchange(hit, false);
@@ -252,7 +264,7 @@ bool BennuPanel::debugEvent(const QString &text) {
     if (reverseEvent == "snapshot")
       pinned = machine.snapshot(programId);
     if (newStop)
-      recordPause();
+      recordPause(faulted ? "exception" : "pause");
     if (reverseEvent == "snapshot" || reverseEvent == "reverse")
       recordPause(reverseEvent);
     reverseEvent.clear();
@@ -310,6 +322,10 @@ QByteArray BennuPanel::armPoints(char mode) {
 }
 
 void BennuPanel::sendDebug(QByteArray data) {
+  if (faulted && !data.isEmpty() && QByteArray("edbjk").contains(data.at(0))) {
+    message(loc("Restore a snapshot or stop the program."));
+    return;
+  }
   if (data.size() >= 65536) {
     message(loc("Too many breakpoints."));
     return;

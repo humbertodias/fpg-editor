@@ -1,7 +1,9 @@
 name: Desktop release
 
 on:
+  pull_request:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -9,7 +11,40 @@ permissions:
   contents: read
 
 jobs:
+  tools:
+    name: Build BennuGD64 for ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, macos]
+    runs-on: ${{ matrix.target == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: humbertodias/BennuGD64
+          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          path: build-tools/BennuGD64
+          persist-credentials: false
+
+      - name: Build compiler, interpreter and debug interpreter
+        run: |
+          bash scripts/build-bennu-desktop.sh build-tools/BennuGD64 ${{ matrix.target }}
+          tar -czf tools.tar.gz -C build-tools/bennu-${{ matrix.target }} .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bennu-${{ matrix.target }}
+          path: tools.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
   build:
+    needs: tools
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -17,13 +52,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: windows-x64
+          - target: windows
+            platform: windows-x64
             runner: windows-2022
             arch: win64_msvc2022_64
-          - platform: linux-x64
+          - target: linux
+            platform: linux-x64
             runner: ubuntu-24.04
             arch: linux_gcc_64
-          - platform: macos-arm64
+          - target: macos
+            platform: macos-arm64
             runner: macos-15
             arch: clang_64
     env:
@@ -32,6 +70,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bennu-${{ matrix.target }}
+
+      - name: Unpack desktop tools
+        run: |
+          cmake -E make_directory tools
+          tar -xf tools.tar.gz -C tools
 
       - name: Set up MSVC
         if: runner.os == 'Windows'
@@ -56,13 +103,24 @@ jobs:
 
       - name: Configure and build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPACKAGE_DESKTOP=ON -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX=package
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=tools -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX=package
           cmake --build build --parallel 3
 
-      - name: Test and install
-        run: |
-          ctest --test-dir build --output-on-failure
-          cmake --install build
+      - name: Test editor and debugger
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Install desktop package
+        run: cmake --install build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Exercise installed compiler, player and exception handling
+        env:
+          TOOLS: ${{ runner.os == 'macOS' && 'package/FPG-Editor.app/Contents/Helpers' || 'package/bin/bennu' }}
+        shell: bash
+        run: python tests/desktop_tools.py "$TOOLS"
 
       - name: Package Windows
         if: runner.os == 'Windows'
@@ -78,6 +136,7 @@ jobs:
         run: |
           test -x package/bin/FPG-Editor
           test -f package/lib/libQt6Widgets.so.6
+          test -f package/plugins/platforms/libqxcb.so
           tar -czf "$PACKAGE.tar.gz" -C package .
 
       - name: Package macOS
@@ -99,7 +158,7 @@ jobs:
 
   release:
     name: Publish GitHub release
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
     permissions:

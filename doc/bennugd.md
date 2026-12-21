@@ -92,8 +92,10 @@ Run always compiles the current buffer first. **Save DCB** exports the last
 successful build. **Stop** interrupts compilation or execution. Double-click
 a diagnostic to visit its line in an open tab.
 
-On desktop install matching bgdc and bgdi binaries on PATH or choose their
-paths under **Tools**. The editor compiles a temporary copy of the active
+Desktop packages include matching `bgdc`, `bgdi` and `bgdi-debug` binaries.
+The editor prefers its bundled tools. Use **Tools** to override the compiler
+or normal interpreter with an absolute path. For development builds without
+the bundle, install matching tools on PATH. The editor compiles a temporary copy of the active
 tab. Save included files to disk first. The working directory defaults to
 the source folder. For a relative include the editor searches ancestors
 for the first folder containing it. Unsaved new files use a temporary folder.

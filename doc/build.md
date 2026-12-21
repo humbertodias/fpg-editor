@@ -98,13 +98,16 @@ on pushes to `main`. To publish manually, choose **Actions → Publish web
 editor → Run workflow** on `main`.
 
 The workflow builds the Qt editor, the BennuGD64 web tools and the debug
-interpreter. The deployment summary links to the site. Both the site root
+interpreter. It tests VM recovery and runtime exceptions in Chrome before
+uploading the site. The deployment summary links to the site. Both the site root
 and `editor.html` open the editor.
 
 ## Desktop releases
 
-Run [Desktop release](../.github/workflows/release.yml) manually in GitHub
-Actions to test all three packages without publishing. Pushing a version
+[Desktop release](../.github/workflows/release.yml) builds and tests all
+three packages on pull requests, pushes to `main` and manual runs.
+The matrix runs CTest and exercises the installed compiler, normal player
+and debugger on each target OS. Only version tags publish releases. Pushing a version
 tag such as `v1.0.0` publishes a GitHub release after all builds and tests
 pass. Tags containing a hyphen, such as `v1.0.0-rc.1`, create prereleases.
 Each release includes `SHA256SUMS` for the three downloads.
@@ -115,11 +118,33 @@ Each release includes `SHA256SUMS` for the three downloads.
 | Linux x64 (Ubuntu 24.04 build) | tar.gz | `bin/FPG-Editor` |
 | macOS Apple Silicon | ZIP | `FPG-Editor.app` |
 
-Keep the extracted files together. Packages include Qt, examples and
-documentation. Install [BennuGD tools](bennugd.md#compile-and-run-bennugd64)
-separately to run PRG files. The Windows build is unsigned. The macOS app
-uses an ad hoc signature and is not notarized.
+Keep the extracted files together. Packages include Qt, examples,
+documentation and the matching BennuGD64 tools. The Windows build is
+unsigned. The macOS app uses an ad hoc signature and is not notarized.
 
-To stage a local package, configure with `-DPACKAGE_DESKTOP=ON` and set
-`-DCMAKE_INSTALL_PREFIX=package`. Build, run CTest and use
-`cmake --install build` from the repository root.
+### Building a package with BennuGD64
+
+Use a trusted checkout of BennuGD64. CI pins revision
+`fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80`. The script reads the checkout's
+committed HEAD and builds an isolated copy under `build-tools/`.
+Linux and Windows builds use Docker on Linux x64 and the upstream Linux
+and MinGW-w64 images. For Apple Silicon, use macOS with CMake, Ninja and
+Xcode Command Line Tools. All builds require Python 3.9+ and Git.
+
+```sh
+bash scripts/build-bennu-desktop.sh ../BennuGD64 macos
+cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=build-tools/bennu-macos \
+  -DCMAKE_INSTALL_PREFIX=package
+cmake --build build-release
+ctest --test-dir build-release --output-on-failure
+cmake --install build-release
+python3 tests/desktop_tools.py package/FPG-Editor.app/Contents/Helpers
+```
+
+For Linux or Windows replace `macos` with `linux` or `windows` in the
+script argument and output directory. Build the Qt editor on the target
+OS using that directory. The installed tools are in `package/bin/bennu`.
+The smoke test runs the installed programs directly, including a deliberate
+division by zero that must identify its source line and exit unsuccessfully.
+The ordinary development build still supports external tools.
