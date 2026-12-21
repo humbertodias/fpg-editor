@@ -8,6 +8,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE void bennuEvent(int job, int type,
                                                 const char *data, int size) {
   if (job != generation || !currentPanel || !currentPanel->busy())
     return;
+  if (type == 6)
+    currentPanel->externalCommand(QJsonDocument::fromJson(QByteArray(data, size)).object());
+  if (type == 7)
+    currentPanel->log(loc(QByteArray(data, size) == "connected" ?
+                          "External debugger connected." : "External debugger disconnected."));
   if (type == 5) currentPanel->webPause();
   if (type == 3 || type == 4)
     currentPanel->webAdapter(type == 4, QByteArray(data, size));
@@ -17,6 +22,25 @@ extern "C" EMSCRIPTEN_KEEPALIVE void bennuEvent(int job, int type,
     currentPanel->compiled(QByteArray(data, size));
   if (type == 2)
     currentPanel->finish(size);
+}
+
+// Route external actions through the same state transitions as the toolbar.
+void BennuPanel::externalCommand(const QJsonObject &args) {
+  if (!debugging || !running || !trial.target.isEmpty())
+    return;
+  const auto action = args["command"].toString();
+  if (action == "pause")
+    return pauseProgram();
+  if (!paused)
+    return;
+  if (action == "process" || action == "frame") {
+    dapArguments = {{"id", args["id"].toInt()}};
+    return sendDebug(action == "process" ? "i" : "f");
+  }
+  if (action == "continue") resume('c');
+  if (action == "stepIn") resume('s');
+  if (action == "next") resume('o');
+  if (action == "stepOut") resume('u');
 }
 
 // clang-format off

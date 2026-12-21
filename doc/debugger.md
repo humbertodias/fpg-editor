@@ -474,6 +474,36 @@ F9 skips the adapter. During replay the hidden player has its own DAP
 sequence and receives resources in chunks. A failed comparison discards
 that player and leaves the original game paused.
 
+### Attach an external IDE to the web player
+
+Start the game with F5 in the browser. Use the same sources locally.
+In VS Code with the BennuGD64 extension 0.2.0 or later, open the game root,
+run **BennuGD64: Attach to div-ide in Browser** from the command palette and
+choose **Copy pairing code**. In div-ide select **Debug → External debugger…**
+(Alt+Shift+D), paste the code and accept the browser's localhost permission
+if prompted. Pair only with a trusted IDE. Each code works once for two minutes.
+
+The connection pauses a running game. Continue, pause, step and inspect
+threads, stack frames and variables from the external IDE. Line breakpoints
+are combined with div-ide's own breakpoints. Editing them while running
+requests a pause. Keep using div-ide for advanced watches, variable edits,
+snapshots, reverse execution, profiling and visual inspection. To detach,
+use Disconnect in the IDE or select the same div-ide menu item again.
+F9 runs without debug hooks. Use F5 to start a debuggable session.
+
+Other DAP clients can launch the Node.js bridge in BennuGD64's
+`tools/vscode/web-attach.js` over stdio after `npm ci --ignore-scripts` in
+that directory. Use an attach configuration with `webRoot` pointing to
+the local game directory and read the pairing code from stderr. The
+browser connects to one loopback WebSocket on the same machine. No
+debugging service runs on the web host. Use HTTPS or a localhost server.
+
+### Integration tests
+
+Run `build-tools/env/bin/python tests/web_attach.py` with a local server on
+port 8175 and the bridge dependencies installed. An optional first argument
+overrides the path to the bridge in the sibling BennuGD64 checkout.
+
 Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
 `build-tools/env/bin/python tests/web_dap.py` to check the handshake,

@@ -1,3 +1,4 @@
+import { externalDebugger } from './external.js';
 export function launch(request, emit) {
   const dirs = new Set(globalThis.bennuDirs);
   const assets = new Map(request.assets);
@@ -13,9 +14,12 @@ export function launch(request, emit) {
   let editor=focusedElement();
   let candidate, bytecode;
   let frame, stopped = false, resumed = false;
+  const external = request.debug && externalDebugger(emit, assets, () => !!candidate);
+  let trialStop;
   function cleanup() {
     if (stopped) return;
     stopped = true;
+    if (external) external.detach();
     worker.terminate();
     window.removeEventListener('message', receive);
     candidate?.remove();
@@ -34,10 +38,14 @@ export function launch(request, emit) {
       if (event.data?.pause && !replay) return emit(5,'');
       const packet = event.data?.dap;
       if (!packet || !['response','event'].includes(packet.type)) return;
+      if (replay && packet.event === 'stopped') trialStop = packet;
+      if (!replay && packet.event !== 'stopped') external.observe(packet);
       resumed = false;
       emit(replay ? 4 : 3, JSON.stringify(packet));
       // A filtered breakpoint may have synchronously issued continue.
       if (!stopped && !replay && !resumed && packet.event === 'stopped') {
+        external.observe(packet);
+        if (resumed) return;
         frame.style.visibility = 'hidden';
         editor?.focus({preventScroll:true});
       }
@@ -93,11 +101,15 @@ export function launch(request, emit) {
       editor?.focus({preventScroll:true});
     }else candidate.remove();
     candidate=null;
+    if (ok && trialStop) external.observe(trialStop);
+    trialStop = undefined;
   };
+  cleanup.external = external;
   cleanup.finish = finish;
   cleanup.request = (replay, dap) => {
     const player = replay ? candidate : frame;
     if (stopped || !player || !request.debug) return;
+    if (!replay) external.execution(dap);
     player.contentWindow.postMessage({dap}, location.origin);
     if (replay || !['continue','stepIn','stepOut','next','bennu/nextFrame'].includes(dap.command)) return;
     resumed = true;

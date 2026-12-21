@@ -95,6 +95,7 @@ jobs:
           test -s ../_site/bennu/bgdi.wasm
           test -s ../_site/bennu/bgdi.js
           test -s ../_site/bennu/dap.js
+          test -s ../_site/bennu/external.js
 
       - uses: actions/upload-pages-artifact@v4
         with:

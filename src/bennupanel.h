@@ -16,6 +16,7 @@ public:
   void compiled(QByteArray result);
   void finish(int code);
 #ifdef Q_OS_WASM
+  void externalCommand(const QJsonObject &);
   void webPause() { pauseProgram(); }
   void webAdapter(bool replay, const QByteArray &packet);
 #endif

@@ -70,6 +70,8 @@ function createBennuAdapter(send, start) {
       mode += '\t';
       for (const [path, points] of sources)
         for (const {line} of points) mode += line + ':' + path + '\t';
+      for (const {path,lines} of args.external || [])
+        for (const line of lines) mode += line + ':' + path + '\t';
       return mode;
     }
     switch (name) {

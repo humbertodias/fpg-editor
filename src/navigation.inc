@@ -452,6 +452,35 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Profiler", "Alt+Shift+P"}};
 }
 void BennuPanel::initNavigation(QMenu *code, QMenu *debug) {
+#ifdef Q_OS_WASM
+  auto attach = debug->addAction(loc("External debugger…"), this, [this] {
+    if (!debugging || !running)
+      return message(loc("Start debugging with F5 first."));
+    const auto prompt = loc("Paste the pairing code from your IDE. Only pair with an IDE you trust.").toUtf8();
+    const auto disconnect = loc("Disconnect the external debugger?").toUtf8();
+    int result = EM_ASM_INT({
+      const peer = globalThis.fpgBennu?.stop?.external;
+      if (!peer) return 0;
+      if (peer.connected()) {
+        if (confirm(UTF8ToString($1))) {
+          peer.detach();
+          return 2;
+        }
+        return 1;
+      }
+      const code = window.prompt(UTF8ToString($0));
+      if (!code) return 1;
+      try { return peer.connect(code) ? 1 : 0; }
+      catch { return 0; }
+    }, prompt.constData(), disconnect.constData());
+    if (!result) message(loc("External debugger unavailable."));
+    if (result == 2) log(loc("External debugger disconnected."));
+  });
+  Language::text(attach, "External debugger…");
+  attach->setShortcut(QKeySequence("Alt+Shift+D"));
+  parentWidget()->addAction(attach);
+  debug->addSeparator();
+#endif
   auto target = code;
   for (auto pair : codeActions) {
     if (pair.first == "Debug / Continue")
