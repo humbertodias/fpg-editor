@@ -89,6 +89,8 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       trace_budget = TRACE_BURST;
       trace_statement(r, pc);
     }
+    editor_freeze(1);
+    if (arrived) bundle_restore();
     // Keep small pauses replayable without requiring an explicit pin.
     if (!arrived && !vm_blocked && dcb.data.SGlobal < 65536)
       vm_capture(r, ip, 65536);
@@ -153,7 +155,11 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
       if (!fgets(input, sizeof input, stdin))
         exit(0);
 #endif
-    } while (*input == 'p');
+      if (*input == 'x' && input[1] == ' ' && vm.step == 1)
+        bundle_part(input + 2);
+      else if (*input != 'p')
+        break;
+    } while (1);
     if (fault && *input != 'i' && *input != 'f') {
       if (strchr("edbjk", *input)) {
         puts("@dbg\tR\tblocked");
@@ -185,10 +191,13 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
         exit(1);
       }
       if (target && target <= 1000000) {
+        bundle_open();
         if (target == 1) {
+          bundle_restore();
           arrived = 1;
           continue;
         }
+        editor_freeze(0);
         vm_target = target;
         return ip;
       }
@@ -231,6 +240,7 @@ static int *editor_stop(INSTANCE *r, int *ip, const char *fault) {
     } else
       break;
   }
+  editor_freeze(0);
   // A rejected conditional breakpoint must preserve the pending step.
   if (*input == 'r')
     return ip;

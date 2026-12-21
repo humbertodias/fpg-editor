@@ -11,11 +11,23 @@ bool BennuPanel::Machine::read(const QStringList &fields) {
     step = fields.value(2).toInt();
     path = fields.value(3);
     previous = fields.value(4);
+  } else if (type == "BUNDLE") {
+    bundle.clear();
+    bundleSize = fields.value(3).toInt();
+    if (bundleSize < 1 || bundleSize > 12 * 1024 * 1024)
+      bundleSize = 0;
+  } else if (type == "PART") {
+    auto part = QByteArray::fromHex(fields.value(2).toLatin1());
+    if (bundle.size() + part.size() <= bundleSize)
+      bundle += part;
+    else
+      bundleSize = 0;
   } else if (type == "MVM") {
     if (image.size() < 4194304)
       image += QByteArray::fromHex(fields.value(2).toLatin1());
   } else if (type == "MEND") {
     complete =
+        (bundleSize == -1 || (bundleSize > 0 && bundle.size() == bundleSize)) &&
         image.startsWith("BVM1") && image.size() == fields.value(2).toInt();
     if (!complete)
       image.clear();
@@ -31,6 +43,7 @@ QJsonObject BennuPanel::Machine::snapshot(QString programId) const {
           {"program", programId},
           {"clock", buildClock},
           {"readings", readings},
+          {"bundle", QString::fromLatin1(bundle.toBase64())},
           {"points", points.join(";")},
           {"step", step},
           {"path", path},
@@ -59,6 +72,8 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
   auto readings = target.value("readings").toString(machine.readings);
   if (!Bennu::Replay::validReadings(readings))
     return;
+  if (!Bennu::Replay::validBundle(target.value("bundle")))
+    return;
   trial.state.readings = readings;
   auto rules = backward
                    ? machine.points.join(";")
@@ -77,7 +92,13 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
   QFile program(temp->filePath("program.dcb"));
   if (!program.open(QIODevice::ReadOnly) || program.readAll() != dcb)
     return finishTrial(false);
+  candidateDir = std::make_unique<QTemporaryDir>();
+  if (!candidateDir->isValid())
+    return finishTrial(false);
+  auto env = QProcessEnvironment::systemEnvironment();
+  env.insert("FPG_REPLAY_DIR", candidateDir->path());
   candidate = new QProcess(this);
+  candidate->setProcessEnvironment(env);
   candidate->setWorkingDirectory(folder);
   connect(candidate, &QProcess::errorOccurred, this,
           [this] { finishTrial(false); });
@@ -107,11 +128,19 @@ void BennuPanel::trialLine(QString text) {
     if (text != "@dbg\tE")
       return;
     trial.seeking = true;
-    auto request = QByteArray("z ") +
-                   QByteArray::number(trial.target["step"].toInt()) + " " +
-                   trial.state.buildClock.toLatin1() + "\t" +
-                   trial.state.readings.toLatin1() + "\t" +
-                   trial.target["rearm"].toString().toUtf8() + "\n";
+    QByteArray request;
+    auto bundle =
+        QByteArray::fromBase64(trial.target["bundle"].toString().toLatin1());
+    for (qsizetype i = 0; i < bundle.size(); i += 16384) {
+      request += "x ";
+      request += bundle.mid(i, 16384).toHex();
+      request += '\n';
+    }
+    request += QByteArray("z ") +
+               QByteArray::number(trial.target["step"].toInt()) + " " +
+               trial.state.buildClock.toLatin1() + "\t" +
+               trial.state.readings.toLatin1() + "\t" +
+               trial.target["rearm"].toString().toUtf8() + "\n";
 #ifdef Q_OS_WASM
     EM_ASM(
         { globalThis.fpgBennu.stop.seek(UTF8ToString($0)); },
@@ -143,6 +172,9 @@ void BennuPanel::trialLine(QString text) {
             trial.state.path == expected["path"].toString();
   if (expected.contains("image"))
     ok = ok && trial.state.snapshot(programId)["image"] == expected["image"];
+  if (!expected["bundle"].toString().isEmpty())
+    ok = ok && trial.state.bundle.toBase64() ==
+                   expected["bundle"].toString().toLatin1();
   finishTrial(ok);
 }
 
@@ -171,8 +203,10 @@ void BennuPanel::finishTrial(bool success) {
   if (success) {
     candidate->disconnect(this);
     pending.clear();
+    replayDir = std::move(candidateDir);
     bindProcess(candidate);
   }
+  candidateDir.reset();
   candidate = nullptr;
 #endif
   if (!success) {

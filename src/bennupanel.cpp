@@ -428,6 +428,8 @@ void BennuPanel::start(bool runAfter) {
   dcb.clear();
   controls(true);
   filename = QFileInfo(source->filename).completeBaseName();
+  replayDir.reset();
+  process->setProcessEnvironment(QProcessEnvironment::systemEnvironment());
   temp = std::make_unique<QTemporaryDir>();
   if (!temp->isValid()) {
     log(temp->errorString());

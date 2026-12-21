@@ -42,7 +42,10 @@ fi
 cmake --preset "$preset" "${options[@]}" -B build -DBENNUGD_VERSION="$2"
 cmake --build build --parallel 4
 cmake --install build --prefix "$PWD/tools"
-cp instrumented/* core/bgdrtm/src/
+cp instrumented/{interpreter,dcbr,strings}.c instrumented/*.h core/bgdrtm/src/
+cp instrumented/{mod_sound.c,devices.h} modules/mod_sound/
+cp instrumented/{g_grlib.c,surfaces.h} modules/libgrbase/
+cp instrumented/files.c core/common/
 cmake --build build --target bgdi --parallel 4
 cp "build/core/bgdi/src/bgdi$ext" "tools/bgdi-debug$ext"
 BUILD

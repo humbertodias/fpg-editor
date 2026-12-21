@@ -150,5 +150,7 @@ static void vm_capture(INSTANCE *active, int *ip, unsigned limit) {
   vm_word(0);
   editor_strings(vm_word, vm_block);
   vm_flush();
+  if (vm_total < vm_limit)
+    bundle_capture();
   printf("@dbg\tMEND\t%u\n", vm_total < vm_limit ? vm_total : 0);
 }

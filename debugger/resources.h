@@ -1,5 +1,6 @@
 // The log contains observations and consistency checks, never native handles
 // to import. Recreate objects using the local program's own arguments.
+#include "bundle.h"
 #include "files.h"
 #define VM_READINGS 32768
 static struct {
@@ -39,6 +40,8 @@ static void vm_asset(unsigned key, const char *path) {
     return;
   }
   key = vm_hash(key, path, strlen(path));
+  if (incoming)
+    bundle_file(path);
   file *fp = file_open(path, "rb0");
   if (!fp) {
     vm_barrier();
@@ -51,9 +54,22 @@ static void vm_asset(unsigned key, const char *path) {
     total += n;
     if (total > 64u * 1024 * 1024)
       break;
+    if (!incoming) {
+      if (assets + total + 4 > ASSET_MAX || !reserve_raw(assets + total + 12))
+        break;
+      memcpy(raw + 12 + assets + total - n, buf, n);
+    }
     hash = vm_hash(hash, buf, n);
   }
   file_close(fp);
+  if (!incoming && !n) {
+    if (assets + total + 4 > ASSET_MAX || !reserve_raw(assets + total + 12))
+      vm_barrier();
+    else {
+      memcpy(raw + 8 + assets, &total, 4);
+      assets += total + 4;
+    }
+  }
   if (n != 0)
     vm_barrier();
   else

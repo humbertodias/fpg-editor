@@ -28,6 +28,17 @@ struct Replay {
         return false;
     return true;
   }
+  static bool validBundle(const QJsonValue &value) {
+    if (value.isUndefined())
+      return true;
+    if (!value.isString())
+      return false;
+    auto text = value.toString();
+    if (text.size() > 16 * 1024 * 1024 || text.size() % 4)
+      return false;
+    auto bytes = text.toLatin1();
+    return QByteArray::fromBase64(bytes).toBase64() == bytes;
+  }
   static bool validReadings(QString data) {
     static const QRegularExpression digits("\\A[0-9a-f]*\\z");
     return data.size() <= 32768 * 16 && data.size() % 16 == 0 &&
@@ -63,6 +74,7 @@ struct Replay {
               !validPoints(vm["points"].toString()))) ||
             !vm["readings"].isString() || !vm["clock"].isString() ||
             vm["clock"].toString().size() > 19 ||
+            !validBundle(vm.value("bundle")) ||
             !validReadings(vm["readings"].toString()) ||
             vm["version"].toInt() != 1 ||
             vm["program"].toString().size() != 64 || vm["step"].toInt(-1) < 0 ||

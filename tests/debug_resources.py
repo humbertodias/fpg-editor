@@ -2,10 +2,12 @@
 import os
 from pathlib import Path
 import subprocess
+import struct
 import sys
 import tempfile
 import time
 import wave
+import zlib
 import threading
 
 compiler = Path(sys.argv[1]).resolve()
@@ -44,6 +46,9 @@ begin
     pos = ftell(handle);
     next_line = fgets(handle);
     fclose(handle);
+    handle = fopen("data.txt", o_read);
+    next_line = fgets(handle);
+    fclose(handle);
     stop_wav(channel);
     unload_wav(sample_id);
     sound_close();
@@ -52,7 +57,7 @@ end
 """
 
 
-def debug(commands):
+def debug(commands, payload=b""):
     with subprocess.Popen([runtime, "game.dcb"], text=True, cwd=work, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, errors="replace") as proc:
@@ -70,6 +75,8 @@ def debug(commands):
                     else:
                         if cmd.startswith("z "):
                             time.sleep(0.2)
+                            for i in range(0, len(payload), 16384):
+                                proc.stdin.write("x " + payload[i:i+16384].hex() + "\n")
                         proc.stdin.write(cmd + "\n")
                         proc.stdin.flush()
         finally:
@@ -85,6 +92,7 @@ def field(stop, name):
 
 with tempfile.TemporaryDirectory() as folder:
     work = Path(folder)
+    env["FPG_REPLAY_DIR"] = folder
     data = work / "data.txt"
     data.write_bytes(b"first\nsecond\n")
     with wave.open(str(work / "tone.wav"), "wb") as wav:
@@ -119,11 +127,58 @@ with tempfile.TemporaryDirectory() as folder:
                                     if line.startswith("@dbg\tMVM\t")))
     a, b = image(saved), image(restored[1])
     assert a and a == b, [(i,x,y) for i,(x,y) in enumerate(zip(a,b)) if x != y][:20]
+    def bundle(stop):
+        stream = bytes.fromhex("".join(line.split("\t")[2] for line in stop.splitlines()
+                                      if line.startswith("@dbg\tPART\t")))
+        assert len(stream) == int(field(stop, "BUNDLE")[1]) > 0, field(stop, "BUNDLE")
+        return stream
+
+    payload = bundle(saved)
+    raw = zlib.decompress(payload)
+    assert raw.startswith(b"BRS1") and b"first\nsecond\n" in raw and b"RIFF" in raw
     tone = work / "tone.wav"
     tone.write_bytes(tone.read_bytes()[:-1] + b"\x01")
     assert "@dbg\tZ\tblocked" in debug(command)
     data.write_bytes(b"first\nedited\n")
     assert "@dbg\tZ\tblocked" in debug(command)
+    tone.unlink()
+    data.unlink()
+    result = debug(command + "s\ns\ns\n", payload)
+    stops = result.split("@dbg\tE\n")
+    assert len(stops) >= 4, result[-400:]
+    assert image(stops[1]) == a
+    assert zlib.decompress(bundle(stops[1])) == raw
+    assert 'NEXT_LINE\t"second' in stops[2]
+    assert 'NEXT_LINE\t"first' in stops[5], stops[5][-800:]
+    # Exercise restoration independently of what re-execution would produce.
+    # Seek the first looping track to an odd sample frame, alter one pixel,
+    # and enqueue two timestamped SDL_QUIT records after any pending events.
+    changed = bytearray(raw)
+    offset = 8 + struct.unpack_from("<I", raw, 4)[0]
+    assert raw[offset:offset+4] == b"DEV1"
+    assert struct.unpack_from("<I", raw, offset+12)[0] == 0  # No music.
+    track = offset + 16 + int(values["CHANNEL"]) * 4
+    assert struct.unpack_from("<I", raw, track)[0] == 1
+    struct.pack_into("<q", changed, track+4, 4321)
+    pixels = raw.index(bytes([255, 0, 0, 0]) * 256, offset)
+    changed[pixels:pixels+4] = bytes([3, 2, 1, 0])
+    q = pixels + 1024 + 4
+    assert struct.unpack_from("<I", raw, q+4)[0] == 1
+    count = struct.unpack_from("<I", raw, q+8)[0]
+    struct.pack_into("<I", changed, q+8, count+3)
+    changed.extend(struct.pack("<IQII", 0x303, 123455, 1, 4) + b"abc" + bytes(1))
+    for timestamp in (123456, 123457):
+        changed.extend(struct.pack("<IIIIQ", 0x100, 16, 0x100, 0, timestamp))
+    altered = debug(command, zlib.compress(changed))
+    parts = altered.split("@dbg\tE\n")
+    assert len(parts) >= 3, altered[-300:]
+    assert zlib.decompress(bundle(parts[1])) == changed
+    # A pointer-bearing SDL event is never accepted from an import.
+    struct.pack_into("<I", changed, len(changed)-24, 0x1000)
+    assert "@dbg\tZ\tbundle" in debug(command, zlib.compress(changed))
+    assert not data.exists() and not tone.exists()
+    assert "@dbg\tZ\tbundle" in debug(command, payload[:-1])
+    data.write_bytes(b"first\nedited\n")
     # A failed candidate must not truncate an existing save.
     unsafe = source.replace("o_read", "o_write")
     (work / "main.prg").write_text(unsafe)

@@ -35,6 +35,23 @@ def prepare(src, out):
         'dcb.sourcefiles[n] = 0 ;', 'dcb.sourcefiles[n] = (uint8_t *)strdup(filename);')
     pool = (runtime / "strings.c").read_text() + '\n#include "pool.h"\n'
     out.mkdir(parents=True, exist_ok=True)
+    for module, unit, header in [('mod_sound','mod_sound','devices'), ('libgrbase','g_grlib','surfaces')]:
+        body = (src / 'modules' / module / (unit + '.c')).read_text()
+        (out / (unit + '.c')).write_text('/* Modified for FPG Editor debugging */\n' + body +
+            f'\n#include "{header}.h"\n')
+    files = (src / 'core/common/files.c').read_text()
+    marker = '    if ( open_raw( f, filename, mode ) )'
+    if files.count(marker) != 1:
+        raise RuntimeError('Unsupported file open implementation')
+    files = files.replace(marker, '''    extern const char *editor_resource(const char *);
+    const char *asset = mode[0]=='r' && !strchr(mode,'+') ? editor_resource(filename) : NULL;
+    if (asset) {
+        if (!open_raw(f, asset, mode)) { free(f); return NULL; }
+        opened_files++;
+        return f;
+    }
+''' + marker)
+    (out / 'files.c').write_text('/* Modified for FPG Editor debugging */\n' + files)
     for name, data in [('interpreter', code), ('dcbr', reader), ('strings', pool)]:
         (out / (name + '.c')).write_text('/* Modified for FPG Editor debugging */\n' + data)
 

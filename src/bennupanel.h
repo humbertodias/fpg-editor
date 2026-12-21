@@ -35,7 +35,8 @@ private:
     int step = 0;
     QString path, previous, buildClock, readings;
     QStringList points;
-    QByteArray image;
+    QByteArray image, bundle;
+    int bundleSize = -1;
     bool complete = false;
     bool read(const QStringList &fields);
     QJsonObject snapshot(QString programId) const;
@@ -182,7 +183,7 @@ private:
   bool runRequested = false, active = false, running = false, firstError = true;
   void controls(bool busy);
 #ifndef Q_OS_WASM
-  std::unique_ptr<QTemporaryDir> temp;
+  std::unique_ptr<QTemporaryDir> temp, replayDir, candidateDir;
   QProcess *process = nullptr, *candidate = nullptr;
   void bindProcess(QProcess *child);
   QByteArray pending;

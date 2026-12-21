@@ -436,6 +436,33 @@ int main(int argc, char **argv) {
     CHECK(restoredResult && restoredResult->text(1) == "42");
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    // The candidate must read the archived bytes even after the source file
+    // disappears. Exercise chunking with a file larger than one input packet.
+    QFile asset(project.filePath("checkpoint.txt"));
+    CHECK(asset.open(QIODevice::WriteOnly));
+    CHECK(asset.write("one\nsecond\n") == 11);
+    for (int n = 0; n < 20000; ++n)
+      CHECK(asset.write(QByteArray::number(n) + "\n") > 0);
+    asset.close();
+    page->setPlainText("program embedded;\nimport \"mod_file\";\n"
+                       "global int handle; string word_read;\nbegin\n"
+                       " handle=fopen(\"checkpoint.txt\",o_read);\n"
+                       " word_read=fgets(handle);\n word_read=fgets(handle);\n"
+                       " fclose(handle);\n handle=0;\nend\n");
+    CHECK(command("Debug / Continue") && pause(5));
+    CHECK(command("Step into") && pause(6));
+    CHECK(command("Step into") && pause(7));
+    CHECK(command("Snapshot") && QTest::qWaitFor([&] {
+            return vars->headerItem()->text(0) == "Snapshot";
+          }));
+    CHECK(command("Step into") && pause(8));
+    CHECK(command("Step into") && pause(9));
+    CHECK(asset.remove());
+    CHECK(command("Restore snapshot") && pause(7));
+    CHECK(command("Step into") && pause(8));
+    CHECK(reading("WORD_READ").contains("second") && !asset.exists());
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     // Two independent instances yield to the scheduler. Rewind through
     // FRAME to the parent, then verify that the same child runs next.
     page->setPlainText("program frame_test;\nglobal\n int score;\n"

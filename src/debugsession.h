@@ -16,7 +16,8 @@ struct DebugSession {
   qsizetype vmBytes = 0;
   static qsizetype vmSize(const QJsonObject &event) {
     auto vm = event["vm"].toObject();
-    return vm["image"].toString().size() + vm["readings"].toString().size();
+    return vm["image"].toString().size() + vm["readings"].toString().size() +
+           vm["bundle"].toString().size();
   }
 
   void begin(QString source, QStringList watches) {
@@ -50,11 +51,11 @@ struct DebugSession {
     if (events.size() >= capacity)
       vmBytes -= vmSize(events.dequeue());
     vmBytes += vmSize(event);
-    if (vmBytes > 12 * 1024 * 1024) {
+    if (vmBytes > 23 * 1024 * 1024) {
       for (auto &old : events) {
         vmBytes -= vmSize(old);
         old.remove("vm");
-        if (vmBytes <= 12 * 1024 * 1024)
+        if (vmBytes <= 23 * 1024 * 1024)
           break;
       }
     }

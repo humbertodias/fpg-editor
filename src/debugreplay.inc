@@ -1,6 +1,6 @@
 void BennuPanel::liveReverse(char mode) {
   if (paused && mode == 'j' && compatible(pinned) &&
-      (!canRestore ||
+      (!pinned["bundle"].toString().isEmpty() || !canRestore ||
        pinned.value("points").toString() != machine.points.join(";")))
     return rebuildVm(pinned);
   if (paused && mode == 'b' && reverseDepth < 2 && machine.step > 1) {

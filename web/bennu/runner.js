@@ -75,7 +75,10 @@ export function launch(request, emit) {
     player.onload=()=>player.contentWindow.postMessage({dcb:bytecode,assets,dirs},location.origin);
     document.body.append(player);
   };
-  cleanup.seek = command => {candidate.contentWindow.debugInput=command;};
+  cleanup.seek = command => {
+    const player = candidate.contentWindow;
+    player.debugCommands = command.slice(0, -1).split("\n").reverse();
+  };
   cleanup.resolveTrial = ok => {
     if(!candidate)return;
     if(ok){

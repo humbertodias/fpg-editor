@@ -51,6 +51,8 @@ with sync_playwright() as pw:
     checkpoint = json.loads(payload)["events"][-1]["vm"]
     image = zlib.decompress(base64.b64decode(checkpoint["image"])[4:])
     assert image.startswith(b"BVM1") and b"total" in image
+    bundle = zlib.decompress(base64.b64decode(checkpoint["bundle"]))
+    assert bundle.startswith(b"BRS1") and b"DEV1" in bundle
     assert checkpoint["step"] == 6
     assert len(checkpoint["readings"]) == 32
     stop("F8", 20)

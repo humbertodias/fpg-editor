@@ -137,7 +137,9 @@ commands while paused.
 Opening JSON only displays history. Restore requires a compatible paused
 program on the same runtime and architecture. Use trusted programs and
 recordings. Exported images can contain private memory, strings and input
-values beyond the inspector previews. Review files before sharing.
+values beyond the inspector previews. **Sessions also contain full copies of
+files the program opened, including data that it never read.** Review
+recordings before sharing them. Compression does not protect secrets.
 
 ### How deterministic replay works
 
@@ -155,19 +157,39 @@ The reconstruction runs the game's own code, so use trusted projects.
   frame time, keyboard and window status, mouse coordinates, buttons
   and wheel flags. This records what the program can observe at those
   boundaries, not the entire OS event queue.
-- **Graphics and audio.** The second player repeats supported synchronous
-  loads, map creation, clearing, blits, video setup and WAV or song
-  playback controls. Return values must match. Resources belong to the
-  new player. No graphics pointers or mixer handles are imported.
-  The player may open a window or produce sound during reconstruction.
-  GPU buffers, device latency and exact sample positions are not captured.
-- **Files.** Read-only FOPEN (O_READ or O_ZREAD), FREAD, FGETS, FSEEK,
-  FREWIND, FTELL, FLENGTH, FEOF and FCLOSE reconstruct streams and cursors.
-  Keep the same assets and working directory. Each supported open or
-  synchronous asset load checks the path, size and a 32-bit checksum
-  of up to 64 MiB per file. This detects changes but does not authenticate
-  files. Data files are not embedded. Do not modify them during replay.
-  A missing, oversized or changed asset blocks reconstruction.
+- **Embedded resources.** The JSON `bundle` field contains a compressed
+  BRS1 stream. The debugger records the bytes of supported synchronous
+  graphics and audio loads and read-only FOPEN (O_READ and O_ZREAD).
+  Restore can reconstruct a snapshot even if those files have changed
+  or disappeared. The desktop player uses a private temporary directory
+  and the WebAssembly player uses its own virtual filesystem. Only local
+  bytecode determines which resource to open. The archive supplies no
+  extraction paths. After restore, reopening a captured path reads the
+  latest archived copy. New paths still need their original resources.
+  Legacy recordings without a bundle require the original files.
+- **Open files.** Replaying FREAD, FGETS, FSEEK, FREWIND, FTELL, FLENGTH,
+  FEOF and FCLOSE reconstructs the streams and cursors. Each open checks
+  the recorded path, size and a 32-bit checksum. These checks detect
+  changes but cannot authenticate an untrusted recording.
+- **Graphics.** The player recreates the local graphics libraries, then
+  restores the background, screen and registered map pixels row by row,
+  including attached 8-bit palettes and color lookup tables. Map IDs,
+  dimensions and pixel depth must agree. No GPU handles, native addresses
+  or row padding are loaded.
+- **Audio.** Debug stops pause active music and effect tracks. Each track
+  retains its playing or paused state, remaining loops and SDL_mixer
+  playback position in decoded sample frames. Restore seeks and reads the
+  frame back before resuming. An unsupported seek rejects the candidate.
+  This cannot recall audio already sent to the device or serialize a
+  hardware output buffer. The second player may open a window or produce
+  sound while re-executing the game.
+- **Pending events.** The snapshot holds up to 1,024 ordered SDL events
+  including keyboard, UTF-8 text and composition, mouse, touch, joystick,
+  gamepad, window, display, audio-device and quit events. Text is copied
+  separately (4 KiB per event including the terminator). Unknown events,
+  drop payloads and user callbacks prevent a complete capture. The
+  restored queue belongs to the player. Live OS input can arrive after
+  the checkpoint.
 
 A checkpoint includes global memory, every live process's local, private
 and public data, process links, instruction positions, registers, operand
@@ -181,8 +203,11 @@ baselines. Stepping back keeps the current rules for surviving instances.
 Rules for processes that do not exist at the destination are skipped.
 
 - Small pauses capture images automatically (under 64 KiB). F7 allows
-  images under 4 MiB. The latest 64 captures share a 12 MiB budget for
-  encoded images and input logs. Older records can still be viewed without restoration.
+  images under 4 MiB. A separate bundle permits 64 MiB of asset records,
+  96 MiB total before compression and 12 MiB compressed. Each open counts
+  separately. The latest 64 captures share a 23 MiB budget for encoded
+  images, bundles and input logs. Older records can still be viewed
+  without restoration.
 - Within one process a fast undo buffer holds 64 statements, 32 numeric
   writes per statement and 128 stack words. Outside that buffer the editor
   can reconstruct up to one million statements. For an uninterrupted stretch
@@ -196,7 +221,10 @@ Rules for processes that do not exist at the destination are skipped.
 The desktop release workflow runs `tests/debug_resources.py` with the
 installed compiler and debugger. It checks a delayed restore with a map,
 looping WAV, input, timers and a partially read file, compares both VM
-images, then verifies rejection of changed assets and writable opens.
+images and removes the original files before replay. It also changes a
+pixel, seeks a track to frame 4,321 and inserts text and quit events,
+then checks the entire recaptured bundle. Invalid payloads and writable
+opens must fail without changing project files.
 
 ### Reviewing recordings
 
