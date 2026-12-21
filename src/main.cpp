@@ -2,6 +2,7 @@
 #include "history.h"
 #include "import.h"
 #include "language.h"
+#include "mapeditor.h"
 #include "palette.h"
 #include <QtWidgets>
 #include <numeric>
@@ -12,6 +13,52 @@ static QImage image(const Bytes &bytes, int w, int h) {
 
 class Editor : public QWidget {
   Archive doc;
+  bool standalone = false;
+  QGroupBox *group;
+  QAction *mapEdit, *mapSave;
+  void editMap() {
+    int row = list.currentRow();
+    if (row < 0)
+      return;
+    stop();
+    auto dialog = new MapEditor(current, doc.bits(), this);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, row] {
+      auto img = dialog->resultImage();
+      auto before = doc.data();
+      if (doc.replacePixels(row, Bytes(img.constBits(),
+                                       img.constBits() + img.sizeInBytes()))) {
+        remember(std::move(before));
+        refresh(row);
+      }
+    });
+    dialog->open();
+  }
+  void saveMap() {
+    int row = list.currentRow();
+    auto data = doc.exportMap(row);
+    if (data.empty()) {
+      status.setText(loc("MAP export failed."));
+      return;
+    }
+    auto hint = standalone ? "edited-" + filename
+                           : QString::number(doc.sprites()[row].code) + ".map";
+    QFileDialog::saveFileContent(
+        QByteArray(reinterpret_cast<const char *>(data.data()), data.size()),
+        hint, this);
+  }
+  void chooseFile(bool onlyMap) {
+    QFileDialog::getOpenFileContent(
+        onlyMap ? "MAP (*.map *.MAP)" : "FPG / MAP (*.fpg *.FPG *.map *.MAP)",
+        [this, onlyMap](const QString &path, const QByteArray &bytes) {
+          if (path.isEmpty())
+            return;
+          bool map = onlyMap || path.endsWith(".map", Qt::CaseInsensitive) ||
+                     bytes.startsWith('m');
+          load(path, bytes, map);
+        },
+        this);
+  }
+
   History history;
   QAction *undoAction, *redoAction, *paletteAction;
   QMenu *sortMenu;
@@ -19,6 +66,10 @@ class Editor : public QWidget {
   int viewMode = 1;
   Bytes batchStart;
   void syncActions() {
+    mapEdit->setEnabled(list.count() > 0);
+    mapSave->setEnabled(list.count() > 0);
+    group->setTitle(standalone ? loc("MAP editor")
+                               : loc("FPG • Graphics archive"));
     undoAction->setEnabled(history.canUndo());
     redoAction->setEnabled(history.canRedo());
     paletteAction->setEnabled(doc.bits() == 8);
@@ -127,6 +178,15 @@ class Editor : public QWidget {
     auto images = bar->addMenu("Images");
     sortMenu = bar->addMenu("Sort");
     auto languages = bar->addMenu("Language");
+    auto maps = bar->addMenu("MAP");
+    auto mapOpen = maps->addAction("Open MAP");
+    mapEdit = maps->addAction("Edit MAP");
+    mapSave = maps->addAction("Export MAP");
+    connect(mapOpen, &QAction::triggered, this, [this] { chooseFile(true); });
+    connect(mapEdit, &QAction::triggered, this, &Editor::editMap);
+    connect(mapSave, &QAction::triggered, this, &Editor::saveMap);
+    connect(&list, &QListWidget::itemDoubleClicked, this,
+            [this] { editMap(); });
     auto choices = new QActionGroup(this);
     for (int i = 0; i < Language::names.size(); ++i) {
       auto a = languages->addAction(Language::names[i]);
@@ -208,7 +268,7 @@ class Editor : public QWidget {
                 [this, i, desc] { sortBy(i, desc); });
       }
     }
-    for (auto menu : {file, edit, view, images, sortMenu, languages}) {
+    for (auto menu : {file, edit, view, images, sortMenu, languages, maps}) {
       captions.push_back(
           [menu, key = menu->title()] { menu->setTitle(loc(key)); });
       if (menu == languages)
@@ -224,6 +284,8 @@ class Editor : public QWidget {
       }
     }
     auto popup = new QMenu(&list);
+    popup->addAction(mapEdit);
+    popup->addAction(mapSave);
     popup->addActions(images->actions());
     popup->addSeparator();
     popup->addMenu(sortMenu);
@@ -404,16 +466,21 @@ class Editor : public QWidget {
             .arg(s.height)
             .arg(doc.sprites().size()));
   }
-  void load(QString path, const QByteArray &bytes) {
+  void load(QString path, const QByteArray &bytes, bool map) {
     if (bytes.size() > Archive::maxBytes ||
-        !doc.open(Bytes(bytes.begin(), bytes.end()))) {
+        !(map ? doc.openMap(Bytes(bytes.begin(), bytes.end()))
+              : doc.open(Bytes(bytes.begin(), bytes.end())))) {
       status.setText(
-          loc("Invalid or unsupported file. Use an uncompressed FPG."));
+          map ? loc("Invalid or unsupported MAP.")
+              : loc("Invalid or unsupported file. Use an uncompressed FPG."));
       return;
     }
     history.clear();
+    standalone = map;
     filename = QFileInfo(path).fileName();
     refresh(0);
+    if (map)
+      editMap();
   }
   void refresh(int row) {
     timer.stop();
@@ -436,7 +503,7 @@ class Editor : public QWidget {
     details.setEnabled(any);
     play.setEnabled(list.count() > 1);
     save.setEnabled(true);
-    add.setEnabled(true);
+    add.setEnabled(!standalone);
     if (any)
       list.setCurrentRow(std::min(row, list.count() - 1));
     else {
@@ -447,6 +514,7 @@ class Editor : public QWidget {
     }
     for (auto b : {&png, &apply, &del})
       b->setEnabled(any);
+    del.setEnabled(any && !standalone);
     syncActions();
   }
 
@@ -457,7 +525,7 @@ public:
     root->setContentsMargins(6, 4, 6, 4);
     root->setSpacing(4);
     commands(root);
-    auto group = new QGroupBox("FPG • Graphics archive");
+    group = new QGroupBox("FPG • Graphics archive");
     root->addWidget(group, 1);
     auto layout = new QGridLayout(group);
     layout->setContentsMargins(8, 16, 8, 8);
@@ -465,10 +533,11 @@ public:
     layout->addWidget(title, 0, 0);
     auto previewTitle = new QLabel("Preview and control points");
     layout->addWidget(previewTitle, 0, 1, 1, 2);
-    captions.push_back([title, previewTitle, group] {
+    captions.push_back([this, title, previewTitle] {
       title->setText(loc("Images"));
       previewTitle->setText(loc("Preview and control points"));
-      group->setTitle(loc("FPG • Graphics archive"));
+      group->setTitle(standalone ? loc("MAP editor")
+                                 : loc("FPG • Graphics archive"));
     });
     setStyleSheet(
         "QToolBar { spacing: 3px; border: 1px solid #a1a6ac; padding: 2px; } "
@@ -515,6 +584,7 @@ public:
         const char *magic[] = {"f32", "f24", "f16", "c16", "fpg", "f01"};
         if (doc.create(magic[format.currentIndex()])) {
           history.clear();
+          standalone = false;
           filename = "new.fpg";
           refresh(0);
         }
@@ -611,15 +681,8 @@ public:
         refresh(i);
       }
     });
-    connect(&browse, &QPushButton::clicked, this, [this] {
-      QFileDialog::getOpenFileContent(
-          "FPG (*.fpg *.FPG)",
-          [this](const QString &path, const QByteArray &bytes) {
-            if (!path.isEmpty())
-              load(path, bytes);
-          },
-          this);
-    });
+    connect(&browse, &QPushButton::clicked, this,
+            [this] { chooseFile(false); });
     connect(&list, &QListWidget::currentRowChanged, this, &Editor::select);
     connect(&apply, &QPushButton::clicked, this, [this] {
       auto text = name.text().trimmed();
@@ -635,6 +698,10 @@ public:
       status.setText(loc("Name changed. Save a copy of the FPG."));
     });
     connect(&save, &QPushButton::clicked, this, [this] {
+      if (standalone) {
+        saveMap();
+        return;
+      }
       QFileDialog::saveFileContent(
           QByteArray(reinterpret_cast<const char *>(doc.data().data()),
                      doc.data().size()),

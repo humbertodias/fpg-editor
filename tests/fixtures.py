@@ -30,3 +30,13 @@ for magic, pixels in {
     stride = {'f01':1, 'f24':3}.get(magic, 2)
     data += pack('<II32s12sIII', 1001, 64+stride, b'Qt', b'Editor', 1, 1, 0) + bytes(stride)
     Path('samples/demo-' + magic + '.fpg').write_bytes(data)
+
+# A standalone MAP header omits GraphSize and the source filename.
+for source in Path('samples').glob('demo*.fpg'):
+    data = source.read_bytes()
+    magic = {b'fpg': b'map', b'c16': b'c16'}.get(data[:3], b'm'+data[1:3])
+    start = 1352 if magic == b'map' else 8
+    sprite = data[start:]
+    size = int.from_bytes(sprite[4:8], 'little')
+    header = magic + data[3:8] + sprite[52:54] + sprite[56:58] + sprite[:4] + sprite[8:40]
+    source.with_suffix('.map').write_bytes(header + data[8:start] + sprite[60:62] + sprite[64:size])

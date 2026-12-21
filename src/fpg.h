@@ -20,6 +20,9 @@ public:
   std::vector<Point> points(size_t i) const;
   bool setPoints(size_t i, const std::vector<Point> &points);
   bool open(Bytes data);
+  bool openMap(const Bytes &data);
+  Bytes exportMap(size_t index) const;
+  bool replacePixels(size_t index, const Bytes &pixels);
   const Bytes &data() const { return raw; }
   const std::vector<Sprite> &sprites() const { return entries; }
   std::string name(size_t index) const;
@@ -36,6 +39,8 @@ public:
               const Bytes &pixels, const std::string &sourceName = {});
 
 private:
+  void encode(uint8_t *dst, uint32_t w, uint32_t h, const Bytes &pixels,
+              const Bytes &original) const;
   Bytes raw;
   std::vector<Sprite> entries;
   int depth = 0;

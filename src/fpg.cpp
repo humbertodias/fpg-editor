@@ -185,12 +185,32 @@ bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
   // The DOS filename field stores at most 12 bytes, including the extension.
   std::copy_n(sourceName.begin(), std::min<size_t>(12, sourceName.size()),
               next.begin() + pos + 40);
+  encode(next.data() + pos + 64, w, h, pixels, {});
+  return open(std::move(next));
+}
+
+bool Archive::replacePixels(size_t i, const Bytes &pixels) {
+  if (i >= entries.size())
+    return false;
+  auto s = entries[i];
+  if (pixels.size() != s.width * s.height * 4)
+    return false;
+  // Preserve the exact packed representation of every unmodified pixel.
+  encode(raw.data() + s.pixels, s.width, s.height, pixels, rgba(i));
+  return true;
+}
+
+void Archive::encode(uint8_t *dst, uint32_t w, uint32_t h, const Bytes &pixels,
+                     const Bytes &original) const {
   auto colors = palette();
-  auto dst = next.data() + pos + 64;
+
   for (size_t n = 0; n < w * h; ++n) {
     const auto p = pixels.data() + n * 4;
+    if (!original.empty() && std::equal(p, p + 4, original.data() + 4 * n))
+      continue;
     bool opaque = p[3] >= 128;
     if (depth == 1) {
+      dst[(n / w) * ((w + 7) / 8) + (n % w) / 8] &= ~(128 >> ((n % w) % 8));
       if (opaque && 299 * p[0] + 587 * p[1] + 114 * p[2] >= 128000)
         dst[(n / w) * ((w + 7) / 8) + (n % w) / 8] |= 128 >> ((n % w) % 8);
     } else if (depth == 8) {
@@ -205,7 +225,9 @@ bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
         v ^= 32;
       dst[2 * n] = v;
       dst[2 * n + 1] = v >> 8;
-    } else if (depth == 32 || opaque) {
+    } else if (depth == 24 && !opaque) {
+      std::fill_n(dst + n * 3, 3, 0);
+    } else {
       auto b = dst + n * (depth / 8);
       b[0] = p[2];
       b[1] = p[1];
@@ -216,7 +238,6 @@ bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
         b[1] = 1;
     }
   }
-  return open(std::move(next));
 }
 
 static void write32(Bytes &data, size_t pos, uint32_t value) {
@@ -331,4 +352,95 @@ bool Archive::reorder(const std::vector<size_t> &order) {
   }
   out.insert(out.end(), raw.begin() + pos, raw.end());
   return open(std::move(out));
+}
+
+// MAP stores a single sprite, with a 16-bit point count and no filename.
+// Represent it as a one-record archive to share editing and history.
+bool Archive::openMap(const Bytes &data) {
+  if (data.size() < 50 || data.size() > maxBytes ||
+      std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
+    return false;
+  std::string magic(data.begin(), data.begin() + 3);
+  int bpp = 0;
+  if (magic == "map") {
+    bpp = 8;
+    magic = "fpg";
+  } else if (magic == "m01") {
+    bpp = 1;
+    magic = "f01";
+  } else if (magic == "m16") {
+    bpp = 16;
+    magic = "f16";
+  } else if (magic == "c16")
+    bpp = 16;
+  else if (magic == "m24") {
+    bpp = 24;
+    magic = "f24";
+  } else if (magic == "m32") {
+    bpp = 32;
+    magic = "f32";
+  } else
+    return false;
+  auto word = [&](size_t off) {
+    return uint32_t(data[off]) | (uint32_t(data[off + 1]) << 8);
+  };
+  const auto w = word(8), h = word(10);
+  size_t paletteSize = bpp == 8 ? 1344 : 0;
+  if (!w || !h || w > 8192 || h > 8192 || w * h > 16777216 ||
+      data.size() < 50 + paletteSize)
+    return false;
+  auto count = word(48 + paletteSize);
+  auto length = 4 * count + pixelBytes(bpp, w, h);
+  if (data.size() != 50 + paletteSize + length ||
+      72 + paletteSize + length > maxBytes)
+    return false;
+  Bytes next(data.begin(), data.begin() + 8);
+  std::copy(magic.begin(), magic.end(), next.begin());
+  next.insert(next.end(), data.begin() + 48, data.begin() + 48 + paletteSize);
+  auto pos = next.size();
+  next.resize(pos + 64);
+  std::copy_n(data.begin() + 12, 4, next.begin() + pos);
+  write32(next, pos + 4, 64 + length);
+  std::copy_n(data.begin() + 16, 32, next.begin() + pos + 8);
+  write32(next, pos + 52, w);
+  write32(next, pos + 56, h);
+  write32(next, pos + 60, count);
+  next.insert(next.end(), data.begin() + 50 + paletteSize, data.end());
+  Archive temp;
+  if (!temp.open(std::move(next)) || temp.sprites().size() != 1)
+    return false;
+  *this = std::move(temp);
+  return true;
+}
+
+Bytes Archive::exportMap(size_t i) const {
+  if (i >= entries.size())
+    return {};
+  auto s = entries[i];
+  auto count = (s.pixels - s.header - 64) / 4;
+  if (count > 65535)
+    return {};
+  Bytes out(raw.begin(), raw.begin() + 8);
+  if (depth == 8) {
+    out[0] = 'm';
+    out[1] = 'a';
+    out[2] = 'p';
+  } else if (!cdiv)
+    out[0] = 'm';
+  auto word = [&](uint32_t v) {
+    out.push_back(v);
+    out.push_back(v >> 8);
+  };
+  word(s.width);
+  word(s.height);
+  auto copy = [&](size_t off, size_t len) {
+    out.insert(out.end(), raw.begin() + off, raw.begin() + off + len);
+  };
+  copy(s.header, 4);
+  copy(s.header + 8, 32);
+  if (depth == 8)
+    copy(8, 1344);
+  word(count);
+  copy(s.header + 64, count * 4 + pixelBytes(depth, s.width, s.height));
+  return out;
 }

@@ -108,4 +108,37 @@ int main() {
   CHECK(!history.canRedo());
   history.clear();
   CHECK(!history.canUndo() && d.create("f32") && !d.setPalette(colors));
+
+  for (auto suffix : {"-f01", "8", "-f16", "-c16", "-f24", "32"}) {
+    const auto path = std::string("samples/demo") + suffix;
+    std::ifstream input(path + ".map", std::ios::binary),
+        fpg(path + ".fpg", std::ios::binary);
+    Bytes original(std::istreambuf_iterator<char>(input), {}),
+        archive(std::istreambuf_iterator<char>(fpg), {});
+    Archive a;
+    CHECK(a.open(archive) && a.exportMap(0) == original);
+    auto pixels = a.rgba(0);
+    CHECK(a.openMap(original) && a.exportMap(0) == original &&
+          a.rgba(0) == pixels);
+    CHECK(a.replacePixels(0, pixels) && a.exportMap(0) == original);
+    CHECK(!a.replacePixels(0, {}));
+    if (pixels[3])
+      std::fill_n(pixels.begin(), 4, 0);
+    else
+      std::fill_n(pixels.begin(), 4, 255);
+    CHECK(a.replacePixels(0, pixels));
+    auto edited = a.exportMap(0);
+    CHECK(edited != original && a.openMap(edited) && a.rgba(0)[3] == pixels[3]);
+    auto rgba = a.rgba(0);
+    CHECK(std::equal(rgba.begin() + 4, rgba.end(), pixels.begin() + 4));
+    CHECK(a.rename(0, "Sprite") && a.setCode(0, 42) &&
+          a.setPoints(0, {{6, 1}, {7, 0}}));
+    CHECK(a.openMap(a.exportMap(0)) && a.name(0) == "Sprite" &&
+          a.sprites()[0].code == 42 && a.points(0)[1].x == 7);
+    auto before = a.data();
+    original.pop_back();
+    CHECK(!a.openMap(original) && a.data() == before);
+    original[8] = original[9] = 0;
+    CHECK(!a.openMap(original));
+  }
 }
