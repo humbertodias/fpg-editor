@@ -91,6 +91,17 @@ static void profile_resume(void) {
   profile_waiting = 0;
 }
 
+extern void editor_maps(void);
+extern void editor_channels(void);
+extern void editor_sprite(INSTANCE *, unsigned);
+static void editor_scene(void) {
+  editor_maps();
+  unsigned count = 0;
+  for (INSTANCE *i = first_instance; i && count < 512; i = i->next, ++count)
+    editor_sprite(i, LOCDWORD(i, PROCESS_ID));
+  editor_channels();
+  puts("@dbg\tVEND");
+}
 static void profile_sample(int force) {
   if (!profiling || profile_waiting)
     return;
@@ -119,6 +130,8 @@ static void profile_sample(int force) {
   printf("@dbg\tPERF\t%llu\t%lld\t%llu\t%u\n",
          (unsigned long long)(elapsed * 1000 + 0.5), used,
          (unsigned long long)profiler_memory(), profile_frames);
+  if (!force)
+    editor_scene();
   fflush(stdout);
   profile_frames = 0;
   profile_resume();

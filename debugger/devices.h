@@ -193,3 +193,17 @@ int editor_events(int restore) {
   }
   return 1;
 }
+
+void editor_channels(void) {
+  if (!audio_initialized || !mixer)
+    return;
+  for (int i = 0; i <= num_channels; ++i) {
+    MIX_Track *t = editor_track(i);
+    if (!t || (!MIX_TrackPlaying(t) && !MIX_TrackPaused(t)))
+      continue;
+    printf("@dbg\tVAUD\t%d\t%d\t%lld\t%d\t%d\n", i - 1,
+           MIX_TrackPaused(t) && !editor_playing[i],
+           (long long)MIX_GetTrackPlaybackPosition(t),
+           (int)(100 * MIX_GetTrackGain(t)), MIX_GetTrackLoops(t));
+  }
+}

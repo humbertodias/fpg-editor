@@ -46,7 +46,7 @@ static int editor_execute(INSTANCE *r)"""
         'dcb.sourcefiles[n] = 0 ;', 'dcb.sourcefiles[n] = (uint8_t *)strdup(filename);')
     pool = (runtime / "strings.c").read_text() + '\n#include "pool.h"\n'
     out.mkdir(parents=True, exist_ok=True)
-    for module, unit, header in [('mod_sound','mod_sound','devices'), ('libgrbase','g_grlib','surfaces')]:
+    for module, unit, header in [('librender','g_instance','sprites'), ('mod_sound','mod_sound','devices'), ('libgrbase','g_grlib','surfaces')]:
         body = (src / 'modules' / module / (unit + '.c')).read_text()
         (out / (unit + '.c')).write_text('/* Modified for FPG Editor debugging */\n' + body +
             f'\n#include "{header}.h"\n')

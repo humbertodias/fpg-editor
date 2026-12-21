@@ -1,4 +1,5 @@
 """Run a game and verify live profiler telemetry in a browser."""
+import sys
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -12,7 +13,28 @@ with sync_playwright() as pw:
     page.wait_for_timeout(3200)
     with page.expect_file_chooser() as picker:
         page.mouse.click(120, 47)
-    picker.value.set_files("samples/catch.prg")
+    visual = "--visual" in sys.argv
+    if visual:
+        picker.value.set_files({"name": "sprite.prg", "mimeType": "text/plain",
+                                "buffer": b"""program sprite_test;
+import "mod_video";
+import "mod_grproc";
+import "mod_map";
+begin
+    set_mode(320, 200, 32);
+    graph = map_new(60, 40, 32);
+    map_clear(0, graph, 65535);
+    x = 160;
+    y = 100;
+    z = -5;
+    loop
+        angle += 1000;
+        frame;
+    end
+end
+"""})
+    else:
+        picker.value.set_files("samples/catch.prg")
     page.wait_for_timeout(1000)
     page.evaluate(r"""() => {
       window.events=[];
@@ -23,13 +45,19 @@ with sync_playwright() as pw:
     page.keyboard.press("F5")
     page.wait_for_function(r"events.includes('@dbg\tE')")
     page.wait_for_timeout(300)
-    page.keyboard.press("Alt+Shift+p")
+    page.keyboard.press("Alt+Shift+v" if visual else "Alt+Shift+p")
     page.wait_for_timeout(400)
-    page.screenshot(path="build-tools/profiler-first.png")
+    prefix = "build-tools/visual" if visual else "build-tools/profiler"
+    page.screenshot(path=prefix + "-first.png")
     page.keyboard.press("F5")
     page.wait_for_function(r"events.filter(s=>s.startsWith('@dbg\tPERF\t')).length>=4")
     page.wait_for_timeout(500)
-    page.screenshot(path="build-tools/profiler-live.png")
+    page.screenshot(path=prefix + "-live.png")
+    if visual:
+        sprites = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tVSPR\t'))")
+        rows = [s.split("\t") for s in sprites if "\t160\t100\t-5\t" in s]
+        assert len({r[14] for r in rows}) >= 2, sprites
+        assert len({tuple(r[9:13]) for r in rows}) >= 2, rows
     samples = page.evaluate(r"events.filter(s=>s.startsWith('@dbg\tPERF\t'))")
     print(samples[-3:])
     completed = 0

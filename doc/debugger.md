@@ -438,3 +438,27 @@ bulk changes and switching between projects.
 Also run `build-tools/env/bin/python tests/debugger.py`. The test opens
 `samples/navigation`, steps into a nested call, checks three stack frames
 and resumes to inspect the return value at a breakpoint in an include.
+
+## Visual debugger
+
+Open **Code tools → Visual debugger** (Alt+Shift+V). Press F5 to
+start or continue and F6 to pause. The instrumented desktop and browser
+runtimes sample the scene about twice a second and refresh it at each
+stop, including after resource restoration. The panel keeps the last sample
+until a new debug run starts.
+
+- **Sprites** lists process IDs, file/map IDs, resolution-adjusted X and Y,
+  Z, bounding coordinates, coordinate type and rotation in degrees. Select
+  a row to highlight the origin and bounds in amber. Use the layer selector
+  to isolate one Z value. Crosses mark origins even without a graphic.
+- The diagram uses screen coordinates (CTYPE 0). Rectangles come from
+  the renderer's axis-aligned bounds and can include transparent pixels.
+  They do not prove a pixel-level collision. Scroll coordinates stay in
+  the table. Directional XGRAPH pointers are skipped for bounds.
+- **Maps** shows the background (0/0), library and map numbers, dimensions
+  and bit depth. RGB thumbnails sample a 16 × 16 grid for the background
+  and first 16 maps at 8, 16 or 32 bpp. The runtime sends up to 512 maps
+  and visits up to 512 instances per sample.
+- **Audio** lists active music and sound channels, playback state, position
+  in decoded sample frames, gain and loop count. A debugger-induced pause
+  preserves the game's playback state in this view.

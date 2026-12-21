@@ -260,3 +260,16 @@ Function	Função	Función	Funció	Funktion	Funtzioa	Funzione	Functie
 Other	Outros	Otros	Altres	Sonstige	Bestelakoak	Altro	Overig
 Self time excludes nested calls and debugger pauses.	O tempo exclusivo exclui chamadas aninhadas e pausas do depurador.	El tiempo propio excluye las llamadas anidadas y las pausas del depurador.	El temps propi exclou les crides niades i les pauses del depurador.	Die Eigenzeit schließt verschachtelte Aufrufe und Debugger-Pausen aus.	Denbora propioak ez ditu barne hartzen habiaratutako deiak eta araztailearen etenak.	Il tempo proprio esclude le chiamate annidate e le pause del debugger.	Eigen tijd is exclusief geneste aanroepen en pauzes van de debugger.
 Frame time	Tempo por quadro	Tiempo por fotograma	Temps per fotograma	Framezeit	Fotogramaren denbora	Tempo per fotogramma	Frametijd
+Visual debugger	Depurador visual	Depurador visual	Depurador visual	Visueller Debugger	Araztaile bisuala	Debugger visivo	Visuele debugger
+All layers	Todas as camadas	Todas las capas	Totes les capes	Alle Ebenen	Geruza guztiak	Tutti i livelli	Alle lagen
+Sprites	Sprites	Sprites	Sprites	Sprites	Spriteak	Sprite	Sprites
+Maps	Mapas	Mapas	Mapes	Karten	Mapak	Mappe	Kaarten
+Audio	Áudio	Audio	Àudio	Audio	Audioa	Audio	Audio
+Channel	Canal	Canal	Canal	Kanal	Kanala	Canale	Kanaal
+Music	Música	Música	Música	Musik	Musika	Musica	Muziek
+Playing	Reproduzindo	Reproduciendo	En reproducció	Wiedergabe	Erreproduzitzen	In riproduzione	Afspelen
+Paused	Em pausa	En pausa	En pausa	Pausiert	Pausatuta	In pausa	Gepauzeerd
+Sample frame	Quadro de áudio	Cuadro de audio	Fotograma d'àudio	Audioframe	Audio fotograma	Frame audio	Audioframe
+Gain	Ganho	Ganancia	Guany	Verstärkung	Irabazia	Guadagno	Versterking
+Loops	Repetições	Repeticiones	Repeticions	Wiederholungen	Errepikapenak	Ripetizioni	Herhalingen
+File/Map	Arquivo/Mapa	Archivo/Mapa	Fitxer/Mapa	Datei/Karte	Fitxategia/Mapa	File/Mappa	Bestand/Kaart

@@ -3,7 +3,7 @@
 #include "prgeditor.h"
 #include "prgindex.h"
 
-namespace Bennu { class DebugProfiler; }
+namespace Bennu { class DebugVisual; class DebugProfiler; }
 class BennuPanel final : public QWidget {
 public:
   BennuPanel(QTabWidget *tabs, QWidget *parent);
@@ -23,6 +23,7 @@ public:
 
 private:
   bool debugging = false, paused = false;
+  Bennu::DebugVisual *visual;
   Bennu::DebugProfiler *profiler;
   QWidget *inspector;
   QTreeWidget *stack, *processes, *variables;

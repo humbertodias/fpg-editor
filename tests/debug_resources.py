@@ -14,6 +14,7 @@ runtime = Path(sys.argv[2]).resolve()
 env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
 source = """program resources;
 import "mod_map";
+import "mod_grproc";
 import "mod_sound";
 import "mod_file";
 import "mod_timers";
@@ -41,6 +42,10 @@ begin
         elapsed = get_timer();
         pos++;
     until(pos > 270)
+    graph = sprite;
+    x = 42;
+    y = 30;
+    z = -3;
     pressed = key(1);
     pos = ftell(handle);
     next_line = fgets(handle);
@@ -81,6 +86,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert int(values["SPRITE"]) > 0 and int(values["SAMPLE_ID"]) > 0, values
     assert int(values["CHANNEL"]) >= 0 and int(values["POS"]) == 6, values
     assert int(values["TIMER[0]"]) >= 42, values
+    sprite = field(saved, "VSPR")
+    assert sprite[2:11] == ["0", values["SPRITE"], "42", "30", "-3",
+                            "34", "22", "50", "38"], sprite
+    assert f"@dbg\tVMAP\t0\t{values['SPRITE']}\t16\t16\t32\t0000ff" in saved
+    assert field(saved, "VAUD")[:2] == [values["CHANNEL"], "0"]
     step, path, _ = field(saved, "VM")
     assert int(step) > 1, saved[-1000:]
     reads = "".join(line.split("\t")[2] for line in saved.splitlines()
@@ -90,6 +100,7 @@ with tempfile.TemporaryDirectory() as folder:
     replay = debug(command)
     restored = replay.split("@dbg\tE\n")
     assert len(restored) >= 4, replay[-1500:]
+    assert field(restored[1], "VSPR") == sprite
     assert field(restored[1], "VM")[:2] == [step, path]
     assert 'NEXT_LINE\t"second' in restored[2], restored[2][-1200:]
     def image(stop):
@@ -143,6 +154,8 @@ with tempfile.TemporaryDirectory() as folder:
     parts = altered.split("@dbg\tE\n")
     assert len(parts) >= 3, altered[-300:]
     assert zlib.decompress(bundle(parts[1])) == changed
+    assert field(parts[1], "VAUD")[2] == "4321"
+    assert f"@dbg\tVMAP\t0\t{values['SPRITE']}\t16\t16\t32\t010203" in parts[1]
     # A pointer-bearing SDL event is never accepted from an import.
     struct.pack_into("<I", changed, len(changed)-24, 0x1000)
     assert "@dbg\tZ\tbundle" in debug(command, zlib.compress(changed))

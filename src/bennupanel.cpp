@@ -1,6 +1,7 @@
 #include "bennupanel.h"
 #include "language.h"
 #include "debugprofile.h"
+#include "debugvisual.h"
 #ifdef Q_OS_WASM
 #include <emscripten.h>
 #endif
@@ -38,7 +39,9 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   console->setMaximumHeight(168);
   layout->addWidget(console);
   profiler = new Bennu::DebugProfiler(this);
-  for (auto button : profiler->findChildren<QPushButton *>())
+  visual = new Bennu::DebugVisual(this);
+  for (auto button : profiler->findChildren<QPushButton *>() +
+                     visual->findChildren<QPushButton *>())
     connect(button, &QPushButton::clicked, this,
             [this, button] { symbolCommand(button->objectName()); });
   initDebugger();
@@ -91,6 +94,7 @@ void BennuPanel::controls(bool busy) {
   active = busy;
   if (busy && debugging) {
     profiler->reset();
+    visual->reset();
     machine = {};
     pinned = {};
     programId.clear();

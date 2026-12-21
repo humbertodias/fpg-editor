@@ -71,6 +71,7 @@ jobs:
           build-tools/env/bin/python tests/vm.py
           build-tools/env/bin/python tests/debug_fault.py
           build-tools/env/bin/python tests/web_profiler.py
+          build-tools/env/bin/python tests/web_profiler.py --visual
 
       - name: Stage the static site
         working-directory: build-qt-web

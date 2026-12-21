@@ -43,3 +43,44 @@ int editor_surfaces(void) {
   }
   return editor_match(UINT32_MAX);
 }
+
+#include <stdio.h>
+#include "g_pal.h"
+// Fixed-size RGB previews keep large FPG libraries off the debugger pipe.
+static void editor_map(GRAPH *g, int file, int code, int preview) {
+  if (!g || !g->format || !g->height || !g->width)
+    return;
+  int depth = g->format->depth;
+  char pixels[16 * 16 * 6 + 1] = {0};
+  if (preview && g->data && (depth == 8 || depth == 16 || depth == 32) &&
+      g->pitch >= (size_t)g->width * (depth / 8)) {
+    char *p = pixels;
+    for (unsigned y = 0; y < 16; ++y) {
+      unsigned char *row = (unsigned char *)g->data +
+          (size_t)(y * g->height / 16) * g->pitch;
+      for (unsigned x = 0; x < 16; ++x) {
+        int c = 0, r = 0, green = 0, b = 0;
+        memcpy(&c, row + (x * g->width / 16) * (depth / 8), depth / 8);
+        _get_rgb(g->format, c, &r, &green, &b);
+        snprintf(p, 7, "%02x%02x%02x", r & 255, green & 255, b & 255);
+        p += 6;
+      }
+    }
+  }
+  printf("@dbg\tVMAP\t%d\t%d\t%u\t%u\t%d\t%s\n", file, code, g->width,
+         g->height, depth, pixels);
+}
+void editor_maps(void) {
+  printf("@dbg\tVBEGIN\t%u\t%u\n", scrbitmap ? scrbitmap->width : 0,
+         scrbitmap ? scrbitmap->height : 0);
+  editor_map(background, 0, 0, 1);
+  int n = 0;
+  for (int i = -1; i < libs_allocated && n < 512; ++i) {
+    GRLIB *lib = i < 0 ? syslib : libs[i];
+    if (!lib)
+      continue;
+    for (int j = 0; j < lib->map_reserved && n < 512; ++j)
+      if (lib->maps[j])
+        editor_map(lib->maps[j], i < 0 ? 0 : i, j, n++ < 16);
+  }
+}

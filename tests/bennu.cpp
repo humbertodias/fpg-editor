@@ -147,6 +147,11 @@ int main(int argc, char **argv) {
     CHECK(stack->topLevelItemCount() == 3 &&
           processes->topLevelItemCount() == 3);
     CHECK(vars->findItems("POINTS", Qt::MatchExactly).value(0));
+    CHECK(command("Visual debugger"));
+    auto visual = panel->findChild<QDialog *>("Visual debugger");
+    CHECK(visual && visual->isVisible());
+    CHECK(visual->findChild<QTreeWidget *>("Sprites"));
+    visual->close();
     CHECK(command("Profiler"));
     auto profile = panel->findChild<QDialog *>("Profiler");
     CHECK(profile && profile->isVisible());
