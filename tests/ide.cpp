@@ -110,6 +110,55 @@ int main(int argc, char **argv) {
   CHECK(imported.seek(0) && original.seek(0));
   CHECK(imported.readAll() == original.readAll());
   CHECK(createdTree->findItems("demo32.map", Qt::MatchRecursive).size() == 1);
+  QTest::qWait(50);
+  auto changePath = [&](QString path, int actionIndex, QString value) {
+    if (!folderAction(path, actionIndex))
+      return false;
+    auto input = qobject_cast<QInputDialog *>(app.activeModalWidget());
+    if (!input)
+      return false;
+    if (!input->comboBoxItems().isEmpty() && !input->comboBoxItems().contains(value))
+      return false;
+    input->setTextValue(value);
+    input->accept();
+    QTest::qWait(30);
+    return true;
+  };
+  auto confirmDelete = [&](QString path, bool accept) {
+    if (!folderAction(path, path.endsWith('/') ? 5 : 2))
+      return false;
+    auto box = qobject_cast<QMessageBox *>(app.activeModalWidget());
+    if (!box || !box->button(QMessageBox::Yes))
+      return false;
+    box->button(accept ? QMessageBox::Yes : QMessageBox::Cancel)->click();
+    QTest::qWait(30);
+    return true;
+  };
+  auto helper = dynamic_cast<PrgPage *>(docs->currentWidget());
+  CHECK(helper);
+  helper->insertPlainText("// unsaved");
+  CHECK(changePath("code/helper.inc", 0, "tools.inc"));
+  CHECK(gameDir.exists("code/tools.inc") && !gameDir.exists("code/helper.inc"));
+  CHECK(changePath("code/", 3, "lib"));
+  CHECK(changePath("lib/", 4, "/assets/"));
+  CHECK(helper->path == gameDir.filePath("assets/lib/tools.inc"));
+  CHECK(helper->document()->isModified() && helper->toPlainText() == "// unsaved");
+  CHECK(changePath("assets/lib/tools.inc", 1, "/"));
+  CHECK(gameDir.exists("tools.inc") && helper->path == gameDir.filePath("tools.inc"));
+  CHECK(confirmDelete("tools.inc", false));
+  CHECK(gameDir.exists("tools.inc"));
+  CHECK(confirmDelete("tools.inc", true));
+  CHECK(!gameDir.exists("tools.inc") && docs->count() == 1);
+  CHECK(changePath("main.prg", 1, "/assets/lib/"));
+  CHECK(folderAction("assets/", 5));
+  auto protectedMain = qobject_cast<QMessageBox *>(app.activeModalWidget());
+  CHECK(protectedMain && !protectedMain->button(QMessageBox::Yes));
+  protectedMain->accept();
+  QTest::qWait(30);
+  CHECK(changePath("assets/lib/main.prg", 1, "/"));
+  imported.close();
+  CHECK(confirmDelete("assets/", true));
+  CHECK(!gameDir.exists("assets") && gameDir.exists("main.prg"));
   action->trigger();
   name = maker->findChild<QLineEdit *>("projectNameInput");
   CHECK(name);

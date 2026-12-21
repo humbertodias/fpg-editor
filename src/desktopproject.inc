@@ -143,18 +143,12 @@ void openFolder(QString root) {
     return;
   QDir dir(root);
   QStringList paths;
-  QDirIterator it(root, QDir::Files | QDir::NoSymLinks,
-                  QDirIterator::Subdirectories);
+  QDirIterator it(
+      root, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+      QDirIterator::Subdirectories);
   while (it.hasNext()) {
     auto path = dir.relativeFilePath(it.next());
-    if (ProjectTree::editable(path) || path.startsWith("assets/") ||
-        path.startsWith("code/"))
-      paths << path;
-  }
-  for (const auto &folder : ProjectTemplate::directories) {
-    QFileInfo info(dir.filePath(folder));
-    if (info.isDir() && !info.isSymLink())
-      paths << folder + "/";
+    paths << (it.fileInfo().isDir() ? path + "/" : path);
   }
   paths.sort(Qt::CaseInsensitive);
   auto programs = paths.filter(
@@ -251,11 +245,79 @@ void chooseProjectFolder() {
           });
   dialog->open();
 }
+void editProjectPath(QString command, QString path) {
+  const auto root = bennu->projectRoot;
+  QDir dir(root);
+  ProjectFolder::edit(
+      this, command, path, files, mainFile->currentText(),
+      bennu->dirtyProjectPath(dir.filePath(path)),
+      [this, root, dir, path](QString from, QString to) {
+        if (bennu->busy() || root != bennu->projectRoot ||
+            !files.contains(path))
+          return;
+        const auto source = dir.absoluteFilePath(from);
+        const auto target = to.isEmpty() ? QString() : dir.absoluteFilePath(to);
+        const auto canonical = dir.canonicalPath();
+        QFileInfo info(source);
+        const bool folder = path.endsWith('/');
+        const auto main = mainFile->currentText();
+        if (canonical.isEmpty() || info.isSymLink() || info.isDir() != folder ||
+            info.canonicalFilePath() != QDir(canonical).filePath(from) ||
+            (to.isEmpty() && ProjectFolder::contains(from, main))) {
+          error(loc("Invalid path or duplicate name."));
+          return;
+        }
+        if (!to.isEmpty()) {
+          auto parent = QFileInfo(target).dir();
+          if (ProjectFolder::contains(from, to) || QFileInfo::exists(target) ||
+              QFileInfo(target).isSymLink() ||
+              parent.canonicalPath() !=
+                  QDir::cleanPath(
+                      QDir(canonical).filePath(QFileInfo(to).path()))) {
+            error(loc("Invalid path or duplicate name."));
+            return;
+          }
+        }
+        bool ok = !to.isEmpty() ? QDir(root).rename(from, to)
+                  : folder      ? QDir(source).removeRecursively()
+                                : QFile::remove(source);
+        if (!ok) {
+          error(loc("Project save failed.") + " " + from);
+          return;
+        }
+        auto moved = [&](const QString &name) {
+          if (!ProjectFolder::contains(from, name))
+            return name;
+          return to.isEmpty() ? QString() : to + name.mid(from.size());
+        };
+        for (auto &name : files) {
+          if (!ProjectFolder::contains(from, name))
+            continue;
+          const auto next = moved(name);
+          if (ProjectTree::code(name))
+            bennu->relocatePoints(dir.filePath(name), next.isEmpty()
+                                                          ? QString()
+                                                          : dir.filePath(next));
+          name = next;
+        }
+        files.removeAll(QString());
+        files.sort(Qt::CaseInsensitive);
+        QSignalBlocker blocker(mainFile);
+        mainFile->clear();
+        mainFile->addItems(files.filter(QRegularExpression(
+            "\\.prg$", QRegularExpression::CaseInsensitiveOption)));
+        mainFile->setCurrentText(moved(main));
+        bennu->updateProjectTabs(source, target);
+        refreshTree();
+        ProjectTree::select(tree, moved(path));
+      });
+}
 void folderMenu(QPoint pos) {
   auto item = tree->itemAt(pos);
   auto folder = item ? item->data(0, Qt::UserRole).toString() : QString();
   auto root = bennu->projectRoot;
-  if (root.isEmpty() || !folder.endsWith('/') || bennu->busy())
+  if (root.isEmpty() || folder.isEmpty() || !files.contains(folder) ||
+      bennu->busy())
     return;
   auto store = [this, root, folder](QString path, const QByteArray &data) {
     auto dest = QDir(root).filePath(path);
@@ -274,29 +336,36 @@ void folderMenu(QPoint pos) {
   };
   auto menu = new QMenu(tree);
   connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
-  menu->addAction(loc("New file"), this, [=] {
-    ProjectFolder::create(tree, folder,
-                          [=](QString path, const QByteArray &bytes) {
-                            if (!store(path, bytes))
-                              return false;
-                            auto dest = QDir(root).filePath(path);
-                            includeSavedFile(dest);
-                            openLocal(dest);
-                            return true;
-                          });
-  });
-  menu->addAction(loc("Import files…"), this, [=] {
-    ProjectFolder::importFiles(tree, folder, store, [=](QStringList added) {
-      for (const auto &path : added) {
-        files << path;
-        if (path.endsWith(".prg", Qt::CaseInsensitive))
-          mainFile->addItem(path);
-      }
-      files.sort(Qt::CaseInsensitive);
-      refreshTree();
-      ProjectTree::select(tree, added.first());
+  if (folder.endsWith('/')) {
+    menu->addAction(loc("New file"), this, [=] {
+      ProjectFolder::create(tree, folder,
+                            [=](QString path, const QByteArray &bytes) {
+                              if (!store(path, bytes))
+                                return false;
+                              auto dest = QDir(root).filePath(path);
+                              includeSavedFile(dest);
+                              openLocal(dest);
+                              return true;
+                            });
     });
-  });
+    menu->addAction(loc("Import files…"), this, [=] {
+      ProjectFolder::importFiles(tree, folder, store, [=](QStringList added) {
+        for (const auto &path : added) {
+          files << path;
+          if (path.endsWith(".prg", Qt::CaseInsensitive))
+            mainFile->addItem(path);
+        }
+        files.sort(Qt::CaseInsensitive);
+        refreshTree();
+        ProjectTree::select(tree, added.first());
+      });
+    });
+    menu->addSeparator();
+  }
+  for (QString command : {"Rename", "Move", "Delete"})
+    menu->addAction(loc(command), this, [this, command, folder] {
+      editProjectPath(command, folder);
+    });
   menu->popup(tree->viewport()->mapToGlobal(pos));
 }
 QWidget *desktopExplorer(QVBoxLayout *layout) {

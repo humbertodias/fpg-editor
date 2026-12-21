@@ -24,6 +24,9 @@ public:
   std::function<PrgPage *()> mainPage;
   QString projectRoot;
   void cacheSource(QString, QByteArray);
+  bool dirtyProjectPath(QString path) const;
+  void updateProjectTabs(QString from, QString to);
+  void relocatePoints(QString from, QString to);
 
 private:
   bool debugging = false, paused = false;

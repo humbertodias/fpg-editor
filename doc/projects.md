@@ -12,6 +12,14 @@ Both versions open `main.prg` at the project root, with empty `code/` and
 `assets/` folders for additional sources and resources. Press **F9** to run
 the greeting in Game Preview and **Stop** to end it.
 
+Right-click a project file or folder to **Rename**, **Move** or **Delete** it.
+Choose `/` to move an item to the project root. The explorer updates open tabs
+and the main program path, preserving unsaved edits during moves and renames.
+Choose another main program before deleting the current one or its parent.
+On desktop, confirming deletion permanently removes the item from disk,
+including the entire contents of a folder. In the browser, deletion affects
+the local project copy. Check source paths after desktop moves or renames.
+
 Right-click a folder such as `code/` or `assets/` in the explorer.
 **New file** creates a PRG, INC, FPG, MAP, FNT or FNX in that folder and opens
 it in a tab. **Import files…** copies one or more files (up to 64 MiB each)
@@ -42,8 +50,8 @@ Double-click a compiler error to navigate to its source.
 
 **Open files…** lists only the files you select. Saving a standalone document or
 dropping files into the workspace also leaves neighboring files untouched.
-Choose **Open folder** to list supported files in that directory and its
-subdirectories. The main PRG opens automatically if one exists. One or more documents or a project directory can be supplied on the
+Choose **Open folder** to list files and subdirectories, including empty
+folders. Hidden entries and symbolic links are omitted. The main PRG opens automatically if one exists. One or more documents or a project directory can be supplied on the
 command line, for example `./build/div-ide samples/catch.prg`.
 **Save** writes the active file to disk. If other project tabs have unsaved
 changes, compiling prompts before writing them. The main source is compiled

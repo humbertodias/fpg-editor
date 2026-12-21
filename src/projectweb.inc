@@ -138,13 +138,6 @@ extern "C" EMSCRIPTEN_KEEPALIVE void projectSaved(int id, int result) {
     }
   }
 }
-static QString tabPath(QWidget *widget) {
-  if (auto p = dynamic_cast<PrgPage *>(widget))
-    return p->path;
-  if (auto a = dynamic_cast<AssetTab *>(widget))
-    return a->loose ? QString() : a->path;
-  return {};
-}
 void BennuPanel::scheduleSave() {
   if (entry.isEmpty() || restoring)
     return;

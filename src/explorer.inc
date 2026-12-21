@@ -128,6 +128,8 @@ QWidget *BennuPanel::explorer() {
               return;
             treeView->setCurrentItem(treeView->itemAt(pos));
             auto path = selected();
+            if (path.isEmpty() || active || restoring)
+              return;
             bool folder = path.endsWith('/');
             menu->setProperty("folder", path);
             newFile->setVisible(folder);
@@ -212,72 +214,14 @@ void BennuPanel::openPath(QString path) {
     requestSource(path);
 }
 void BennuPanel::editPath(QString command) {
-  if (restoring || !treeView->currentItem())
+  if (active || restoring || entry.isEmpty() || !treeView->currentItem())
     return;
-  auto from = treeView->currentItem()->data(0, Qt::UserRole).toString();
-  if (from.endsWith('/'))
-    from.chop(1);
-  if (from.isEmpty())
-    return;
-  if (command == "Delete") {
-    if (entry == from || entry.startsWith(from + "/")) {
-      show();
-      log(loc("Select another main program first."));
-      return;
-    }
-    auto box =
-        new QMessageBox(QMessageBox::Warning, loc("Delete"),
-                        loc("Delete from project?") + "\n" + from,
-                        QMessageBox::Yes | QMessageBox::Cancel, parentWidget());
-    box->setAttribute(Qt::WA_DeleteOnClose);
-    box->setTextFormat(Qt::PlainText);
-    box->button(QMessageBox::Yes)->setText(loc("Delete"));
-    box->button(QMessageBox::Cancel)->setText(loc("Cancel"));
-    box->setDefaultButton(QMessageBox::Cancel);
-    connect(box, &QDialog::finished, this, [this, from](int choice) {
-      if (choice == QMessageBox::Yes)
-        applyPath(from, {});
-    });
-    box->open();
-    return;
-  }
-  const auto name = QFileInfo(from).fileName();
-  auto input = new QInputDialog(parentWidget());
-  input->setAttribute(Qt::WA_DeleteOnClose);
-  input->setWindowTitle(loc(command));
-  input->setOkButtonText(loc("Apply"));
-  input->setCancelButtonText(loc("Cancel"));
-  const auto base = from.left(from.size() - name.size());
-  if (command == "Move") {
-    input->setLabelText(loc("Destination folder"));
-    QStringList dirs{"/"};
-    for (auto path : paths)
-      if (path.endsWith('/') && !path.startsWith(from + "/"))
-        dirs.append("/" + path);
-    input->setComboBoxItems(dirs);
-    input->setTextValue("/" + base);
-  } else {
-    input->setLabelText(loc("File name"));
-    input->setTextValue(name);
-  }
-  connect(input, &QInputDialog::textValueSelected, this,
-          [this, from, name, base, command](QString value) {
-            if (command == "Move") {
-              applyPath(from, value.mid(1) + name);
-              return;
-            }
-            value = value.trimmed();
-            if (value.isEmpty() || value.contains('/') ||
-                (editable(from) &&
-                 QFileInfo(from).suffix().compare(QFileInfo(value).suffix(),
-                                                  Qt::CaseInsensitive))) {
-              show();
-              log(loc("Invalid path or duplicate name."));
-              return;
-            }
-            applyPath(from, base + value);
-          });
-  input->open();
+  auto path = treeView->currentItem()->data(0, Qt::UserRole).toString();
+  ProjectFolder::edit(parentWidget(), command, path, paths, entry,
+                      dirtyProjectPath(path), [this](QString from, QString to) {
+    if (!active && !restoring)
+      applyPath(from, to);
+  });
 }
 void BennuPanel::applyPath(QString from, QString to) {
   if (from == to)
@@ -297,49 +241,19 @@ void BennuPanel::applyPath(QString from, QString to) {
     return;
   }
   commit(edits, encoded);
-  remap(from, to);
   ++projectGeneration;
   if (inside(entry))
     entry = to + entry.mid(from.size());
   for (auto &path : paths)
     if (inside(path)) {
       auto next = to.isEmpty() ? QString() : to + path.mid(from.size());
-      if (isSource(path)) {
-        auto points = readPoints(path);
-        if (!next.isEmpty())
-          writePoints(next, points);
-        writePoints(path, {});
-      }
+      if (isSource(path))
+        relocatePoints(path, next);
       path = next;
     }
   paths.removeAll(QString());
   paths.sort();
-  for (int i = tabs->count() - 1; i >= 0; --i) {
-    auto widget = tabs->widget(i);
-    const auto path = tabPath(widget);
-    if (!inside(path))
-      continue;
-    if (to.isEmpty()) {
-      tabs->removeTab(i);
-      widget->deleteLater();
-      continue;
-    }
-    auto next = to + path.mid(from.size());
-    auto title = QFileInfo(next).fileName();
-    if (auto p = dynamic_cast<PrgPage *>(widget)) {
-      p->path = next;
-      p->filename = title;
-      if (p->document()->isModified())
-        title += " *";
-    } else {
-      auto asset = dynamic_cast<AssetTab *>(widget);
-      asset->path = next;
-      if (asset->dirty)
-        title += " *";
-    }
-    tabs->setTabText(i, title);
-    tabs->setTabToolTip(i, next);
-  }
+  updateProjectTabs(from, to);
   rebuild();
   saveProject();
 }

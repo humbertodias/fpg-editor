@@ -4,6 +4,8 @@
 #include "gameview.h"
 #include "language.h"
 #include "projecttree.h"
+#include "projectasset.h"
+#include "projectfolder.h"
 #ifdef Q_OS_WASM
 #include <emscripten.h>
 #endif
@@ -297,6 +299,67 @@ QString projectFolder(const PrgPage *, QString);
 }
 #endif
 #include "debugger.inc"
+static QString tabPath(QWidget *widget) {
+  if (auto p = dynamic_cast<PrgPage *>(widget))
+    return p->path;
+  if (auto a = dynamic_cast<AssetTab *>(widget))
+    return a->loose ? QString() : a->path;
+  return {};
+}
+
+bool BennuPanel::dirtyProjectPath(QString path) const {
+  if (path.endsWith('/'))
+    path.chop(1);
+  for (int i = 0; i < tabs->count(); ++i) {
+    auto widget = tabs->widget(i);
+    if (!ProjectFolder::contains(path, tabPath(widget)))
+      continue;
+    if (auto p = dynamic_cast<PrgPage *>(widget)) {
+      if (p->document()->isModified())
+        return true;
+    } else if (auto asset = dynamic_cast<AssetTab *>(widget); asset && asset->dirty)
+      return true;
+  }
+  return false;
+}
+
+void BennuPanel::relocatePoints(QString from, QString to) {
+  auto points = readPoints(from);
+  if (!to.isEmpty())
+    writePoints(to, points);
+  writePoints(from, {});
+}
+
+void BennuPanel::updateProjectTabs(QString from, QString to) {
+  remap(from, to);
+  for (int i = tabs->count() - 1; i >= 0; --i) {
+    auto widget = tabs->widget(i);
+    const auto path = tabPath(widget);
+    if (!ProjectFolder::contains(from, path))
+      continue;
+    if (to.isEmpty()) {
+      tabs->removeTab(i);
+      widget->deleteLater();
+      continue;
+    }
+    auto next = to + path.mid(from.size());
+    auto title = QFileInfo(next).fileName();
+    if (auto p = dynamic_cast<PrgPage *>(widget)) {
+      p->path = next;
+      p->filename = title;
+      if (p->document()->isModified())
+        title += " *";
+    } else {
+      auto asset = dynamic_cast<AssetTab *>(widget);
+      asset->path = next;
+      if (asset->dirty)
+        title += " *";
+    }
+    tabs->setTabText(i, title);
+    tabs->setTabToolTip(i, next);
+  }
+}
+
 #include "navigation.inc"
 #ifndef Q_OS_WASM
 namespace {

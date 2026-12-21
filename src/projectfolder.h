@@ -86,4 +86,95 @@ inline void importFiles(QWidget *owner, QString folder, Store store,
                              "\n" + batch->failed.join("\n"));
       });
 }
+
+inline bool contains(const QString &from, const QString &path) {
+  return path == from || path.startsWith(from + "/");
+}
+
+inline void edit(QWidget *owner, QString command, QString from,
+                 const QStringList &paths, QString entry, bool dirty,
+                 std::function<void(QString, QString)> apply) {
+  const bool folder = from.endsWith('/');
+  if (folder)
+    from.chop(1);
+  if (from.isEmpty())
+    return;
+  if (command == "Delete") {
+    if (entry == from || entry.startsWith(from + "/")) {
+      warning(owner, loc("Select another main program first."));
+      return;
+    }
+    auto prompt = loc("Delete from project?") + "\n" + from;
+#ifndef Q_OS_WASM
+    prompt +=
+        "\n" +
+        loc("This permanently deletes the item and its contents from disk.");
+#endif
+    if (dirty)
+      prompt += "\n" + loc("Discard changes?");
+    auto box = new QMessageBox(QMessageBox::Warning, loc("Delete"), prompt,
+                               QMessageBox::Yes | QMessageBox::Cancel, owner);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setTextFormat(Qt::PlainText);
+    box->button(QMessageBox::Yes)->setText(loc("Delete"));
+    box->button(QMessageBox::Cancel)->setText(loc("Cancel"));
+    box->setDefaultButton(QMessageBox::Cancel);
+    QObject::connect(box, &QDialog::finished, owner, [apply, from](int choice) {
+      if (choice == QMessageBox::Yes)
+        apply(from, {});
+    });
+    box->open();
+    return;
+  }
+  const auto name = QFileInfo(from).fileName();
+  auto input = new QInputDialog(owner);
+  input->setAttribute(Qt::WA_DeleteOnClose);
+  input->setWindowTitle(loc(command));
+  input->setOkButtonText(loc("Apply"));
+  input->setCancelButtonText(loc("Cancel"));
+  const auto base = from.left(from.size() - name.size());
+  if (command == "Move") {
+    input->setLabelText(loc("Destination folder"));
+    QStringList dirs{"/"};
+    for (auto path : paths)
+      if (path.endsWith('/') && !path.startsWith(from + "/"))
+        dirs.append("/" + path);
+    input->setComboBoxItems(dirs);
+    input->setTextValue("/" + base);
+  } else {
+    input->setLabelText(loc("File name"));
+    input->setTextValue(name);
+  }
+  QObject::connect(
+      input, &QInputDialog::textValueSelected, owner, [=](QString value) {
+        if (command == "Move") {
+          if (value != "/" + base)
+            apply(from, value.mid(1) + name);
+          return;
+        }
+        value = value.trimmed();
+        if (value == name)
+          return;
+        auto extension = [](QString path) {
+          if (path.endsWith(".gz", Qt::CaseInsensitive))
+            return QFileInfo(path.chopped(3)).suffix().toLower() + ".gz";
+          return QFileInfo(path).suffix().toLower();
+        };
+        if (!validName(value) || (!folder && ProjectTree::editable(from) &&
+                                  extension(from) != extension(value))) {
+          warning(owner, loc("Invalid path or duplicate name."));
+          return;
+        }
+        apply(from, base + value);
+      });
+  input->open();
+  QTimer::singleShot(0, input, [input] {
+    if (auto combo = input->findChild<QComboBox *>(); combo && combo->isVisible())
+      combo->setFocus();
+    else if (auto field = input->findChild<QLineEdit *>()) {
+      field->setFocus();
+      field->selectAll();
+    }
+  });
+}
 } // namespace ProjectFolder
