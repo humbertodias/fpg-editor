@@ -1,12 +1,21 @@
 #pragma once
 #include <QtWidgets>
 
-class PrgPage final : public QPlainTextEdit {
+struct SourceFormat {
+  enum Encoding { UTF8, CP850, Latin1, Latin9 };
+  Encoding encoding = UTF8;
+  QByteArray ending = "\n";
+  bool bom = false;
+  bool decode(QByteArray bytes, QString &text, int requested = -1);
+  bool encode(QString text, QByteArray &bytes) const;
+};
+class PrgPage final : public QPlainTextEdit, public SourceFormat {
 public:
   explicit PrgPage(QWidget *parent = nullptr);
   QString filename, path;
-  enum Encoding { UTF8, CP850, Latin1, Latin9 };
-  Encoding encoding = UTF8;
+  std::function<QStringList()> contextWords;
+  std::function<void()> goToDefinition;
+  static bool reserved(const QString &name);
   bool loadBytes(QByteArray bytes, int requested = -1);
   bool serialize(QByteArray &bytes) const;
   bool findText(const QString &text, QTextDocument::FindFlags flags);
@@ -21,13 +30,13 @@ public:
 
 protected:
   void resizeEvent(QResizeEvent *event) override;
+  void mousePressEvent(QMouseEvent *event) override;
   void keyPressEvent(QKeyEvent *event) override;
 
 private:
   QWidget *gutter;
   QCompleter *suggestions;
-  QByteArray ending = "\n";
-  bool bom = false;
+  QStringListModel *model;
   int gutterWidth() const;
   void updateMargin();
 };

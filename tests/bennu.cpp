@@ -48,4 +48,37 @@ int main(int argc, char **argv) {
   CHECK(!panel->busy());
   QTest::qWait(150);
   CHECK(start(false));
+  // Code tools share the same commands with the WebAssembly build.
+  auto include = new PrgPage;
+  include->filename = "tasks.inc";
+  include->path = project.filePath(include->filename);
+  include->setPlainText("process sample_task() begin end");
+  tabs->addTab(include, include->filename);
+  page->setPlainText("begin sample_task(); end");
+  auto cursor = page->textCursor();
+  cursor.setPosition(9);
+  page->setTextCursor(cursor);
+  auto menu = panel->codeMenu(&parent);
+  auto command = [&](const QString &name) {
+    for (auto action : menu->actions())
+      if (action->text().section('\t', 0, 0) == name) {
+        action->trigger();
+        return true;
+      }
+    return false;
+  };
+  CHECK(command("Go to definition"));
+  CHECK(tabs->currentWidget() == include &&
+        include->textCursor().selectedText() == "sample_task");
+  CHECK(command("Back"));
+  CHECK(tabs->currentWidget() == page && page->textCursor().position() == 9);
+  CHECK(command("Rename symbol"));
+  auto rename = parent.findChild<QInputDialog *>();
+  CHECK(rename);
+  rename->setTextValue("next_task");
+  rename->accept();
+  CHECK(include->toPlainText() == "process next_task() begin end");
+  CHECK(page->toPlainText() == "begin next_task(); end");
+  page->undo();
+  CHECK(page->toPlainText() == "begin sample_task(); end");
 }

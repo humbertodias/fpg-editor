@@ -28,13 +28,23 @@ EM_JS(void, projectLibrary, (int token,const char *strings), {
   const labels=JSON.parse(UTF8ToString(strings));
   import('./bennu/projects.js').then(function(lib){
     globalThis.bennuLibrary=lib;
-    lib.library(labels,function(project){
+    lib.library(labels,function(project,sources){
       const bytes=new TextEncoder().encode(JSON.stringify(project));
       const ptr=_malloc(bytes.length+1);
       HEAPU8.set(bytes,ptr);
       HEAPU8[ptr+bytes.length]=0;
       const ok=_projectChosen(token,ptr);
       _free(ptr);
+      if(ok) sources.forEach(function(data,path){
+        const name=new TextEncoder().encode(path);
+        const buf=_malloc(name.length+1+data.length);
+        HEAPU8.set(name,buf);
+        HEAPU8[buf+name.length]=0;
+        const start=buf+name.length+1;
+        HEAPU8.set(data,start);
+        _cacheSource(buf,start,data.length);
+        _free(buf);
+      });
       return ok;
     });
   }).catch(function(error){alert(String(error));});
@@ -75,6 +85,12 @@ EM_JS(void, readProjectSource, (int token,const char *name), {
 });
 
 // clang-format on
+extern "C" EMSCRIPTEN_KEEPALIVE void
+cacheSource(const char *path, const char *bytes, int length) {
+  if (projectOwner)
+    projectOwner->cacheSource(QString::fromUtf8(path),
+                              QByteArray(bytes, length));
+}
 extern "C" EMSCRIPTEN_KEEPALIVE int projectChosen(int token, const char *json) {
   if (token != projectGeneration || !projectOwner || projectOwner->busy())
     return 0;
@@ -150,6 +166,9 @@ bool BennuPanel::saveProject(bool download) {
     autosave.stop();
   ProjectSave state{this, {}, {}, tabs};
   beginSnapshot();
+  for (auto it = rewritten.cbegin(); it != rewritten.cend(); ++it)
+    changeFile(it.key().toUtf8().constData(), it->constData(), it->size());
+  QMap<QString, Stored> updates;
   QJsonArray list;
   for (int i = 0; i < tabs->count(); ++i) {
     auto widget = tabs->widget(i);
@@ -168,6 +187,7 @@ bool BennuPanel::saveProject(bool download) {
         log(loc("Cannot save with this encoding. Use UTF-8."));
         return false;
       }
+      updates[path] = {p->toPlainText(), *p};
       state.revisions.append({p, p->document()->revision()});
     } else {
       auto asset = dynamic_cast<AssetTab *>(widget);
@@ -186,6 +206,10 @@ bool BennuPanel::saveProject(bool download) {
   }
   QJsonObject session{{"tabs", list},
                       {"active", tabPath(tabs->currentWidget())}};
+  if (!download) {
+    stored.insert(updates);
+    rewritten.clear();
+  }
   saves.insert(++saveSerial, state);
   commitSnapshot(
       saveSerial, entry.toUtf8().constData(), download,
@@ -293,6 +317,10 @@ void BennuPanel::detachProject() {
   restoring = false;
   dcb.clear();
   controls(false);
+  stored.clear();
+  rewritten.clear();
+  index.files.clear();
+  trail.clear();
   paths.clear();
   entry.clear();
   root.clear();

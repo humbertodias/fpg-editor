@@ -278,6 +278,12 @@ background. Try samples/FPGsTester.prg from the original Lazarus project.
 | Next, previous | F3, Shift+F3 |
 | Comment, complete | Ctrl+/, Ctrl+Space |
 | Close tab | Ctrl+W |
+| Go to definition | F12 or Ctrl+click |
+| Back | Alt+Left |
+| Symbols | Ctrl+Shift+P |
+| Find in project | Ctrl+Shift+F |
+| Find references | Shift+F12 |
+| Rename symbol | F2 |
 
 Qt uses platform shortcuts, including Command on macOS. Browsers can reserve
 shortcuts. Use toolbar buttons and tab close controls in those cases.
@@ -287,6 +293,39 @@ search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
 
     build-tools/env/bin/python tests/prg.py
     build-tools/env/bin/python tests/prg_save_as.py
+
+### Navigation and refactoring
+
+Open **Code tools** on the toolbar or right-click the source editor. In a
+browser project the index includes readable PRG and INC files, including
+closed files. Unsaved text in open project tabs takes precedence. Desktop
+and standalone editing use open source tabs. Save modified desktop tabs
+before compiling or closing the editor.
+
+- **Symbols** lists programs, processes and functions with file and line
+  numbers. Type to filter and press Enter or double-click a result to jump.
+- **Go to definition** follows an identifier or a quoted include path.
+  **Back** returns to the previous source position.
+- **Find in project** searches literal text without regard to case, including
+  comments and strings. It starts with the selection. Each result list
+  displays up to 2,000 matches.
+- **Find references** lists the declaration and matching identifier uses.
+  **Rename symbol** shows the reference count and changes the definition
+  and its uses together. The editor checks for conflicting names and
+  encoding errors first. Undo operates separately in each open tab.
+- **Complete** prioritizes parameters and local declarations in the current
+  routine, followed by project symbols and the built-in vocabulary. Inside
+  a quoted include or media loader argument, it suggests matching paths.
+
+The index recognizes common BennuGD declarations and block scopes. It
+does not expand macros or evaluate conditional compilation. Member access
+through a dot is excluded from symbol renames. Review references before
+renaming, especially in projects with conditional or generated declarations.
+
+Try **Project → Open folder** with `samples/navigation`. Place the cursor on
+`show_score` in the main program and press F12 to visit its declaration in
+`src/tasks.inc`. F9 prints 42. With Chrome and port 8175, run
+`build-tools/env/bin/python tests/navigation.py` to exercise this workflow.
 
 ### Compile and run BennuGD64
 
@@ -372,8 +411,10 @@ Opening the same file again selects its tab. Drag tabs to reorder them.
 Use the buttons below the tree or right-click a file or directory.
 **Rename** keeps the extension of editable files. **Move** offers project
 directories, including the root. Both operations update the paths of open
-tabs and the main program. Update any paths written inside your source code
-manually. **Delete** asks for confirmation and removes the selected item
+tabs and the main program. The editor also rewrites matching literal
+paths in includes, load_ calls and direct assignments across project PRG
+and INC files. Check dynamically built paths, macros and string concatenations
+manually. Export a ZIP before large refactors to keep a project-wide backup. **Delete** asks for confirmation and removes the selected item
 and its contents from the project copy. Select another main program before
 deleting the current one or a folder containing it.
 

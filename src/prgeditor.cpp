@@ -67,6 +67,8 @@ class PrgEditor final : public QDialog {
     if (bennu && !path.isEmpty())
       bennu->track(p);
 #endif
+    if (bennu)
+      bennu->attachCode(p);
     tabs->addTab(p, p->filename);
     tabs->setCurrentWidget(p);
     p->setFocus();
@@ -314,6 +316,14 @@ public:
 #ifndef NO_BENNU_WEB
     bennu = new BennuPanel(tabs, this);
     layout->addWidget(bennu);
+    bennu->initNavigation();
+#ifndef Q_OS_WASM
+    auto code = new QToolButton;
+    code->setText(loc("Code tools"));
+    code->setMenu(bennu->codeMenu(code));
+    code->setPopupMode(QToolButton::InstantPopup);
+    tools->addWidget(code);
+#endif
 #ifdef Q_OS_WASM
     workspace->insertWidget(0, bennu->explorer());
     workspace->setStretchFactor(1, 1);

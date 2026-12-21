@@ -210,7 +210,12 @@ export function library(labels,accept) {
       if(!sources.includes(project.entry))
         project.entry=sources.find(p=>/^main\.prg$/i.test(p)) || sources[0];
       const paths=[...project.files.keys(),...Array.from(project.dirs,p=>p+'/')].sort();
-      if (!dialog.open || !accept([project.root,paths,project.entry,project.session || {}])) return;
+      const sourcesByPath=new Map();
+      for (const [path,blob] of project.files) {
+        if (/\.(inc|prg)$/i.test(path) && blob.size<=16*1024*1024)
+          sourcesByPath.set(path,new Uint8Array(await blob.arrayBuffer()));
+      }
+      if (!dialog.open || !accept([project.root,paths,project.entry,project.session || {}],sourcesByPath)) return;
       current=project;
       globalThis.bennuFiles=project.files;
       globalThis.bennuDirs=project.dirs;

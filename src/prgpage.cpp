@@ -130,16 +130,22 @@ PrgPage::PrgPage(QWidget *parent)
   updateMargin();
   auto list = words().keys();
   list.sort();
-  suggestions = new QCompleter(list, this);
+  model = new QStringListModel(list, this);
+  suggestions = new QCompleter(model, this);
   suggestions->setWidget(this);
   suggestions->setCaseSensitivity(Qt::CaseInsensitive);
   connect(suggestions, qOverload<const QString &>(&QCompleter::activated), this,
           [this](const QString &word) {
             auto cursor = textCursor();
             const int length = suggestions->completionPrefix().size();
-            if (length)
-              cursor.movePosition(QTextCursor::Left, QTextCursor::KeepAnchor,
-                                  length);
+            const int start = cursor.position() - length;
+            const auto line = cursor.block().text();
+            int end = cursor.positionInBlock();
+            while (end < line.size() &&
+                   (line[end].isLetterOrNumber() || line[end] == '_'))
+              ++end;
+            cursor.setPosition(cursor.block().position() + end);
+            cursor.setPosition(qMax(0, start), QTextCursor::KeepAnchor);
             cursor.insertText(word);
             setTextCursor(cursor);
           });
@@ -176,7 +182,7 @@ void PrgPage::paintNumbers(QPaintEvent *event) {
   }
 }
 
-bool PrgPage::loadBytes(QByteArray bytes, int requested) {
+bool SourceFormat::decode(QByteArray bytes, QString &text, int requested) {
   if (bytes.contains('\0') || bytes.size() > 16 * 1024 * 1024)
     return false;
   bool hasBom = bytes.startsWith("\xef\xbb\xbf");
@@ -186,7 +192,7 @@ bool PrgPage::loadBytes(QByteArray bytes, int requested) {
     requested = bytes.isValidUtf8() ? UTF8 : CP850;
   if (requested > Latin9 || (requested == UTF8 && !bytes.isValidUtf8()))
     return false;
-  QString text;
+  text.clear();
   if (requested == UTF8)
     text = QString::fromUtf8(bytes);
   else {
@@ -199,6 +205,12 @@ bool PrgPage::loadBytes(QByteArray bytes, int requested) {
   bom = hasBom;
   ending = bytes.contains("\r\n") ? "\r\n" : bytes.contains('\r') ? "\r" : "\n";
   text.replace("\r\n", "\n").replace('\r', '\n');
+  return true;
+}
+bool PrgPage::loadBytes(QByteArray bytes, int requested) {
+  QString text;
+  if (!decode(bytes, text, requested))
+    return false;
   setPlainText(text);
   document()->setModified(false);
   return true;
@@ -209,6 +221,9 @@ QString PrgPage::lineEnding() const {
 bool PrgPage::serialize(QByteArray &bytes) const {
   auto text = document()->toRawText();
   text.replace(QChar::ParagraphSeparator, '\n');
+  return encode(text, bytes);
+}
+bool SourceFormat::encode(QString text, QByteArray &bytes) const {
   if (ending != "\n")
     text.replace("\n", QString::fromLatin1(ending));
   if (encoding == UTF8) {
@@ -312,6 +327,9 @@ void PrgPage::toggleComment() {
   }
   selected.endEditBlock();
 }
+bool PrgPage::reserved(const QString &name) {
+  return words().contains(name.toLower());
+}
 void PrgPage::complete() {
   auto c = textCursor();
   const auto line = c.block().text();
@@ -319,11 +337,44 @@ void PrgPage::complete() {
   while (start > 0 &&
          (line[start - 1].isLetterOrNumber() || line[start - 1] == '_'))
     --start;
+  QStringList options;
+  bool literal = false;
+  if (contextWords) {
+    const auto head = line.left(c.positionInBlock());
+    static const QRegularExpression fileContext(
+        R"re((?:\binclude\s*|\bload_\w+\s*\(\s*)["']([^"']*)$)re",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = fileContext.match(head);
+    literal = match.hasMatch();
+    if (literal)
+      start = match.capturedStart(1);
+    options = contextWords();
+  }
+  if (!literal) {
+    static const QStringList builtins = [] {
+      auto names = words().keys();
+      names.sort();
+      return names;
+    }();
+    options += builtins;
+  }
+  options.removeDuplicates();
+  model->setStringList(options);
   suggestions->setCompletionPrefix(
       line.mid(start, c.positionInBlock() - start));
   auto rect = cursorRect();
   rect.setWidth(260);
   suggestions->complete(rect);
+}
+void PrgPage::mousePressEvent(QMouseEvent *event) {
+  if (goToDefinition && event->button() == Qt::LeftButton &&
+      event->modifiers().testFlag(Qt::ControlModifier)) {
+    setTextCursor(cursorForPosition(event->pos()));
+    goToDefinition();
+    event->accept();
+    return;
+  }
+  QPlainTextEdit::mousePressEvent(event);
 }
 void PrgPage::keyPressEvent(QKeyEvent *e) {
   if (suggestions->popup()->isVisible() &&

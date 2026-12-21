@@ -196,6 +196,7 @@ void BennuPanel::compiled(QByteArray result) {
   log(loc("Compilation succeeded."));
 }
 
+#include "navigation.inc"
 #ifndef Q_OS_WASM
 namespace {
 QString resolve(QString tool) {

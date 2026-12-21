@@ -1,4 +1,5 @@
 #include "prgeditor.h"
+#include "prgindex.h"
 #include <QtTest>
 #include <iostream>
 
@@ -80,4 +81,57 @@ int main(int argc, char **argv) {
   code.moveCursor(QTextCursor::End);
   QTest::keyClick(&code, Qt::Key_Return);
   CHECK(code.toPlainText() == "    frame;\n    ");
+  Bennu::Index index;
+  QString entry = "main.prg", lib = "src/tasks.inc";
+  QString source =
+      "include \"src/tasks.inc\"\nGLOBAL score=1;\nbegin Show_Score(score); "
+      "end\n"
+      "// show_score(1);\n/* process hidden() */ say(\"show_score\");";
+  QString tasks = "function int twice(int score)\nbegin return score * 2; end\n"
+                  "process show_score(int value)\nprivate int total; begin "
+                  "total=twice(value); end";
+  index.put(entry, source);
+  index.put(lib, tasks);
+  auto definitions = index.definitions("SHOW_score", {entry, 0});
+  CHECK(definitions.size() == 1 && definitions.first().kind == "process");
+  CHECK(index.usages(definitions.first()).size() == 2);
+  auto local = index.definitions("score", {lib, int(tasks.indexOf("*"))});
+  CHECK(local.size() == 1 && local.first().kind == "parameter");
+  CHECK(index.usages(local.first()).size() == 2);
+  auto global = index.definitions("score", {entry, 0});
+  CHECK(global.size() == 1 && index.usages(global.first()).size() == 2);
+  auto completions = index.completions({lib, int(tasks.indexOf("return"))});
+  CHECK(completions.contains("twice") && completions.contains("score") &&
+        !completions.contains("total") && !completions.contains("hidden"));
+  index.put("gfx.inc", "load_fpg(\"pic/a.fpg\"); // load_fpg(\"pic/a.fpg\")\n"
+                       "say(\"pic/a.fpg\"); load_fpg(\"pic/a.fpg\" + suffix);");
+  QStringList files{entry, lib, "pic/a.fpg", "gfx.inc"};
+  auto edits = index.relocated(files, entry, "src", "library");
+  CHECK(edits.size() == 1 && edits[entry].size() == 1 &&
+        edits[entry][0].text == "library/tasks.inc");
+  edits = index.relocated(files, entry, "pic/a.fpg", "pic/b.fpg");
+  CHECK(edits["gfx.inc"].size() == 1 &&
+        edits["gfx.inc"][0].text == "pic/b.fpg");
+  index.put(lib, "include \"helpers.inc\"\n");
+  files.append("src/helpers.inc");
+  edits = index.relocated(files, entry, lib, "scripts/tasks.inc");
+  CHECK(edits[lib].size() == 1 && edits[lib][0].text == "../src/helpers.inc");
+  CHECK(edits[entry].size() == 1 &&
+        edits[entry][0].text == "scripts/tasks.inc");
+  index.put(lib, "process changed() begin end");
+  CHECK(index.definitions("show_score", {entry, 0}).isEmpty());
+  code.contextWords = [] { return QStringList{"project_helper"}; };
+  code.setPlainText("project_he");
+  code.moveCursor(QTextCursor::End);
+  code.complete();
+  auto completer = code.findChild<QCompleter *>();
+  CHECK(completer && completer->currentCompletion() == "project_helper");
+  code.contextWords = [] { return QStringList{"lib/tasks.inc"}; };
+  code.setPlainText("include \"lib/ta");
+  code.moveCursor(QTextCursor::End);
+  code.complete();
+  CHECK(completer->completionPrefix() == "lib/ta" &&
+        completer->currentCompletion() == "lib/tasks.inc");
+  CHECK(completer->completionCount() == 1);
+  CHECK(!PrgPage::reserved("myTask") && PrgPage::reserved("WHILE"));
 }

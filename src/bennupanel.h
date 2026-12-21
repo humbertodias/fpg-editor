@@ -1,5 +1,6 @@
 #pragma once
 #include "prgeditor.h"
+#include "prgindex.h"
 
 class BennuPanel final : public QWidget {
 public:
@@ -12,7 +13,32 @@ public:
   void compiled(QByteArray result);
   void finish(int code);
   void jump(QString text);
+  void attachCode(PrgPage *);
+  QMenu *codeMenu(QWidget *);
+  void initNavigation();
+  void cacheSource(QString, QByteArray);
 
+private:
+  Bennu::Index index;
+  struct Stored {
+    QString text;
+    SourceFormat format;
+  };
+  QMap<QString, Stored> stored;
+  QMap<QString, QByteArray> rewritten;
+  QList<Bennu::Location> trail;
+  QString key(PrgPage *) const;
+  PrgPage *findPage(QString) const;
+  void refreshIndex();
+  void navigate(Bennu::Location, bool remember = true);
+  void browse(QString mode, QList<Bennu::Location> hits = {});
+  void symbolCommand(QString);
+  void message(QString);
+  bool prepare(const Bennu::Changes &, QMap<QString, QByteArray> &);
+  void commit(const Bennu::Changes &, const QMap<QString, QByteArray> &);
+  void remap(QString, QString);
+
+public:
 #ifdef Q_OS_WASM
   std::function<void(QString, QByteArray)> openSource;
   void projectDialog();

@@ -9,6 +9,12 @@ QWidget *BennuPanel::explorer() {
   mainChoice->setSizeAdjustPolicy(
       QComboBox::AdjustToMinimumContentsLengthWithIcon);
   bar->addWidget(mainChoice, 1);
+  auto code = new QToolButton;
+  code->setText(loc("Code tools"));
+  code->setFixedHeight(mainChoice->sizeHint().height());
+  code->setMenu(codeMenu(code));
+  code->setPopupMode(QToolButton::InstantPopup);
+  bar->addWidget(code);
   connect(mainChoice, &QComboBox::activated, this, [this](int index) {
     entry = mainChoice->itemText(index);
     rebuild();
@@ -224,12 +230,19 @@ void BennuPanel::applyPath(QString from, QString to) {
   auto inside = [&](const QString &p) {
     return p == from || p.startsWith(from + "/");
   };
+  refreshIndex();
+  const auto edits = index.relocated(paths, entry, from, to);
+  QMap<QString, QByteArray> encoded;
+  if (!prepare(edits, encoded))
+    return;
   if (!relocateFile(from.toUtf8().constData(), to.toUtf8().constData(),
                     entry.toUtf8().constData())) {
     show();
     log(loc("Invalid path or duplicate name."));
     return;
   }
+  commit(edits, encoded);
+  remap(from, to);
   ++projectGeneration;
   if (inside(entry))
     entry = to + entry.mid(from.size());
