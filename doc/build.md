@@ -18,17 +18,18 @@ commands from the repository root.
 The first desktop build automatically builds any missing BennuGD toolchain
 in `build-tools/bennu-<platform>`. Run `./build/div-ide samples/catch.prg`
 and use F9 for Game Preview or F5 for debugging. Later builds reuse the
-three executables. Removing any of them triggers a rebuild of the set.
+compiler and interpreter. A missing executable or a change to the pinned
+runtime revision triggers a new build.
 
-Install Git, Bash and Python 3.9+ for automatic builds. macOS also needs
+Install Git and Bash for automatic builds. macOS also needs
 Ninja and Xcode Command Line Tools. Linux and Windows use Docker with Linux
 containers. On Windows use Git Bash. The build uses the release revision
 of BennuGD64 from `build-tools/BennuGD64` or `../BennuGD64` if available.
 Otherwise it fetches the pinned commit from GitHub. The first build may
-also download dependencies. All patches apply to an isolated source copy.
+also download dependencies. The build compiles an unmodified archive of that revision.
 
 Pass `-DBENNUGD_TOOLS_DIR=/path/to/tools` to use a prebuilt set of
-`bgdc`, `bgdi` and `bgdi-debug`. To skip automatic downloads and compilation,
+`bgdc`, `bgdi` and `bgdi-dap` with both IDE modes and the div-ide DAP profile enabled. To skip automatic downloads and compilation,
 use `-DBENNUGD_AUTO_BUILD=OFF`. A standalone interpreter may lack the
 Game Preview and debugger extensions. WebAssembly uses its own build below.
 
@@ -121,8 +122,8 @@ as the source. The [Pages workflow](../.github/workflows/pages.yml) runs
 on pushes to `main`. To publish manually, choose **Actions → Publish web
 editor → Run workflow** on `main`.
 
-The workflow builds the Qt editor, the BennuGD64 web tools and the debug
-interpreter. It tests VM recovery and runtime exceptions in Chrome before
+The workflow builds the Qt editor, the BennuGD64 compiler and the unified
+WebAssembly interpreter. It tests VM recovery and runtime exceptions in Chrome before
 uploading the site. The deployment summary links to the site. Both the site root
 and `editor.html` open the editor.
 
@@ -149,16 +150,15 @@ unsigned. The macOS app uses an ad hoc signature and is not notarized.
 ### Building a package with BennuGD64
 
 Use a trusted checkout of BennuGD64. CI pins revision
-`fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80`. The script reads the checkout's
+`2fed590f9c96b54eca0e4d5adea34eadcb576970`. The script reads the checkout's
 committed HEAD and builds an isolated copy under `build-tools/`.
 Linux and Windows builds use Docker on Linux x64 and the upstream Linux
 and MinGW-w64 images. For Apple Silicon, use macOS with CMake, Ninja and
-Xcode Command Line Tools. All builds require Python 3.9+ and Git.
+Xcode Command Line Tools. The test scripts require Python 3.9 or later.
 
 ```sh
-bash scripts/build-bennu-desktop.sh ../BennuGD64 macos
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=build-tools/bennu-macos \
+  -DPACKAGE_DESKTOP=ON \
   -DCMAKE_INSTALL_PREFIX=package
 cmake --build build-release
 ctest --test-dir build-release --output-on-failure

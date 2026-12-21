@@ -288,8 +288,11 @@ void BennuPanel::jump(QString text) {
 }
 void BennuPanel::log(QString text) {
   text.remove('\r');
-  if (debugEvent(text))
+#ifdef Q_OS_WASM
+  if (debugging && running && text.startsWith("@dbg\t") &&
+      debugRecord(text.split('\t')))
     return;
+#endif
   if (text.size() > 8192)
     text = text.left(8192) + "…";
   if (session.recording && running && !text.startsWith("$ "))
@@ -372,6 +375,9 @@ namespace {
 QString projectFolder(const PrgPage *, QString);
 }
 #endif
+#ifndef Q_OS_WASM
+#include "dap.inc"
+#endif
 #include "debugger.inc"
 static QString tabPath(QWidget *widget) {
   if (auto p = dynamic_cast<PrgPage *>(widget))
@@ -444,7 +450,7 @@ bool supportsPreview(const QString &binary) {
   QFile file(binary);
   if (!file.open(QIODevice::ReadOnly))
     return false;
-  const QByteArray key("--embedded requires FPG_PLAYER_FILE");
+  const QByteArray key("bgdi --embedded --debug");
   QByteArray chunk;
   while (!file.atEnd()) {
     auto next = file.read(256 * 1024);
@@ -540,7 +546,9 @@ void BennuPanel::configure() {
 }
 void BennuPanel::bindProcess(QProcess *child) {
   process = child;
-  process->setProcessChannelMode(QProcess::MergedChannels);
+  connect(process, &QProcess::readyReadStandardError, this, [this] {
+    if (active) log(QString::fromUtf8(process->readAllStandardError()));
+  });
   connect(process, &QProcess::readyReadStandardOutput, this,
           [this] { drain(false); });
   connect(process, &QProcess::errorOccurred, this,
@@ -558,6 +566,8 @@ void BennuPanel::bindProcess(QProcess *child) {
             drain(true);
             if (!active)
               return;
+            if (process->property("dap").toBool())
+              code = process->property("dapExit").toInt();
             if (status == QProcess::CrashExit) {
               if (running) {
                 log(loc("Interpreter crashed."));
@@ -588,6 +598,8 @@ void BennuPanel::bindProcess(QProcess *child) {
           });
 }
 void BennuPanel::drain(bool flush) {
+  if (process->property("dap").toBool())
+    return readAdapter(process, pending);
   pending += process->readAllStandardOutput();
   while (!pending.isEmpty()) {
     int end = pending.indexOf('\n');
@@ -620,8 +632,6 @@ void BennuPanel::launch(bool execute) {
   } else {
     if (game)
       args << "--embedded";
-    if (debugging)
-      args << "--debug";
     args << output;
   }
   if (execute && game && !supportsPreview(binary)) {
@@ -636,7 +646,15 @@ void BennuPanel::launch(bool execute) {
     log(loc("Using the bundled player for Game preview."));
     binary = bundled;
   }
-  log("$ " + binary + " " + args.join(" "));
+  const bool adapter = execute && debugging;
+  QString dap;
+  if (adapter) {
+    if (QFileInfo(binary).isAbsolute())
+      dap = QStandardPaths::findExecutable("bgdi-dap", {QFileInfo(binary).absolutePath()});
+    if (dap.isEmpty())
+      dap = resolve("bgdi-dap");
+  }
+  log("$ " + (adapter ? dap : binary + " " + args.join(" ")));
   process->setWorkingDirectory(folder);
   if (execute && game) {
     auto env = process->processEnvironment();
@@ -648,6 +666,11 @@ void BennuPanel::launch(bool execute) {
     game->activate(!debugging);
     process->setProcessEnvironment(env);
   }
+  if (adapter)
+    return startAdapter(process, dap, binary);
+  process->setProperty("dap", false);
+  process->setProperty("closing", false);
+  process->setProcessChannelMode(QProcess::MergedChannels);
   process->start(binary, args);
 }
 void BennuPanel::start(bool runAfter) {
@@ -696,17 +719,17 @@ void BennuPanel::stop() {
     return;
   controls(false);
   log(loc("Stopped."));
-  process->kill();
+  closeAdapter(process);
 }
 BennuPanel::~BennuPanel() {
   if (candidate) {
     candidate->disconnect(this);
-    candidate->kill();
+    closeAdapter(candidate);
     candidate->waitForFinished(1500);
   }
   disconnect(process, nullptr, this, nullptr);
   if (process->state() != QProcess::NotRunning) {
-    process->kill();
+    closeAdapter(process);
     process->waitForFinished(1500);
   }
 }

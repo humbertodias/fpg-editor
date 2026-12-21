@@ -92,9 +92,12 @@ Run compiles the selected main program or the active standalone source. **Save D
 successful build. **Stop** interrupts compilation or execution. Double-click
 a diagnostic to visit its line in an open tab.
 
-Desktop packages include matching `bgdc`, `bgdi` and `bgdi-debug` binaries.
+Desktop packages include `bgdc`, `bgdi` and `bgdi-dap`. Run uses
+`bgdi --embedded`. Debug compiles with `bgdc -g` and launches the DCB through
+`bgdi-dap`. Both modes share the Game Preview buffer. Debug looks for the
+adapter next to the interpreter first, then in the bundled tools and PATH.
 The editor prefers its bundled tools. Use **Tools** to override the compiler
-or normal interpreter with an absolute path. If the selected interpreter
+or interpreter with an absolute path. If the selected interpreter
 lacks preview support, the editor tries the bundled player and reports the
 choice in the console. A standalone installation of BennuGD may lack this
 feature. [Build the matching runtime](build.md#desktop) for local development. See the [project workspace](projects.md) for preview support and how to select the working directory. Unsaved new files use a temporary folder.

@@ -140,6 +140,8 @@ int main(int argc, char **argv) {
           5000);
     };
     CHECK(command("Debug / Continue") && pause(14));
+    CHECK(console->toPlainText().contains("bgdi-dap"));
+    CHECK(!console->toPlainText().contains("Content-Length:"));
     CHECK(command("Step into") && pause(10));
     CHECK(command("Step into") && pause(5));
     CHECK(stack->topLevelItemCount() == 3 &&

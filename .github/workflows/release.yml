@@ -27,11 +27,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          ref: 2fed590f9c96b54eca0e4d5adea34eadcb576970
           path: build-tools/BennuGD64
           persist-credentials: false
 
-      - name: Build compiler, interpreter and debug interpreter
+      - name: Build compiler, interpreter and DAP adapter
         run: |
           bash scripts/build-bennu-desktop.sh build-tools/BennuGD64 ${{ matrix.target }}
           tar -czf tools.tar.gz -C build-tools/bennu-${{ matrix.target }} .
@@ -200,7 +200,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          ref: 2fed590f9c96b54eca0e4d5adea34eadcb576970
           path: build-tools/replay-source
           sparse-checkout: ports/shared/assets/demos
           persist-credentials: false

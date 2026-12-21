@@ -119,42 +119,44 @@ void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
           });
   connect(candidate, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
           this, [this] { finishTrial(false); });
-  connect(candidate, &QProcess::readyReadStandardOutput, this, [this] {
-    trial.pending += candidate->readAllStandardOutput();
-    while (candidate) {
-      auto end = trial.pending.indexOf('\n');
-      if (end < 0)
-        break;
-      auto line = trial.pending.left(end);
-      trial.pending.remove(0, end + 1);
-      trialLine(QString::fromUtf8(line).remove('\r'));
-    }
-  });
-  candidate->start(process->program(), process->arguments());
+  connect(candidate, &QProcess::readyReadStandardOutput, this,
+          [this] { readAdapter(candidate, trial.pending); });
+  startAdapter(candidate, process->program(),
+               process->property("runtime").toString());
 #endif
 }
 
+#ifdef Q_OS_WASM
 void BennuPanel::trialLine(QString text) {
-  if (trial.target.isEmpty() || !text.startsWith("@dbg\t"))
+  if (text.startsWith("@dbg\t"))
+    trialRecord(text.split('\t'));
+}
+#endif
+void BennuPanel::trialRecord(const QStringList &fields) {
+  if (trial.target.isEmpty())
     return;
-  if (text.startsWith("@dbg\tBARRIER\t")) {
-    trial.failure = loc("VM restore unavailable") + " • " + text.section('\t', 3, 3);
+  auto type = fields.value(1);
+  if (type == "BARRIER") {
+    trial.failure = loc("VM restore unavailable") + " • " + fields.value(3);
     return;
   }
-  if (text.startsWith("@dbg\tZ") || text.startsWith("@dbg\tFAULT")) {
+  if (type == "Z" || type == "FAULT") {
     if (trial.failure.isEmpty())
-      trial.failure = text.startsWith("@dbg\tFAULT") ?
-        loc("Runtime exception") + " • " + loc(text.section('\t', 2, 2)) :
-        loc("Invalid debug session.") + " (" + text.section('\t', 2, 2) + ")";
+      trial.failure =
+          type == "FAULT"
+              ? loc("Runtime exception") + " • " + loc(fields.value(2))
+              : loc("Invalid debug session.") + " (" + fields.value(2) + ")";
     return finishTrial(false);
   }
   if (!trial.seeking) {
-    if (text != "@dbg\tE")
+    if (type != "E")
       return;
     trial.seeking = true;
-    QByteArray request;
+
     auto bundle =
         QByteArray::fromBase64(trial.target["bundle"].toString().toLatin1());
+#ifdef Q_OS_WASM
+    QByteArray request;
     for (qsizetype i = 0; i < bundle.size(); i += 16384) {
       request += "x ";
       request += bundle.mid(i, 16384).toHex();
@@ -165,16 +167,22 @@ void BennuPanel::trialLine(QString text) {
                trial.state.buildClock.toLatin1() + "\t" +
                trial.state.readings.toLatin1() + "\t" +
                trial.target["rearm"].toString().toUtf8() + "\n";
-#ifdef Q_OS_WASM
     EM_ASM(
         { globalThis.fpgBennu.stop.seek(UTF8ToString($0)); },
         request.constData());
 #else
-    candidate->write(request);
+    for (qsizetype i = 0; i < bundle.size(); i += 16384)
+      dapRequest(candidate, "bennu/resourceChunk",
+                 {{"hex", QString::fromLatin1(bundle.mid(i, 16384).toHex())}});
+    dapRequest(candidate, "bennu/seek",
+               {{"step", trial.target["step"]},
+                {"clock", trial.state.buildClock},
+                {"readings", trial.state.readings},
+                {"points", trial.target["rearm"]}});
+
 #endif
     return;
   }
-  auto fields = text.split('\t');
   if (trial.state.read(fields)) {
 #ifndef Q_OS_WASM
     if (fields.value(1) == "MEND")
@@ -184,10 +192,10 @@ void BennuPanel::trialLine(QString text) {
   }
   if (fields.value(1) == "T")
     return;
-  if (text != "@dbg\tE") {
+  if (type != "E") {
     if (trial.lines.size() > 20000)
       return finishTrial(false);
-    trial.lines.append(text);
+    trial.lines.append(fields);
     return;
   }
   auto expected = trial.target;
@@ -229,7 +237,7 @@ void BennuPanel::finishTrial(bool success) {
       connect(discard,
               qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
               discard, &QObject::deleteLater);
-      discard->kill();
+      closeAdapter(discard);
     }
   }
   if (success) {
@@ -259,6 +267,6 @@ void BennuPanel::finishTrial(bool success) {
   setReason(result.backward ? "Step back" : "Restore VM");
   session.add("gap", {{"detail", reason}});
   for (const auto &line : result.lines)
-    debugEvent(line);
-  debugEvent("@dbg\tE");
+    debugRecord(line);
+  debugRecord({"","E"});
 }

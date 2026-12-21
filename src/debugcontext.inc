@@ -4,8 +4,13 @@ void BennuPanel::selectContext(QTreeWidget *view, QTreeWidgetItem *item) {
   auto id = item->data(0, Qt::UserRole + 1).toByteArray();
   if (id.isEmpty())
     return;
+#ifndef Q_OS_WASM
+  dapArguments = {{"id",id.toInt()}};
+  sendDebug(view == stack ? "f" : "i");
+#else
   sendDebug((view == stack ? QByteArray("f\t") : QByteArray("i\t")) + id +
             "\n");
+#endif
 }
 
 void BennuPanel::dataBreakpoint(QTreeWidgetItem *item) {
@@ -14,7 +19,12 @@ void BennuPanel::dataBreakpoint(QTreeWidgetItem *item) {
   auto name = item->data(0, Qt::UserRole).toString();
   if (name.isEmpty())
     return;
+#ifndef Q_OS_WASM
+  dapArguments = {{"scope",item->toolTip(0)},{"name",name}};
+  sendDebug("d");
+#else
   sendDebug("d\t" + item->toolTip(0).toUtf8() + "\t" + name.toUtf8() + "\t\n");
+#endif
 }
 
 void BennuPanel::pauseProgram() {
@@ -24,7 +34,7 @@ void BennuPanel::pauseProgram() {
 #ifdef Q_OS_WASM
   EM_ASM({ globalThis.fpgBennu.stop.pause(); });
 #else
-  process->write("p\n");
+  dapRequest(process, "pause", {{"threadId",currentId.toInt()}});
 #endif
 }
 

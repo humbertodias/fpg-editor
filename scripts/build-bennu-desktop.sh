@@ -12,6 +12,7 @@ if [[ -n "${BENNUGD_DEPS_DIR:-}" ]]; then
   mkdir "$work/deps"
   cp -R "$BENNUGD_DEPS_DIR"/{sdl3,sdl3_mixer,zlib,libpng}-src "$work/deps/"
 fi
+full_revision=$(git -C "$src" rev-parse "$commit^{commit}")
 revision=$(git -C "$src" rev-parse --short "$commit")
 out="$PWD/build-tools/bennu-$platform"
 mkdir -p "$out"
@@ -35,7 +36,7 @@ cd "$work"
 set -euo pipefail
 preset=static
 if [[ "$1" == windows ]]; then preset=windows-static; fi
-options=(-DBENNUGD_ENABLE_DEBUGGER=ON -DBENNUGD_ENABLE_EMBEDDED_PLAYER=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+options=(-DBENNUGD_BUILD_DAP=ON -DBENNUGD_ENABLE_DEBUGGER=ON -DBENNUGD_ENABLE_EMBEDDED_PLAYER=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
 if [[ -d deps ]]; then
   for name in sdl3 sdl3_mixer zlib libpng; do
     upper=$(echo "$name" | tr '[:lower:]' '[:upper:]')
@@ -44,13 +45,15 @@ if [[ -d deps ]]; then
 fi
 cmake --preset "$preset" "${options[@]}" -B build -DBENNUGD_VERSION="$2"
 cmake --build build --parallel 4
-cmake --install build --prefix "$PWD/tools"
+# tools/bgdi-dap is a source directory in BennuGD64.
+cmake --install build --prefix "$PWD/build/stage"
 BUILD
 ext=
 if [[ "$platform" == windows ]]; then ext=.exe; fi
-cp "tools/bgdc$ext" "tools/bgdi$ext" tools/BUILD_INFO.txt tools/LICENSE* "$out/"
+stage=build/stage
+cp "$stage/bgdc$ext" "$stage/bgdi$ext" "$stage/bgdi-dap$ext" "$stage/BUILD_INFO.txt" "$stage"/LICENSE* "$out/"
 cp LICENSE "$out/BennuGD64-LICENSE"
-for dll in tools/*.dll; do
+for dll in "$stage"/*.dll; do
   if [[ -f "$dll" ]]; then cp "$dll" "$out/"; fi
 done
-printf 'bgdi --embedded --debug\n' >> "$out/BUILD_INFO.txt"
+printf 'div-ide runtime %s\n' "$full_revision" >> "$out/BUILD_INFO.txt"

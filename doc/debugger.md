@@ -9,7 +9,7 @@ Under **Debug**, choose **Debug / Continue** (F5) to build with
 or use **Toggle breakpoint** (Ctrl+B, Command+B on macOS). Press F5 again
 to run to the next breakpoint. **Step into** (F8) follows the next statement
 executed by the scheduler, including calls and switches between processes.
-**Stop** also works while paused. F9 still uses the regular runtime.
+**Stop** also works while paused. F9 runs the same interpreter with tracing disabled.
 
 **Step over** (F10) runs to the next statement of the current instance
 or a caller. **Step out** (Shift+F8) waits for a caller to resume. Both
@@ -332,7 +332,7 @@ and debugger. The examples come from the BennuGD64 checkout used for the
 runtime. The Linux release job checks out the same pinned revision.
 
 ```sh
-python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-debug/bgdi-debug ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
+python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-macos/bgdi ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
 ```
 
 The test captures three successive frames in Tower of Hanoi, the Starfield
@@ -443,27 +443,26 @@ For desktop releases see [Building a package with BennuGD64](build.md#building-a
 The editor checks `Contents/Helpers` on macOS and `bin/bennu` on Windows
 and Linux before looking for external tools.
 
-### Relinking an existing macOS or WebAssembly build
+### One interpreter for both modes
 
-Use a trusted, already built static BennuGD64 Ninja tree matching the
-compiler. Tested with BennuGD64 revision `fb276d7`, Apple Silicon and
-Emscripten. The helper reads the original compile and link commands and
-rebuilds three runtime objects in `build-tools/bennu-debug`. It leaves the
-original interpreter and sources untouched. Run from the editor repository
-with Python 3.9+, Ninja and Clang available.
+The desktop CMake build uses the pinned BennuGD64 sources directly with
+`BENNUGD_ENABLE_DEBUGGER` and `BENNUGD_ENABLE_EMBEDDED_PLAYER` enabled.
+Run starts `bgdi --embedded program.dcb`. Desktop debugging starts
+`bgdi-dap` over standard I/O and negotiates the `bennuStudio` profile.
+The adapter owns the interpreter and its internal runtime protocol. The IDE
+uses DAP for execution, source breakpoints, output and stopped events.
+The optional profile streams profiler, visual and replay telemetry and
+attaches the selected context to each stop. The IDE applies watch expressions,
+logpoints, hit counts and process filters locally to preserve project rules.
 
-```sh
-python3 debugger/build.py ../BennuGD64/build-macos-arm64-static
-source build-tools/emsdk/emsdk_env.sh
-python3 debugger/build.py ../BennuGD64/build-wasm-package
-scripts/build-qt-web.sh
-```
+Snapshot verification uses a second adapter and preview buffer. The original
+session remains paused until the candidate matches. Use matching versions
+of all three tools. An adapter without the profile cannot debug in div-ide.
 
-Without bundled tools, desktop searches for `bgdi-debug` on PATH, beside the executable or in
-`../build-tools/bennu-debug` relative to the executable. The Qt web build
-copies `bgdi-debug.js` and `bgdi-debug.wasm` when present. Rebuild after
-changing the hook or upgrading BennuGD64. The helper depends on the
-interpreter source layout and static build flags.
+For WebAssembly, rebuild the BennuGD64 web package before running
+`scripts/build-qt-web.sh`. Both actions use the same `bgdi.js` and
+`bgdi.wasm`. The browser embeds the SDL canvas and passes `--debug` only
+for a debugging session.
 
 Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
@@ -654,7 +653,7 @@ can still exhaust the scan budget. Between full samples and pauses,
 the runtime sends changed sprite rows and removed process IDs. The editor
 reconstructs each sample before adding it to the review timeline.
 
-Run `python3 tests/debug_crowd.py /path/to/bgdc /path/to/bgdi-debug` to
+Run `python3 tests/debug_crowd.py /path/to/bgdc /path/to/bgdi` to
 measure traffic and elapsed time with 200 stationary sprites and one moving
 sprite. The regression test checks row counts and the final scene. Elapsed
 time includes process startup and protocol collection, excluding compilation
@@ -665,7 +664,7 @@ and Qt rendering.
 Run a longer headless session from the repository root with the following command.
 
 ```sh
-python3 tests/debug_soak.py /path/to/bgdc /path/to/bgdi-debug --frames 5400
+python3 tests/debug_soak.py /path/to/bgdc /path/to/bgdi --frames 5400
 ```
 
 The game keeps 2,048 workers with sprites alive and creates another 64

@@ -66,7 +66,7 @@ private:
   struct Trial {
     QJsonObject target;
     Machine state;
-    QStringList lines;
+    QList<QStringList> lines;
     QString failure;
     QByteArray pending;
     bool seeking = false, backward = false;
@@ -137,7 +137,13 @@ private:
   bool hit = false;
   void sendDebug(QByteArray);
   void resume(char mode);
-  bool debugEvent(const QString &);
+  bool debugRecord(const QStringList &);
+  void trialRecord(const QStringList &);
+#ifndef Q_OS_WASM
+  void readAdapter(QProcess *, QByteArray &);
+  void startAdapter(QProcess *, QString, QString);
+  QJsonObject dapArguments;
+#endif
   QString runtimePath(PrgPage *) const;
   void debugLocation(QString, int);
   Bennu::Index index;

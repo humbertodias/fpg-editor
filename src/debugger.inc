@@ -122,10 +122,9 @@ void BennuPanel::debugLocation(QString path, int line) {
   }
 }
 
-bool BennuPanel::debugEvent(const QString &text) {
-  if (!debugging || !running || !text.startsWith("@dbg\t"))
+bool BennuPanel::debugRecord(const QStringList &fields) {
+  if (!debugging || !running)
     return false;
-  auto fields = text.split('\t');
   auto type = fields.value(1);
   if (visual->read(fields))
     return true;
@@ -326,15 +325,26 @@ void BennuPanel::resume(char mode) {
 }
 QByteArray BennuPanel::armPoints(char mode) {
   QByteArray data(1, mode);
+#ifdef Q_OS_WASM
   data += visual->options();
   data += '\t';
+#else
+  dapArguments = visual->dapOptions();
+  QJsonObject sources;
+#endif
   armed.clear();
   auto append = [&](QString path, int line, Armed config) {
     if (path.isEmpty() || path.contains('\t') || path.contains('\n'))
       return;
     auto id = QString::number(line) + ":" + path;
     armed[id] = config;
+#ifdef Q_OS_WASM
     data += id.toUtf8() + "\t";
+#else
+    auto lines = sources.value(path).toArray();
+    lines.append(QJsonObject{{"line", line}});
+    sources[path] = lines;
+#endif
   };
   const auto list = pointList();
   for (auto file = list.cbegin(); file != list.cend(); ++file) {
@@ -362,6 +372,22 @@ QByteArray BennuPanel::armPoints(char mode) {
 #endif
     destination = nullptr;
   }
+#ifndef Q_OS_WASM
+  if (paused) {
+    // DAP replaces the full list for one source. Clear removed sources
+    // explicitly and avoid sending unchanged lists on every step.
+    const auto previous = process->property("sources").toJsonObject();
+    process->setProperty("sources", sources);
+    for (auto it = previous.begin(); it != previous.end(); ++it)
+      if (!sources.contains(it.key()))
+        sources.insert(it.key(), QJsonArray{});
+    for (auto it = sources.begin(); it != sources.end(); ++it)
+      if (previous.value(it.key()) != it.value())
+        dapRequest(process, "setBreakpoints",
+                   {{"source", QJsonObject{{"path", it.key()}}},
+                    {"breakpoints", it.value()}});
+  }
+#endif
   return data + "\n";
 }
 
@@ -393,6 +419,24 @@ void BennuPanel::sendDebug(QByteArray data) {
   EM_ASM(
       { globalThis.fpgBennu.stop.resume(UTF8ToString($0)); }, data.constData());
 #else
-  process->write(data);
+  static const QMap<char, QString> commands = {
+      {'c', "continue"},
+      {'r', "continue"},
+      {'s', "stepIn"},
+      {'o', "next"},
+      {'u', "stepOut"},
+      {'b', "stepBack"},
+      {'n', "bennu/nextFrame"},
+      {'k', "bennu/saveSnapshot"},
+      {'j', "bennu/restoreSnapshot"},
+      {'i', "bennu/selectProcess"},
+      {'f', "bennu/selectFrame"},
+      {'d', "bennu/toggleDataBreakpoint"},
+      {'e', "bennu/editVariable"}};
+  auto args = std::exchange(dapArguments, QJsonObject{});
+  args["threadId"] = currentId.toInt();
+  if (data.front() == 'r')
+    args["preserveStep"] = true;
+  dapRequest(process, commands.value(data.front()), args);
 #endif
 }

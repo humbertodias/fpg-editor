@@ -1,5 +1,6 @@
-"""Exercise the installed compiler and unified interpreter without relying on an installed SDK."""
+"""Exercise the installed compiler, interpreter and DAP adapter without relying on an installed SDK."""
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
@@ -29,6 +30,46 @@ with tempfile.TemporaryDirectory(prefix='Bennu test ') as work:
     source = Path(work) / 'main.prg'
     source.write_text('program test_run;\nimport "mod_say";\nbegin\n say(42);\nend\n')
     run('bgdc', '-g', '-o', 'program.dcb', 'main.prg')
+    # Exercise the actual packaged adapter with a relative DCB and sibling
+    # interpreter. No workspace SDK or client-specific extension is needed.
+    with subprocess.Popen([*prefix, tools / ('bgdi-dap' + suffix)], cwd=work, env=env,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as adapter:
+        timeout = threading.Timer(45, adapter.kill)
+        timeout.start()
+
+        def request(seq, command, **args):
+            payload = json.dumps(dict(seq=seq, type='request', command=command,
+                                      arguments=args)).encode()
+            adapter.stdin.write(f'Content-Length: {len(payload)}\r\n\r\n'.encode() + payload)
+            adapter.stdin.flush()
+            reply = packet()
+            assert reply['type'] == 'response' and reply['request_seq'] == seq, reply
+            assert reply['success'], reply
+            return reply.get('body', {})
+
+        def packet():
+            header = adapter.stdout.readline()
+            assert header.startswith(b'Content-Length: '), header
+            assert adapter.stdout.readline() == b'\r\n'
+            return json.loads(adapter.stdout.read(int(header.split(b':')[1])))
+
+        try:
+            assert request(1, 'initialize', adapterID='bennugd')['bennuStudio'] == 1
+            request(2, 'launch', program='program.dcb', stopOnEntry=True, bennuStudio=1)
+            assert packet()['event'] == 'initialized'
+            request(3, 'configurationDone')
+            event = packet()
+            while event['event'] in ('output', 'bennu/telemetry'):
+                event = packet()
+            assert event['event'] == 'stopped', event
+            assert event['body']['bennu']['line'] == 4, event
+            request(4, 'disconnect', terminateDebuggee=True)
+            assert adapter.wait(timeout=10) == 0
+        finally:
+            timeout.cancel()
+            if adapter.poll() is None:
+                adapter.kill()
+    print('Installed DAP adapter and entry stop passed')
     output = run('bgdi', 'program.dcb')
     assert '42' in output.splitlines() and '@dbg' not in output
     assert '42' in run('bgdi', 'program.dcb', '--debug').splitlines()

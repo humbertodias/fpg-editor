@@ -4,7 +4,7 @@ set(files)
 if(suffix STREQUAL ".exe")
   file(GLOB files "${src}/*.dll")
 endif()
-foreach(tool bgdc bgdi)
+foreach(tool bgdc bgdi bgdi-dap)
   list(APPEND files "${src}/${tool}${suffix}")
 endforeach()
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${files} "${dest}"

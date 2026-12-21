@@ -458,6 +458,17 @@ class DebugVisual final : public QDialog {
   }
 
 public:
+  QJsonObject dapOptions() const {
+    QJsonObject options;
+    if (stopContact->isChecked())
+      options["contact"] = QJsonArray{first->value(), second->value()};
+    if (isVisible() || stopContact->isChecked()) {
+      options["visual"] = true;
+      options["continuous"] = continuous->isChecked();
+      options["curves"] = continuous->isChecked() && curves->isChecked();
+    }
+    return options;
+  }
   QByteArray options() const {
     QByteArray motion = continuous->isChecked() ? "~^" : "~";
     if (continuous->isChecked() && curves->isChecked())

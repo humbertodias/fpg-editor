@@ -18,7 +18,7 @@ or **File → Open files…** to edit documents in tabs. Choose
 
 Install CMake, a C++17 compiler and Qt Widgets 6.5 or later.
 The first build prepares the BennuGD player and debugger automatically.
-See [desktop prerequisites](doc/build.md#desktop) for Git, Python, Bash
+See [desktop prerequisites](doc/build.md#desktop) for Git, Bash
 and the platform tools. From the repository root, run
 
 ```sh
