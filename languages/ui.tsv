@@ -191,3 +191,18 @@ Pause	Pausar	Pausar	Pausa	Pause	Pausatu	Pausa	Pauzeren
 Run to cursor	Executar até o cursor	Ejecutar hasta el cursor	Executa fins al cursor	Bis zum Cursor ausführen	Exekutatu kurtsoreraino	Esegui fino al cursore	Uitvoeren tot cursor
 Data breakpoint	Ponto de interrupção de dados	Punto de interrupción de datos	Punt d'aturada de dades	Datenhaltepunkt	Datuen eten-puntua	Punto di interruzione dati	Gegevensonderbrekingspunt
 Data breakpoint limit reached	Limite de pontos de interrupção de dados atingido	Límite de puntos de interrupción de datos alcanzado	S'ha assolit el límit de punts d'aturada de dades	Maximale Anzahl an Datenhaltepunkten erreicht	Datuen eten-puntuen mugara iritsi da	Limite dei punti di interruzione dati raggiunto	Limiet voor gegevensonderbrekingspunten bereikt
+Breakpoints	Pontos de interrupção	Puntos de interrupción	Punts d'aturada	Haltepunkte	Eten-puntuak	Punti di interruzione	Onderbrekingspunten
+Edit breakpoint	Editar ponto de interrupção	Editar punto de interrupción	Edita el punt d'aturada	Haltepunkt bearbeiten	Editatu eten-puntua	Modifica punto di interruzione	Onderbrekingspunt bewerken
+Enabled	Ativo	Activo	Actiu	Aktiv	Gaituta	Attivo	Ingeschakeld
+Process filter	Filtro de processo	Filtro de proceso	Filtre de procés	Prozessfilter	Prozesu-iragazkia	Filtro processo	Procesfilter
+Hits	Ocorrências	Ocurrencias	Activacions	Treffer	Agerraldiak	Occorrenze	Treffers
+First hit	Primeira ocorrência	Primera ocurrencia	Primera activació	Erster Treffer	Lehen agerraldia	Prima occorrenza	Eerste treffer
+Repeat every	Repetir a cada	Repetir cada	Repeteix cada	Wiederholen alle	Errepikapen-tartea	Ripeti ogni	Herhalen om de
+Once	Uma vez	Una vez	Una vegada	Einmal	Behin	Una volta	Eenmalig
+Log message	Mensagem de log	Mensaje de registro	Missatge de registre	Protokollmeldung	Erregistro-mezua	Messaggio di log	Logbericht
+Leave empty to pause instead of logging.	Deixe vazio para pausar em vez de registrar.	Dejar vacío para pausar en vez de registrar.	Deixa-ho buit per aturar en lloc de registrar.	Leer lassen, um anzuhalten statt zu protokollieren.	Utzi hutsik erregistratu ordez pausatzeko.	Lascia vuoto per sospendere invece di registrare.	Leeg laten om te pauzeren in plaats van te loggen.
+At cursor	No cursor	En el cursor	Al cursor	Am Cursor	Kurtsorean	Al cursore	Bij cursor
+Go to	Ir para	Ir a	Ves a	Gehe zu	Joan a	Vai a	Ga naar
+Enable all	Ativar todos	Activar todos	Activa-ho tot	Alle aktivieren	Gaitu guztiak	Attiva tutti	Alles inschakelen
+Disable all	Desativar todos	Desactivar todos	Desactiva-ho tot	Alle deaktivieren	Desgaitu guztiak	Disattiva tutti	Alles uitschakelen
+Reset hits	Zerar contadores	Reiniciar contadores	Reinicia els comptadors	Treffer zurücksetzen	Berrezarri kontagailuak	Azzera contatori	Tellers resetten

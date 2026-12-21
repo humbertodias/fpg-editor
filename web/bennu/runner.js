@@ -11,7 +11,7 @@ export function launch(request, emit) {
     return element;
   }
   let editor=focusedElement();
-  let frame, stopped = false;
+  let frame, stopped = false, resumed = false;
   function cleanup() {
     if (stopped) return;
     stopped = true;
@@ -27,11 +27,12 @@ export function launch(request, emit) {
   function receive(event) {
     if (event.origin!==location.origin || event.source!==frame.contentWindow) return;
     const {text,code}=event.data;
-    if (request.debug && text==='@dbg\tE') {
+    resumed=false;
+    if (typeof text==='string') emit(0,text);
+    if (request.debug && !resumed && text==='@dbg\tE') {
       frame.style.visibility='hidden';
       editor?.focus({preventScroll:true});
     }
-    if (typeof text==='string') emit(0,text);
     if (Number.isInteger(code)) finish(code);
   }
   worker.onerror = event => {
@@ -60,10 +61,12 @@ export function launch(request, emit) {
   };
   cleanup.resume = command => {
     if (!stopped && frame && request.debug) {
-      editor=focusedElement();
+      resumed=true;
       frame.contentWindow.debugInput=command;
+      if (command.startsWith('r')) return;
+      editor=focusedElement();
       if (!'ifed'.includes(command[0])) frame.style.visibility='visible';
-      if (command.startsWith('c') || command.startsWith('r')) frame.contentWindow.Module.canvas.focus();
+      if (command.startsWith('c')) frame.contentWindow.Module.canvas.focus();
     }
   };
   return cleanup;

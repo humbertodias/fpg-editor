@@ -253,6 +253,10 @@ void BennuPanel::symbolCommand(QString command) {
     }
     return;
   }
+  if (command == "Breakpoints")
+    return managePoints();
+  if (command == "Edit breakpoint")
+    return editCursorPoint();
   if (command == "Pause")
     return pauseProgram();
   if (command == "Run to cursor")
@@ -411,6 +415,8 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Pause", "F6"},
     {"Run to cursor", "Ctrl+F10"},
     {"Data breakpoint", "Alt+F9"},
+    {"Breakpoints", "Alt+Shift+B"},
+    {"Edit breakpoint", "Alt+B"},
     {"Watches", "Alt+Shift+W"}};
 }
 void BennuPanel::initNavigation() {

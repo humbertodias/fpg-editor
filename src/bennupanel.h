@@ -31,6 +31,30 @@ private:
   int destinationLine = 0;
   QString currentId, rootId, selectedId, reason;
   QSet<QString> dataPoints;
+  using Point = PrgPage::Breakpoint;
+  using PointList = QMap<QString, QMap<int, Point>>;
+  static QString pointId(const QString &, int);
+  QByteArray armPoints(char);
+  bool nextStatement = false;
+  PointList pointList() const;
+  void changePoint(QString path, int line, const Point *value);
+  void managePoints();
+  QDialog *editPoint(QString path, int line, Point point,
+                     QDialog *manager = nullptr);
+  void editCursorPoint();
+  QString watchKey() const;
+  void loadWatches();
+  QString watchProject;
+  QJsonObject readDebugSettings(QString) const;
+  void writeDebugSettings(QString, QJsonObject);
+  QHash<QString, quint64> hits;
+  struct Armed {
+    QString key;
+    Point point;
+  };
+  QHash<QString, Armed> armed;
+  QString processName;
+  bool skipPoint(const Armed &);
   QString pointKey(QString) const;
   QJsonObject readPoints(QString) const;
   void writePoints(QString, QJsonObject);
@@ -43,7 +67,7 @@ private:
   QSet<QString> expanded;
   void editValue(QTreeWidgetItem *);
   void addValue(QString, QString, QString);
-  QHash<QString, QString> values, conditions;
+  QHash<QString, QString> values;
   QHash<QString, QTreeWidgetItem *> groups;
   QString stopPath;
   int stopLine = 0;

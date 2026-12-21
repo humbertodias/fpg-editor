@@ -115,6 +115,12 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
 
 void BennuPanel::controls(bool busy) {
   active = busy;
+  if (busy && debugging) {
+    hits.clear();
+    armed.clear();
+    nextStatement=true;
+    loadWatches();
+  }
   if (!busy) {
     debugging = paused = hit = false;
     destination = nullptr;
@@ -214,6 +220,11 @@ void BennuPanel::compiled(QByteArray result) {
   log(loc("Compilation succeeded."));
 }
 
+#ifndef Q_OS_WASM
+namespace {
+QString projectFolder(const PrgPage *, QString);
+}
+#endif
 #include "debugger.inc"
 #include "navigation.inc"
 #ifndef Q_OS_WASM

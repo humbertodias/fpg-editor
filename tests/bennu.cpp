@@ -226,6 +226,81 @@ int main(int argc, char **argv) {
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(console->toPlainText().contains("42"));
+    auto openWatch = [&]() -> QInputDialog * {
+      if (!command("Watches"))
+        return nullptr;
+      for (auto d : parent.findChildren<QInputDialog *>())
+        if (!d->isHidden())
+          return d;
+      return nullptr;
+    };
+    auto originalPath = page->path;
+    QTemporaryDir secondProject;
+    page->path = secondProject.filePath(page->filename);
+    auto other = openWatch();
+    CHECK(other && other->textValue().isEmpty());
+    CHECK(submit("other_score"));
+    page->path = originalPath;
+    auto restored = openWatch();
+    CHECK(restored && restored->textValue() == watch);
+    restored->reject();
+
+    page->setTextCursor(QTextCursor(page->document()->findBlockByNumber(12)));
+    CHECK(command("Edit breakpoint"));
+    auto filter = parent.findChild<QLineEdit *>("Process filter");
+    CHECK(filter);
+    auto editor = qobject_cast<QDialog *>(filter->parentWidget());
+    CHECK(editor);
+    filter->setText("player, main");
+    editor->findChild<QLineEdit *>("Breakpoint condition")
+        ->setText("rounds >= 0");
+    editor->findChild<QLineEdit *>("Log message")
+        ->setText("trace {$process} #{$pid} hit={$hit} "
+                  "total={team[1].scores[2]+rounds}");
+    editor->findChild<QSpinBox *>("Repeat every")->setValue(2);
+    editor->accept();
+    PrgPage loaded;
+    loaded.path = page->path;
+    loaded.setPlainText(page->toPlainText());
+    panel->attachCode(&loaded);
+    CHECK(loaded.breakpoints.size() == 1 &&
+          loaded.breakpoints.first().interval == 2);
+    auto runThrough = [&] {
+      return command("Debug / Continue") && pause(11) &&
+             command("Debug / Continue") &&
+             QTest::qWaitFor([&] { return !panel->busy(); }, 5000);
+    };
+    CHECK(runThrough());
+    auto output = console->toPlainText();
+    CHECK(output.count("trace MAIN #") == 2 &&
+          output.contains("hit=1 total=10") &&
+          output.contains("hit=3 total=12") && !output.contains("hit=2"));
+    CHECK(command("Breakpoints"));
+    auto list = parent.findChild<QTreeWidget *>("Breakpoints");
+    CHECK(list && list->topLevelItemCount() == 1 &&
+          list->topLevelItem(0)->text(2) == "3");
+    auto manager = qobject_cast<QDialog *>(list->parentWidget());
+    CHECK(manager);
+    manager->findChild<QPushButton *>("Reset hits")->click();
+    CHECK(list->topLevelItem(0)->text(2) == "0");
+    manager->findChild<QPushButton *>("Disable all")->click();
+    CHECK(!page->breakpoints.first().enabled);
+    manager->findChild<QPushButton *>("Enable all")->click();
+    CHECK(page->breakpoints.first().enabled);
+    manager->accept();
+    auto &rule = page->breakpoints.first();
+    rule.process = "unrelated";
+    CHECK(runThrough());
+    CHECK(!console->toPlainText().contains("trace MAIN"));
+    rule.process = "#65536";
+    rule.first = 2;
+    rule.interval = 0;
+    rule.logMessage.clear();
+    CHECK(command("Debug / Continue") && pause(11));
+    CHECK(command("Debug / Continue") && pause(13));
+    CHECK(vars->topLevelItem(0)->text(1) == "11");
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     page->breakpoints.clear();
     page->setPlainText("program spinning;\nglobal int counter;\nbegin\n loop\n "
                        "counter++;\n end\nend\n");

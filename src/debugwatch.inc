@@ -1,4 +1,31 @@
+QString BennuPanel::watchKey() const {
+  auto page =
+      active ? source.data() : dynamic_cast<PrgPage *>(tabs->currentWidget());
+#ifdef Q_OS_WASM
+  auto project = root.isEmpty()
+                     ? QString("file/") + (page ? page->filename : QString())
+                     : "project/" + root;
+#else
+  auto project = page ? projectFolder(page, QString()) : QString();
+#endif
+  return project.isEmpty()
+             ? QString()
+             : "debug-watches/" + QString::fromLatin1(project.toUtf8().toHex());
+}
+void BennuPanel::loadWatches() {
+  auto id = watchKey();
+  if (id == watchProject)
+    return;
+  watchProject = id;
+  watches.clear();
+  if (!id.isEmpty()) {
+    auto expressions = readDebugSettings(id).value("expressions").toArray();
+    for (auto expression : expressions)
+      watches.append(expression.toString());
+  }
+}
 void BennuPanel::watchDialog() {
+  loadWatches();
   auto dialog = new QInputDialog(parentWidget());
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setLabelText(loc("Watches") + " " + loc("(one per line)"));
@@ -9,6 +36,12 @@ void BennuPanel::watchDialog() {
     for (auto line : text.split('\n'))
       if (!line.trimmed().isEmpty())
         watches << line.trimmed();
+    if (!watchProject.isEmpty()) {
+      QJsonObject settings;
+      if (!watches.isEmpty())
+        settings["expressions"] = QJsonArray::fromStringList(watches);
+      writeDebugSettings(watchProject, settings);
+    }
     if (paused)
       updateWatches();
   });

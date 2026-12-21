@@ -27,7 +27,11 @@ public:
   void complete();
   struct Breakpoint {
     QTextCursor cursor;
-    QString condition;
+    QString condition, process, logMessage;
+    bool enabled = true;
+    int first = 1, interval = 1;
+    QJsonValue encode() const;
+    static Breakpoint decode(QJsonValue);
   };
   QList<Breakpoint> breakpoints;
   std::function<void()> pointsChanged, editCondition;

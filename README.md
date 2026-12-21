@@ -396,13 +396,46 @@ are tracked across processes. Other values are bound to one instance and
 removed when it exits. Rebuild both debug runtimes after updating the
 debugger protocol.
 
-Right-click a line number or select **Breakpoint condition** (Ctrl+Shift+B)
-to set a condition. Purple dots indicate conditional breakpoints. An empty
-condition restores a normal breakpoint. Conditions apply when running to a
-breakpoint. An explicit step or initial stop always shows its destination.
-An invalid condition pauses execution and displays the failed expression.
-Conditions are evaluated in the editor, so frequently hit conditional
-breakpoints can slow down execution.
+#### Managing line breakpoints and logpoints
+
+Open **Code tools → Breakpoints** (Alt+Shift+B) to list line breakpoints,
+their settings and live hit counts. Use the checkboxes to enable individual
+rows, or enable or disable all rows. Select multiple rows to delete them
+together. Double-click a row to navigate to the line. **At cursor** opens
+the rule editor for the current line. The list includes open desktop
+sources and all sources in the active web project, even closed tabs.
+
+Choose **Edit breakpoint** (Alt+B) at an executable line to set any of
+the following options.
+
+- **Process filter** accepts comma-separated, case-insensitive names and
+  numeric instance IDs, for example `MAIN, player, #65537`. Leave it blank
+  to match all instances. IDs can change between runs.
+- **First hit** determines the first matching visit to act on.
+  **Repeat every** sets the interval. With 2 and 3, the rule fires on
+  visits 2, 5, 8 and so on. Use 0 (**Once**) for a single visit.
+- **Breakpoint condition** is evaluated after the process and hit filters.
+  Right-click a line number or use Ctrl+Shift+B to edit only the condition.
+  An invalid condition pauses execution and displays the expression.
+- **Log message** turns a breakpoint into a logpoint. It writes to the
+  console and automatically continues. Insert watch expressions inside
+  braces, or use `{$hit}`, `{$process}` and `{$pid}`. An unavailable
+  expression displays `?`. Clear the message to pause again.
+
+Hits count visits by matching processes, including visits rejected by the
+condition. They reset on each debug run or with **Reset hits**. Switching
+frames or editing variables does not add hits. An explicit step, entry
+pause, manual pause or data breakpoint remains visible. A temporary
+run-to-cursor destination takes priority over a saved rule on that line.
+Rules use runtime snapshots, so a frequently visited logpoint can slow
+execution.
+
+The gutter uses red dots for ordinary breakpoints, purple dots for
+filtered breakpoints, teal squares for logpoints and gray for disabled
+rules. For example, set a logpoint on line 13 of `samples/inspect.prg`
+with filter `MAIN`, first hit 1, interval 2 and message
+`visit {$hit} total={team[1].scores[2] + rounds}`. Continue from the
+entry pause to log totals 10 and 12 without stopping in the loop.
 
 Desktop uses QSettings keyed by file path. Keep desktop includes open and
 saved. Browser projects use localStorage keyed by project folder name
@@ -418,7 +451,12 @@ Enter a literal value, with no quotes for strings. Local process fields are
 read-only. Pointers are omitted. Inspection is bounded to 2,048 nodes per
 scope, 16 levels of nesting and 250 bytes per string preview or edit.
 
-Use **Watches** to edit one expression per line. Results in blue update on
+Use **Watches** (Alt+Shift+W) to edit one expression per line. The editor
+saves expressions separately for each desktop project folder and each
+browser project name. Standalone browser files use their filename. The
+settings stay in the local user profile or browser origin and are excluded
+from ZIP exports. Empty the list and confirm to remove the saved watches.
+Results in blue update on
 each pause and variable edit. A question mark indicates an unavailable
 value or invalid expression. Watches and conditions use the same read-only
 expression subset, with case-insensitive names, optional scope qualifiers,
@@ -457,6 +495,8 @@ Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
+Run `build-tools/env/bin/python tests/breakpoints.py` to exercise logpoints,
+bulk changes and switching between projects.
 Also run `build-tools/env/bin/python tests/debugger.py`. The test opens
 `samples/navigation`, steps into a nested call, checks three stack frames
 and resumes to inspect the return value at a breakpoint in an include.

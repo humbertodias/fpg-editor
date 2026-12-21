@@ -1,5 +1,6 @@
 #include "debugcontext.inc"
 #include "debugexpression.h"
+#include "debugmanager.inc"
 #include "debugpoints.inc"
 #include "debugwatch.inc"
 // The debug runtime sends a snapshot between B and E, then blocks until resume.
@@ -162,6 +163,7 @@ bool BennuPanel::debugEvent(const QString &text) {
     if (fields.value(3) == rootId)
       processes->setCurrentItem(item);
     if (fields.value(3) == currentId) {
+      processName = fields.value(2);
       auto font = item->font(0);
       font.setBold(true);
       item->setFont(0, font);
@@ -175,6 +177,16 @@ bool BennuPanel::debugEvent(const QString &text) {
   else if (type == "E") {
     paused = true;
     run->setEnabled(false);
+    if (std::exchange(nextStatement, false)) {
+      if (armed.isEmpty() && !hit)
+        armPoints('s');
+      bool lineHit = std::exchange(hit, false);
+      auto rule = armed.value(QString::number(stopLine) + ":" + stopPath);
+      if (skipPoint(rule) && lineHit) {
+        sendDebug("r\n");
+        return true;
+      }
+    }
     if (destination) {
       bool sameFile = runtimePath(destination) == stopPath;
 #ifndef Q_OS_WASM
@@ -192,17 +204,6 @@ bool BennuPanel::debugEvent(const QString &text) {
       variables->headerItem()->setText(0, reason);
     variables->headerItem()->setToolTip(0, loc("Variables") + " #" +
                                                selectedId + " " + reason);
-    auto expr = conditions.value(QString::number(stopLine) + ":" + stopPath);
-    if (std::exchange(hit, false) && !expr.isEmpty()) {
-      auto value = Bennu::DebugExpression(values, expr).evaluate();
-      if (value.isValid() && value.typeId() == QMetaType::Double) {
-        if (value.toDouble() == 0) {
-          sendDebug("r\n");
-          return true;
-        }
-      } else
-        message(loc("Invalid condition") + " • " + expr);
-    }
     for (const auto &prefix : std::as_const(expanded))
       if (auto node = groups.value(prefix))
         node->setExpanded(true);
@@ -218,38 +219,37 @@ bool BennuPanel::debugEvent(const QString &text) {
 void BennuPanel::resume(char mode) {
   if (!paused)
     return;
+  sendDebug(armPoints(mode));
+}
+QByteArray BennuPanel::armPoints(char mode) {
   QByteArray data(1, mode);
   data += '\t';
-  conditions.clear();
-  auto append = [&](QString path, int line, QString condition) {
+  armed.clear();
+  auto append = [&](QString path, int line, Armed config) {
     if (path.isEmpty() || path.contains('\t') || path.contains('\n'))
       return;
     auto id = QString::number(line) + ":" + path;
-    conditions[id] = condition;
+    armed[id] = config;
     data += id.toUtf8() + "\t";
   };
-  for (int i = 0; i < tabs->count(); ++i) {
-    auto page = dynamic_cast<PrgPage *>(tabs->widget(i));
-    if (!page)
-      continue;
-    for (auto &point : page->breakpoints) {
-      int line = point.cursor.blockNumber() + 1;
-      append(runtimePath(page), line, point.condition);
+  const auto list = pointList();
+  for (auto file = list.cbegin(); file != list.cend(); ++file) {
+    auto page = findPage(file.key());
+    for (auto it = file->cbegin(); it != file->cend(); ++it) {
+      if (!it->enabled)
+        continue;
+      int line = it.key();
+      Armed config{pointId(file.key(), line), it.value()};
+      config.point.cursor = QTextCursor();
+      append(page ? runtimePath(page) : file.key(), line, config);
 #ifndef Q_OS_WASM
-      append(page == source ? temp->filePath(page->filename) : page->path, line,
-             point.condition);
+      if (page)
+        append(page == source ? temp->filePath(page->filename) : page->path,
+               line, config);
 #endif
     }
   }
-#ifdef Q_OS_WASM
-  for (auto path : paths)
-    if (isSource(path) && !findPage(path)) {
-      auto points = readPoints(path);
-      for (auto it = points.begin(); it != points.end(); ++it)
-        append(path, it.key().toInt(), it.value().toString());
-    }
-#endif
-  if (destination) {
+  if (destination && mode == 'c') {
     append(runtimePath(destination), destinationLine, {});
 #ifndef Q_OS_WASM
     append(destination == source ? temp->filePath(destination->filename)
@@ -258,7 +258,7 @@ void BennuPanel::resume(char mode) {
 #endif
     destination = nullptr;
   }
-  sendDebug(data + "\n");
+  return data + "\n";
 }
 
 void BennuPanel::sendDebug(QByteArray data) {
@@ -268,6 +268,7 @@ void BennuPanel::sendDebug(QByteArray data) {
   }
   paused = false;
   if (!QByteArray("ifed").contains(data.at(0))) {
+    nextStatement = true;
     reason.clear();
     inspector->hide();
     console->show();

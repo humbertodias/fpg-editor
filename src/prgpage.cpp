@@ -173,6 +173,29 @@ void PrgPage::resizeEvent(QResizeEvent *e) {
   QPlainTextEdit::resizeEvent(e);
   updateMargin();
 }
+QJsonValue PrgPage::Breakpoint::encode() const {
+  // Preserve the original plain condition format for simple breakpoints.
+  if (enabled && process.isEmpty() && logMessage.isEmpty() && first == 1 &&
+      interval == 1)
+    return condition;
+  return QJsonObject{{"condition", condition}, {"process", process},
+                     {"log", logMessage},      {"enabled", enabled},
+                     {"first", first},         {"interval", interval}};
+}
+
+PrgPage::Breakpoint PrgPage::Breakpoint::decode(QJsonValue value) {
+  Breakpoint point;
+  auto obj = value.toObject();
+  point.condition =
+      value.isString() ? value.toString() : obj["condition"].toString();
+  point.process = obj["process"].toString();
+  point.logMessage = obj["log"].toString();
+  point.enabled = obj["enabled"].toBool(true);
+  point.first = qMax(1, obj["first"].toInt(1));
+  point.interval = qMax(0, obj["interval"].toInt(1));
+  return point;
+}
+
 void PrgPage::toggleBreakpoint(QTextCursor at) {
   at.clearSelection();
   if (!breakpoints.removeIf(
@@ -197,8 +220,19 @@ void PrgPage::paintNumbers(QPaintEvent *event) {
     for (const auto &point : breakpoints)
       if (point.cursor.block() == block) {
         p.setPen(Qt::NoPen);
-        p.setBrush(QColor(point.condition.isEmpty() ? "#d93648" : "#9942c5"));
-        p.drawEllipse(QPoint(6, y + fontMetrics().height() / 2), 5, 5);
+        bool log = !point.logMessage.isEmpty();
+        bool filtered = !point.condition.isEmpty() ||
+                        !point.process.isEmpty() || point.first != 1 ||
+                        point.interval != 1;
+        p.setBrush(QColor(!point.enabled ? "#9299a3"
+                          : log          ? "#008377"
+                          : filtered     ? "#9942c5"
+                                         : "#d93648"));
+        int center = y + fontMetrics().height() / 2;
+        if (log)
+          p.drawRoundedRect(1, center - 5, 10, 10, 2, 2);
+        else
+          p.drawEllipse(QPoint(6, center), 5, 5);
         break;
       }
     p.setPen(block == textCursor().block() ? QColor("#1457a3")
