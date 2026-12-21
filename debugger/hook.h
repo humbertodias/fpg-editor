@@ -13,10 +13,19 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
   if (!line || file >= dcb.data.NSourceFiles || !dcb.sourcefiles[file])
     return ip;
   const char *path = (const char *)dcb.sourcefiles[file];
+  vm_enter(r, ip);
+  int arrived = vm_target && vm.step == vm_target;
+  if (vm_target && !arrived) {
+    locations[current & 65535] = pc;
+    if (editor_pause_requested())
+      vm_barrier();
+    return ip;
+  }
+  vm_target = 0;
   undo_checkpoint(r, ip);
   trace_statement(r, pc);
   locations[current & 65535] = pc;
-  int step = !*command || *command == 's';
+  int step = arrived || !*command || *command == 's';
   for (unsigned j = 0; j < count; j++)
     if (targets[j] == current)
       step = 1;
@@ -37,10 +46,17 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
     trace_budget = TRACE_BURST;
     trace_statement(r, pc);
   }
+  // Keep small pauses replayable without requiring an explicit pin.
+  if (!arrived && !vm_blocked && dcb.data.SGlobal < 65536)
+    vm_capture(r, ip, 65536);
   INSTANCE *root = r, *selected = r;
   char *edit = NULL;
   int toggle = 0;
   for (;;) {
+    if (arrived) {
+      vm_capture(r, ip, 4194304);
+      arrived = 0;
+    }
     unsigned selected_id = LOCDWORD(selected, PROCESS_ID);
     unsigned pos = locations[selected_id & 65535];
     unsigned src = pos >> shift;
@@ -70,6 +86,12 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
     if (edit && !toggle)
       trace_compare("edit", selected_id, selected->proc->name, pos);
     printf("@dbg\tK\t%u\t%d\n", undo_size, undo_pin);
+    printf("@dbg\tREADS\t");
+    for (unsigned j = 0; j < vm.inputs; j++)
+      printf("%08x%08x", readings[j].key, readings[j].value);
+    puts("");
+    printf("@dbg\tVM\t%u\t%016llx\t%016llx\n", vm_blocked ? 0 : vm.step,
+           (unsigned long long)vm.path, (unsigned long long)vm.previous);
     puts("@dbg\tE");
     fflush(stdout);
     do {
@@ -83,7 +105,30 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
     } while (*input == 'p');
     edit = NULL;
     toggle = 0;
+    if (*input == 'z' && vm.step == 1 && !vm_blocked) {
+      extern int editor_clock(const char *);
+      char *clock;
+      unsigned target = strtoul(input + 1, &clock, 10);
+      char *data = strchr(clock, '\t');
+      if (data)
+        *data++ = 0;
+      if ((data && !vm_inputs(data)) ||
+          (*clock == ' ' && !editor_clock(clock + 1))) {
+        puts("@dbg\tZ\tclock");
+        fflush(stdout);
+        exit(1);
+      }
+      if (target && target <= 1000000) {
+        if (target == 1) {
+          arrived = 1;
+          continue;
+        }
+        vm_target = target;
+        return ip;
+      }
+    }
     if (*input == 'k') {
+      vm_capture(r, ip, 4194304);
       if (undo_size && undo_frame(undo_size - 1)->count)
         undo_checkpoint(r, ip);
       undo_pin = (int)undo_size - 1;
@@ -114,6 +159,8 @@ static int *editor_sentence(INSTANCE *r, int *ip) {
       }
     } else if (*input == 'e' || *input == 'd') {
       toggle = *input == 'd';
+      if (!toggle)
+        vm_barrier();
       edit = input + 2;
     } else
       break;

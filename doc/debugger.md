@@ -98,7 +98,7 @@ Open `samples/reverse.prg`, press F5 and use the following **Code tools**
 commands while paused.
 
 - **Step back** (Alt+F8) returns the running interpreter to the previous
-  recorded statement in the executing process. F8 runs it again.
+  statement, including a call or return across processes. F8 runs it again.
 - **Snapshot** (F7) marks the current statement for restoration. **Restore
   snapshot** (Shift+F7) returns to the latest live mark. For example, mark
   line 8, step twice to line 10 and step back once. SCORE changes from 28
@@ -107,13 +107,54 @@ commands while paused.
   The event history keeps both paths. Breakpoint counters, elapsed time and
   console output remain chronological.
 
-Live reversal restores the instruction pointer, operand stack, numeric
-switch state and tracked numeric writes. It keeps 64 statement entries,
-up to 32 distinct writes per entry and 128 stack words. Process changes,
-calls, FRAME, string operations, unsupported instructions, untracked writes
-and exceeding the write or stack limits clear the buffer. A mark expires
-when its entry leaves the buffer. External effects such as audio and file
-writes cannot be undone.
+### Restoring a VM
+
+1. Open `samples/vm.prg`, press F5 and step into `twice` on line 7.
+   The stack contains MAIN, DISPLAY and TWICE. Press F7 to pin a snapshot
+   and use **Export session** (Alt+Shift+E).
+2. Press F8 to return to DISPLAY. Use Alt+F8 to bring TWICE back, then
+   Alt+F8 again to return to the call site. Shift+F7 restores the pin.
+3. Continue to exit. Start the same program with F5 and leave it paused.
+   Choose **Import session** (Alt+Shift+I), select the saved snapshot
+   and click **Restore VM**. F8 returns to DISPLAY with RESULT equal to 42.
+   The recorded TICK and ROLL values should match the first run.
+
+Opening JSON only displays history. Restore requires a compatible paused
+program on the same runtime and architecture. Use trusted programs and
+recordings. Exported images can contain private memory, strings and input
+values beyond the inspector previews. Review files before sharing.
+
+### How deterministic replay works
+
+The debugger starts a separate interpreter or hidden browser player with
+the locally compiled DCB. It checks program identity, restores the original
+compiler date and time, and replays the process and instruction sequence.
+It records up to 256 scalar reads from RAND, GET_TIMER and KEY. During
+reconstruction it matches the call and arguments and supplies the recorded
+result. After the target is reached, execution uses live inputs again.
+
+A checkpoint includes global memory, every live process's local, private
+and public data, process links, instruction positions, registers, operand
+stacks and the string pool. The editor compares the reconstructed image
+with the saved one before replacing the paused VM. It never loads executable
+code or writes addresses from JSON. A mismatch or 30-second timeout leaves
+the original player paused. The trace marks the switch as a gap. Runtime
+data breakpoints need to be set again in the new interpreter.
+
+- Small pauses capture images automatically (under 64 KiB). F7 allows
+  images under 4 MiB. The latest 64 captures share a 12 MiB budget for
+  encoded images. Older records can still be viewed without restoration.
+- Within one process a fast undo buffer holds 64 statements, 32 numeric
+  writes per statement and 128 stack words. Outside that buffer the editor
+  can reconstruct up to one million statements. For an uninterrupted stretch
+  without a saved pause, step back checks the execution path only.
+- Unrecorded system calls, manual variable edits and exceeding the input
+  budget prevent replay past that point. The local undo buffer can still
+  work within a later stretch. External files, graphics, audio, hardware
+  and module internals are outside the VM snapshot. Restoring an earlier
+  checkpoint cannot undo external effects.
+
+### Reviewing recordings
 
 **Replay session** (Alt+Shift+R) opens a read-only copy of the current
 history. **Import session** (Alt+Shift+I) opens a version 1 debug JSON file
@@ -130,7 +171,7 @@ also record up to 256 processes, stack frames and watches. Replay combines
 snapshots with recorded changes, including changes from live reversal.
 Earlier version 1 files support comparison using available changes alone.
 A dash indicates an unknown or absent value. Trace gaps interrupt inference.
-Exported sessions contain observations only and cannot resume a VM.
+Only records with compatible VM images offer live restoration.
 
 ## Managing line breakpoints and logpoints
 
@@ -210,7 +251,7 @@ change from 12 to 42 before execution resumes.
 Use a trusted, already built static BennuGD64 Ninja tree matching the
 compiler. Tested with BennuGD64 revision `fb276d7`, Apple Silicon and
 Emscripten. The helper reads the original compile and link commands and
-rebuilds two runtime objects in `build-tools/bennu-debug`. It leaves the
+rebuilds three runtime objects in `build-tools/bennu-debug`. It leaves the
 original interpreter and sources untouched. Run from the editor repository
 with Python 3.9+, Ninja and Clang available.
 
@@ -231,6 +272,8 @@ Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
+Run `build-tools/env/bin/python tests/vm.py` to check cross-process reversal,
+recorded inputs, rejection of an altered image and restoration after restart.
 Run `build-tools/env/bin/python tests/reverse.py` to exercise live reversal,
 snapshot restoration, JSON import and continued execution in Chrome.
 Run `build-tools/env/bin/python tests/debug_history.py` to check statement

@@ -21,11 +21,13 @@ original = src / 'core/bgdrtm/src/interpreter.c'
 code = original.read_text()
 marker = 'trace_sentence     = ptr[1];'
 dispatch = 'switch ( *ptr )'
-if code.count(marker) != 1 or code.count(dispatch) != 1:
+call = 'int result = ( *p->func )( r, r->stack_ptr ) ;'
+if code.count(call) != 1 or code.count(marker) != 1 or code.count(dispatch) != 1:
     raise RuntimeError('Unsupported BennuGD interpreter')
 copy = out / 'interpreter.c'
 copy.write_text('/* Modified for FPG Editor debugging */\n' +
                 code.replace('#include "interpreter_p.h"', '#include "interpreter_p.h"\n#include "hook.h"')
+                .replace(call, 'int result = vm_syscall(r, p, ptr[1]);')
                 .replace(dispatch, 'undo_before(r, *ptr);\n        ' + dispatch)
                 .replace(marker, 'ptr = editor_sentence(r, ptr);\n                ' + marker))
 
@@ -59,8 +61,13 @@ reader.write_text('/* Modified for FPG Editor debugging */\n' +
 reader_obj = obj.with_name('dcbr' + obj.name)
 reader_line = next(x for x in commands if 'dcbr.c.o -c ' in x)
 run([*arguments(reader_line), '-I', original.parent, '-c', reader, '-o', reader_obj])
+pool = out / 'strings.c'
+pool.write_text((original.parent / 'strings.c').read_text() + '\n#include "pool.h"\n')
+pool_obj = obj.with_name('strings' + obj.name)
+pool_line = next(x for x in commands if 'bgdrtm.dir/strings.c.o -c ' in x)
+run([*arguments(pool_line), '-I', here, '-I', original.parent, '-c', pool, '-o', pool_obj])
 archive = 'core/bgdrtm/src/libbgdrtm.a'
 local = target.with_suffix('.wasm.a' if web else '.a')
 shutil.copyfile(build / archive, local)
-subprocess.run(['emar' if web else 'ar', 'd', local, 'interpreter.c.o', 'dcbr.c.o'], check=True)
-run([obj, reader_obj, *(local if a == archive else a for a in arguments(link_line)), '-o', target])
+subprocess.run(['emar' if web else 'ar', 'd', local, 'interpreter.c.o', 'dcbr.c.o', 'strings.c.o'], check=True)
+run([obj, reader_obj, pool_obj, *(local if a == archive else a for a in arguments(link_line)), '-o', target])

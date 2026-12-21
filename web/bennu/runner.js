@@ -11,12 +11,14 @@ export function launch(request, emit) {
     return element;
   }
   let editor=focusedElement();
+  let candidate, bytecode;
   let frame, stopped = false, resumed = false;
   function cleanup() {
     if (stopped) return;
     stopped = true;
     worker.terminate();
     window.removeEventListener('message', receive);
+    candidate?.remove();
     frame?.remove();
   }
   function finish(code) {
@@ -25,7 +27,13 @@ export function launch(request, emit) {
     emit(2,code);
   }
   function receive(event) {
-    if (event.origin!==location.origin || event.source!==frame.contentWindow) return;
+    if (event.origin!==location.origin) return;
+    if(candidate && event.source===candidate.contentWindow){
+      if(typeof event.data?.text==='string')emit(3,event.data.text);
+      else if(Number.isInteger(event.data?.code))emit(3,'@dbg\tZ');
+      return;
+    }
+    if(event.source!==frame.contentWindow)return;
     const {text,code}=event.data;
     resumed=false;
     if (typeof text==='string') emit(0,text);
@@ -44,6 +52,7 @@ export function launch(request, emit) {
     if (data.text!==undefined) { emit(0,data.text); return; }
     if (!data.dcb) { finish(data.code || -1); return; }
     worker.terminate();
+    bytecode=data.dcb;
     emit(1,data.dcb);
     if (!request.run) { finish(0); return; }
     emit(0,'$ bgdi.wasm program.dcb');
@@ -56,6 +65,26 @@ export function launch(request, emit) {
     document.body.append(frame);
   };
   worker.postMessage({debug:request.debug, source:request.source, dos:request.dos, assets, dirs});
+  // Keep the paused player alive until the candidate has been verified.
+  cleanup.trial = () => {
+    if(stopped || candidate || !request.debug)return;
+    const player=candidate=frame.cloneNode(false);
+    player.title='VM replay';
+    player.style.visibility='hidden';
+    player.onload=()=>player.contentWindow.postMessage({dcb:bytecode,assets,dirs},location.origin);
+    document.body.append(player);
+  };
+  cleanup.seek = command => {candidate.contentWindow.debugInput=command;};
+  cleanup.resolveTrial = ok => {
+    if(!candidate)return;
+    if(ok){
+      frame.remove();
+      frame=candidate;
+      frame.title='BennuGD';
+      editor?.focus({preventScroll:true});
+    }else candidate.remove();
+    candidate=null;
+  };
   cleanup.pause = () => {
     if (!stopped && frame && request.debug) frame.contentWindow.debugPause=true;
   };

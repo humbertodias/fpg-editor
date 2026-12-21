@@ -13,12 +13,17 @@ struct DebugSession {
   bool recording = false;
   QString program;
   QQueue<qint64> snapshots;
+  qsizetype vmBytes = 0;
+  static qsizetype vmSize(const QJsonObject &event) {
+    return event["vm"].toObject()["image"].toString().size();
+  }
 
   void begin(QString source, QStringList watches) {
     program = source;
     sequence = 0;
     events.clear();
     snapshots.clear();
+    vmBytes = 0;
     clock.start();
     recording = true;
     metadata = {{"format", "fpg-editor.bennugd.debug"},
@@ -42,7 +47,16 @@ struct DebugSession {
     if (kind == "limit")
       metadata["variableLimitReached"] = true;
     if (events.size() >= capacity)
-      events.dequeue();
+      vmBytes -= vmSize(events.dequeue());
+    vmBytes += vmSize(event);
+    if (vmBytes > 12 * 1024 * 1024) {
+      for (auto &old : events) {
+        vmBytes -= vmSize(old);
+        old.remove("vm");
+        if (vmBytes <= 12 * 1024 * 1024)
+          break;
+      }
+    }
     events.enqueue(event);
     if (event.contains("variables")) {
       snapshots.enqueue(sequence);
@@ -50,6 +64,8 @@ struct DebugSession {
         auto old = snapshots.dequeue() - (sequence - events.size() + 1);
         if (old >= 0) {
           events[old].remove("variables");
+          vmBytes -= vmSize(events[old]);
+          events[old].remove("vm");
           events[old].insert("partial", true);
         }
       }

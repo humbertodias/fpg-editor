@@ -71,51 +71,23 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   QSettings settings("FPG Editor", "FPG Editor");
   compiler = settings.value("bgdc", "bgdc").toString();
   interpreter = settings.value("bgdi", "bgdi").toString();
-  process.setProcessChannelMode(QProcess::MergedChannels);
-  connect(&process, &QProcess::readyReadStandardOutput, this,
-          [this] { drain(false); });
-  connect(&process, &QProcess::errorOccurred, this,
-          [this](QProcess::ProcessError err) {
-            if (!active)
-              return;
-            log(process.errorString());
-            if (err == QProcess::FailedToStart)
-              finish(-1);
-          });
-  connect(&process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
-          this, [this](int code, QProcess::ExitStatus status) {
-            drain(true);
-            if (!active)
-              return;
-            if (status == QProcess::CrashExit)
-              code = -1;
-            if (running || code) {
-              finish(code);
-              return;
-            }
-            QFile file(temp->filePath("program.dcb"));
-            if (!file.open(QIODevice::ReadOnly) || !file.size()) {
-              finish(-1);
-              return;
-            }
-            compiled(file.readAll());
-            if (!active)
-              return;
-            if (runRequested)
-              launch(true);
-            else
-              finish(0);
-          });
+  bindProcess(new QProcess(this));
 #else
   tools = nullptr;
 #endif
   tabs->setCornerWidget(row, Qt::TopRightCorner);
+  trialTimeout.setSingleShot(true);
+  connect(&trialTimeout, &QTimer::timeout, this,
+          [this] { finishTrial(false); });
   controls(false);
 }
 
 void BennuPanel::controls(bool busy) {
   active = busy;
   if (busy && debugging) {
+    machine = {};
+    pinned = {};
+    programId.clear();
     hits.clear();
     armed.clear();
     nextStatement = true;
@@ -128,6 +100,8 @@ void BennuPanel::controls(bool busy) {
     session.begin(program, watches);
   }
   if (!busy) {
+    if (!trial.target.isEmpty())
+      finishTrial(false);
     session.end("stopped");
     reverseDepth = 0;
     canRestore = false;
@@ -230,6 +204,29 @@ void BennuPanel::compiled(QByteArray result) {
     return;
   }
   dcb = std::move(result);
+  if (debugging) {
+    auto identity = dcb;
+    // DCB 7.10 stores OText at byte 88. Preserve the actual compile-time
+    // constants separately so identical rebuilds can replay the original clock.
+    if (identity.size() >= 92 &&
+        qFromLittleEndian<quint32>(identity.constData() + 8) == 0x710) {
+      qsizetype offset = qFromLittleEndian<quint32>(identity.constData() + 88);
+      if (offset <= identity.size() - 21 && !identity[offset] &&
+          !identity[offset + 11] && !identity[offset + 20]) {
+        auto stamp = QString::fromLatin1(identity.mid(offset + 1, 10) + " " +
+                                         identity.mid(offset + 12, 8));
+        if (QDateTime::fromString(stamp, "yyyy/MM/dd HH:mm:ss").isValid()) {
+          machine.buildClock = stamp;
+          identity.replace(offset + 1, 19, QByteArray(19, 0));
+        }
+      }
+    }
+#ifndef Q_OS_WASM
+    identity.replace(temp->path().toUtf8(), "<session>");
+#endif
+    programId = QString::fromLatin1(
+        QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
+  }
 #ifdef Q_OS_WASM
   running = runRequested;
 #endif
@@ -314,8 +311,46 @@ void BennuPanel::configure() {
   });
   dialog->open();
 }
+void BennuPanel::bindProcess(QProcess *child) {
+  process = child;
+  process->setProcessChannelMode(QProcess::MergedChannels);
+  connect(process, &QProcess::readyReadStandardOutput, this,
+          [this] { drain(false); });
+  connect(process, &QProcess::errorOccurred, this,
+          [this](QProcess::ProcessError err) {
+            if (!active)
+              return;
+            log(process->errorString());
+            if (err == QProcess::FailedToStart)
+              finish(-1);
+          });
+  connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+          this, [this](int code, QProcess::ExitStatus status) {
+            drain(true);
+            if (!active)
+              return;
+            if (status == QProcess::CrashExit)
+              code = -1;
+            if (running || code) {
+              finish(code);
+              return;
+            }
+            QFile file(temp->filePath("program.dcb"));
+            if (!file.open(QIODevice::ReadOnly) || !file.size()) {
+              finish(-1);
+              return;
+            }
+            compiled(file.readAll());
+            if (!active)
+              return;
+            if (runRequested)
+              launch(true);
+            else
+              finish(0);
+          });
+}
 void BennuPanel::drain(bool flush) {
-  pending += process.readAllStandardOutput();
+  pending += process->readAllStandardOutput();
   while (!pending.isEmpty()) {
     int end = pending.indexOf('\n');
     if (end < 0 && !flush && pending.size() < 8192)
@@ -353,11 +388,11 @@ void BennuPanel::launch(bool execute) {
   } else
     args << output;
   log("$ " + binary + " " + args.join(" "));
-  process.setWorkingDirectory(folder);
-  process.start(binary, args);
+  process->setWorkingDirectory(folder);
+  process->start(binary, args);
 }
 void BennuPanel::start(bool runAfter) {
-  if (active || process.state() != QProcess::NotRunning)
+  if (active || process->state() != QProcess::NotRunning)
     return;
   source = static_cast<PrgPage *>(tabs->currentWidget());
   if (!source)
@@ -398,13 +433,18 @@ void BennuPanel::stop() {
     return;
   controls(false);
   log(loc("Stopped."));
-  process.kill();
+  process->kill();
 }
 BennuPanel::~BennuPanel() {
-  disconnect(&process, nullptr, this, nullptr);
-  if (process.state() != QProcess::NotRunning) {
-    process.kill();
-    process.waitForFinished(1500);
+  if (candidate) {
+    candidate->disconnect(this);
+    candidate->kill();
+    candidate->waitForFinished(1500);
+  }
+  disconnect(process, nullptr, this, nullptr);
+  if (process->state() != QProcess::NotRunning) {
+    process->kill();
+    process->waitForFinished(1500);
   }
 }
 #else

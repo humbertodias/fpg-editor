@@ -24,7 +24,7 @@ void BennuPanel::pauseProgram() {
 #ifdef Q_OS_WASM
   EM_ASM({ globalThis.fpgBennu.stop.pause(); });
 #else
-  process.write("p\n");
+  process->write("p\n");
 #endif
 }
 

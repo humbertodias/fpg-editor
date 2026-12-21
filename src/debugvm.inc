@@ -1,0 +1,182 @@
+// The recording supplies a bounded statement number and comparison data.
+// Only the locally compiled, already running program is eligible for replay.
+bool BennuPanel::Machine::read(const QStringList &fields) {
+  auto type = fields.value(1);
+  if (type == "READS") {
+    readings = fields.value(2);
+  } else if (type == "VM") {
+    step = fields.value(2).toInt();
+    path = fields.value(3);
+    previous = fields.value(4);
+  } else if (type == "MVM") {
+    if (image.size() < 4194304)
+      image += QByteArray::fromHex(fields.value(2).toLatin1());
+  } else if (type == "MEND") {
+    complete =
+        image.startsWith("BVM1") && image.size() == fields.value(2).toInt();
+    if (!complete)
+      image.clear();
+  } else
+    return false;
+  return true;
+}
+
+QJsonObject BennuPanel::Machine::snapshot(QString programId) const {
+  if (!complete)
+    return {};
+  return {{"version", 1},
+          {"program", programId},
+          {"clock", buildClock},
+          {"readings", readings},
+          {"step", step},
+          {"path", path},
+          {"image", QString::fromLatin1(qCompress(image, 6).toBase64())}};
+}
+
+bool BennuPanel::compatible(const QJsonObject &vm) const {
+  return paused && debugging && !programId.isEmpty() &&
+         vm["program"] == programId && vm["version"].toInt() == 1 &&
+         vm["step"].toInt() > 0 && vm["step"].toInt() <= 1000000 &&
+         vm["path"].toString().size() == 16 &&
+         !vm["image"].toString().isEmpty();
+}
+
+void BennuPanel::rebuildVm(QJsonObject target, bool backward) {
+  if (!paused || !trial.target.isEmpty())
+    return;
+  auto clock = target.value("clock").toString(machine.buildClock);
+  if (!clock.isEmpty() &&
+      (clock.size() != 19 ||
+       !QRegularExpression(
+            "^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$")
+            .match(clock)
+            .hasMatch()))
+    return;
+  auto readings = target.value("readings").toString(machine.readings);
+  if (!Bennu::Replay::validReadings(readings))
+    return;
+  trial.state.readings = readings;
+  trial.state.buildClock = clock;
+  trial.backward = backward;
+  trial.target = target;
+  paused = false;
+  trialTimeout.start(30000);
+#ifdef Q_OS_WASM
+  EM_ASM({ globalThis.fpgBennu.stop.trial(); });
+#else
+  QFile program(temp->filePath("program.dcb"));
+  if (!program.open(QIODevice::ReadOnly) || program.readAll() != dcb)
+    return finishTrial(false);
+  candidate = new QProcess(this);
+  candidate->setWorkingDirectory(folder);
+  connect(candidate, &QProcess::errorOccurred, this,
+          [this] { finishTrial(false); });
+  connect(candidate, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+          this, [this] { finishTrial(false); });
+  connect(candidate, &QProcess::readyReadStandardOutput, this, [this] {
+    trial.pending += candidate->readAllStandardOutput();
+    while (candidate) {
+      auto end = trial.pending.indexOf('\n');
+      if (end < 0)
+        break;
+      auto line = trial.pending.left(end);
+      trial.pending.remove(0, end + 1);
+      trialLine(QString::fromUtf8(line).remove('\r'));
+    }
+  });
+  candidate->start(process->program(), process->arguments());
+#endif
+}
+
+void BennuPanel::trialLine(QString text) {
+  if (trial.target.isEmpty() || !text.startsWith("@dbg\t"))
+    return;
+  if (text.startsWith("@dbg\tZ"))
+    return finishTrial(false);
+  if (!trial.seeking) {
+    if (text != "@dbg\tE")
+      return;
+    trial.seeking = true;
+    auto request = QByteArray("z ") +
+                   QByteArray::number(trial.target["step"].toInt()) + " " +
+                   trial.state.buildClock.toLatin1() + "\t" +
+                   trial.state.readings.toLatin1() + "\n";
+#ifdef Q_OS_WASM
+    EM_ASM(
+        { globalThis.fpgBennu.stop.seek(UTF8ToString($0)); },
+        request.constData());
+#else
+    candidate->write(request);
+#endif
+    return;
+  }
+  auto fields = text.split('\t');
+  if (trial.state.read(fields)) {
+#ifndef Q_OS_WASM
+    if (fields.value(1) == "MEND")
+      trial.state.image.replace(temp->path().toUtf8(), "<session>");
+#endif
+    return;
+  }
+  if (fields.value(1) == "T")
+    return;
+  if (text != "@dbg\tE") {
+    if (trial.lines.size() > 20000)
+      return finishTrial(false);
+    trial.lines.append(text);
+    return;
+  }
+  auto expected = trial.target;
+  bool ok = trial.state.complete &&
+            trial.state.step == expected["step"].toInt() &&
+            trial.state.path == expected["path"].toString();
+  if (expected.contains("image"))
+    ok = ok && trial.state.snapshot(programId)["image"] == expected["image"];
+  finishTrial(ok);
+}
+
+void BennuPanel::finishTrial(bool success) {
+  if (trial.target.isEmpty())
+    return;
+  trialTimeout.stop();
+  auto result = std::exchange(trial, Trial{});
+#ifdef Q_OS_WASM
+  EM_ASM(
+      { globalThis.fpgBennu ?.stop ?.resolveTrial(Boolean($0)); },
+      int(success));
+#else
+  auto discard = success ? process : candidate;
+  if (discard) {
+    discard->disconnect(this);
+    if (discard->state() == QProcess::NotRunning)
+      discard->deleteLater();
+    else {
+      connect(discard,
+              qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+              discard, &QObject::deleteLater);
+      discard->kill();
+    }
+  }
+  if (success) {
+    candidate->disconnect(this);
+    pending.clear();
+    bindProcess(candidate);
+  }
+  candidate = nullptr;
+#endif
+  if (!success) {
+    paused = active;
+    if (active)
+      message(loc("VM replay failed. Original state preserved."));
+    return;
+  }
+  machine = std::move(result.state);
+  if (!result.backward && result.target.contains("image"))
+    pinned = result.target;
+  reverseEvent = "reverse";
+  reason = loc(result.backward ? "Step back" : "Restore VM");
+  session.add("gap", {{"detail", reason}});
+  for (const auto &line : result.lines)
+    debugEvent(line);
+  debugEvent("@dbg\tE");
+}

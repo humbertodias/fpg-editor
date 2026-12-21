@@ -12,18 +12,21 @@ void BennuPanel::recordPause(QString kind) {
     expressions.append(QJsonObject{{"expression", expression},
                                    {"value", QJsonValue::fromVariant(value)}});
   }
-  session.add(kind,
-              {{"pid", selectedId.toInt()},
-               {"variables", captured},
-               {"partial", partialSnapshot},
-               {"processes", capturedProcesses},
-               {"process", stack->currentItem() ? stack->currentItem()->text(0)
-                                                : processName},
-               {"file", stopPath},
-               {"line", stopLine},
-               {"detail", reason},
-               {"stack", frames},
-               {"watches", expressions}});
+  QJsonObject event{{"pid", selectedId.toInt()},
+                    {"variables", captured},
+                    {"partial", partialSnapshot},
+                    {"processes", capturedProcesses},
+                    {"process", stack->currentItem()
+                                    ? stack->currentItem()->text(0)
+                                    : processName},
+                    {"file", stopPath},
+                    {"line", stopLine},
+                    {"detail", reason},
+                    {"stack", frames},
+                    {"watches", expressions}};
+  if (machine.complete)
+    event["vm"] = machine.snapshot(programId);
+  session.add(kind, event);
 }
 
 void BennuPanel::exportSession() {

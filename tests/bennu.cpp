@@ -394,6 +394,54 @@ int main(int argc, char **argv) {
     CHECK(command("Debug / Continue"));
     CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     CHECK(console->toPlainText().contains("28"));
+    QFile vm(QFINDTESTDATA("../samples/vm.prg"));
+    CHECK(vm.open(QIODevice::ReadOnly));
+    page->setPlainText(QString::fromUtf8(vm.readAll()));
+    CHECK(command("Debug / Continue") && pause(23));
+    for (int line : {16, 17, 18, 19})
+      CHECK(command("Step into") && pause(line));
+    auto reading = [&](QString name) {
+      auto item = vars->findItems(name, Qt::MatchExactly).value(0);
+      return item ? item->text(1) : QString();
+    };
+    auto tick = reading("TICK"), roll = reading("ROLL");
+    CHECK(!tick.isEmpty() && !roll.isEmpty());
+    CHECK(command("Step into") && pause(7));
+    CHECK(command("Snapshot") && QTest::qWaitFor([&] {
+            return vars->headerItem()->text(0) == "Snapshot";
+          }));
+    CHECK(command("Step into") && pause(20));
+    CHECK(processes->topLevelItemCount() == 2);
+    CHECK(command("Step back") && pause(7));
+    CHECK(processes->topLevelItemCount() == 3 &&
+          stack->topLevelItemCount() == 3);
+    CHECK(command("Step back") && pause(19));
+    CHECK(processes->topLevelItemCount() == 2);
+    CHECK(command("Restore snapshot") && pause(7));
+    CHECK(stack->topLevelItemCount() == 3);
+    CHECK(command("Step into") && pause(20));
+    CHECK(reading("TICK") == tick && reading("ROLL") == roll);
+    auto restoredResult = vars->findItems("RESULT", Qt::MatchExactly).value(0);
+    CHECK(restoredResult && restoredResult->text(1) == "42");
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
+    // Two independent instances yield to the scheduler. Rewind through
+    // FRAME to the parent, then verify that the same child runs next.
+    page->setPlainText("program frame_test;\nglobal\n int score;\n"
+                       "process runner(int n)\nbegin\n score += n;\n frame;\n"
+                       " score += n;\n frame;\nend\nbegin\n runner(3);\n"
+                       " runner(5);\n frame;\n score++;\n frame;\nend\n");
+    CHECK(command("Debug / Continue") && pause(12));
+    for (int line : {6, 7, 13, 6, 7, 14, 15, 16, 8})
+      CHECK(command("Step into") && pause(line));
+    auto child = reading("N");
+    CHECK(!child.isEmpty() && processes->topLevelItemCount() == 3);
+    CHECK(command("Step back") && pause(16));
+    CHECK(reading("N").isEmpty() && reading("SCORE") == "9");
+    CHECK(command("Step into") && pause(8));
+    CHECK(reading("N") == child);
+    CHECK(command("Debug / Continue"));
+    CHECK(QTest::qWaitFor([&] { return !panel->busy(); }, 5000));
     page->setPlainText("program spinning;\nglobal int counter;\nbegin\n loop\n "
                        "counter++;\n end\nend\n");
     CHECK(command("Debug / Continue"));

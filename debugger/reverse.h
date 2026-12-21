@@ -1,3 +1,4 @@
+#include "vm.h"
 // Live undo is private to this VM. Addresses are never serialized or accepted
 // from the editor. Only journal writes to known, fixed-width numeric slots.
 #define UNDO_DEPTH 64
@@ -10,6 +11,7 @@ typedef struct {
 } UndoWrite;
 
 typedef struct {
+  VmCursor cursor;
   int *ip;
   int switchval, cased;
   intptr_t stack[UNDO_STACK];
@@ -47,6 +49,7 @@ static void undo_checkpoint(INSTANCE *r, int *ip) {
       --undo_pin;
   }
   UndoFrame *f = undo_frame(undo_size++);
+  f->cursor = vm;
   f->ip = ip;
   f->switchval = r->switchval;
   f->cased = r->cased;
@@ -79,9 +82,11 @@ static void undo_write(unsigned char *address, unsigned width) {
 }
 
 static void undo_before(INSTANCE *r, int instruction) {
+  unsigned op = instruction & MN_MASK;
+  if (op == MN_SYSPROC)
+    vm_barrier();
   if (!undo_size)
     return;
-  unsigned op = instruction & MN_MASK;
   unsigned type = MN_TYPEOF(instruction) & ~MN_UNSIGNED;
   if (r != undo_owner || type == MN_STRING) {
     undo_clear();
@@ -131,5 +136,6 @@ static int *undo_restore(INSTANCE *r, int target) {
   r->stack_ptr = r->stack + f->size;
   for (unsigned i = 0; i < point_count; ++i)
     memcpy(points[i].previous, points[i].address, points[i].width);
+  vm = f->cursor;
   return f->ip;
 }

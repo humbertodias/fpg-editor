@@ -1,6 +1,25 @@
 void BennuPanel::liveReverse(char mode) {
+  if (paused && mode == 'j' && !canRestore && compatible(pinned))
+    return rebuildVm(pinned);
+  if (paused && mode == 'b' && reverseDepth < 2 && machine.step > 1) {
+    // Prefer a matching pause image. Uninterrupted execution may have
+    // no recording at the preceding statement.
+    for (auto it = session.events.crbegin(); it != session.events.crend();
+         ++it) {
+      auto vm = it->value("vm").toObject();
+      if (vm["step"].toInt() == machine.step - 1 &&
+          vm["path"] == machine.previous && vm["clock"] == machine.buildClock &&
+          machine.readings.startsWith(vm["readings"].toString()) &&
+          compatible(vm))
+        return rebuildVm(vm, true);
+    }
+    return rebuildVm({{"step", machine.step - 1},
+                      {"path", machine.previous},
+                      {"program", programId}},
+                     true);
+  }
   if (!paused || (mode == 'b' && reverseDepth < 2) ||
-      (mode == 'j' && !canRestore) || !reverseDepth) {
+      (mode == 'j' && !canRestore) || (!reverseDepth && mode != 'k')) {
     message(loc("Reverse unavailable"));
     return;
   }
@@ -32,6 +51,9 @@ void BennuPanel::replayDialog(Bennu::Replay recording) {
   auto layout = new QVBoxLayout(dialog);
   auto controls = new QHBoxLayout;
   layout->addLayout(controls);
+  auto restore = new QPushButton(loc("Restore VM"));
+  restore->setObjectName("Restore VM");
+  layout->addWidget(restore);
   auto previous = new QPushButton(loc("Previous"));
   auto next = new QPushButton(loc("Next"));
   auto play = new QPushButton(loc("Play"));
@@ -100,6 +122,11 @@ void BennuPanel::replayDialog(Bennu::Replay recording) {
     int a = from->value(), b = to->value();
     slider->setValue(b);
     snapshots->setCurrentIndex(qMax(0, snapshots->findData(b)));
+    auto vm = recording.events.at(b - first)["vm"].toObject();
+    restore->setVisible(!vm.isEmpty());
+    restore->setEnabled(compatible(vm));
+    restore->setToolTip(
+        loc("Pause the same program to restore this snapshot."));
     previous->setEnabled(b > first);
     next->setEnabled(b < last);
     const auto &e = recording.events.at(b - first);
@@ -197,6 +224,13 @@ void BennuPanel::replayDialog(Bennu::Replay recording) {
       timer->stop();
       play->setText(loc("Play"));
     }
+  });
+  connect(restore, &QPushButton::clicked, dialog, [=] {
+    auto vm = recording.events.at(to->value() - first)["vm"].toObject();
+    if (!compatible(vm))
+      return;
+    dialog->accept();
+    rebuildVm(vm);
   });
   refresh();
   dialog->resize(800, 520);

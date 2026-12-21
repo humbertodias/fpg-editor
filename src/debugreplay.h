@@ -2,8 +2,8 @@
 #include "debugsession.h"
 
 namespace Bennu {
-// A replay is a detached, read-only record. File content never supplies
-// interpreter commands, addresses or filesystem operations.
+// Imported memory images are comparison data only. The interpreter never
+// receives executable code or memory from a file.
 struct Replay {
   using State = QMap<QString, QString>;
   QString program;
@@ -13,6 +13,11 @@ struct Replay {
   }
   static QString key(int id, QString name) {
     return id ? "#" + QString::number(id) + " " + name : name;
+  }
+  static bool validReadings(QString data) {
+    static const QRegularExpression digits("\\A[0-9a-f]*\\z");
+    return data.size() <= 4096 && data.size() % 16 == 0 &&
+           digits.match(data).hasMatch();
   }
   bool load(const QByteArray &bytes) {
     if (bytes.size() > 32 * 1024 * 1024)
@@ -37,6 +42,19 @@ struct Replay {
           (!e.value("variable").isString() || !e.value("before").isString() ||
            !e.value("after").isString() || e.value("ownerPid").toInt(-1) < 0))
         return false;
+      if (e.contains("vm")) {
+        auto vm = e["vm"].toObject();
+        if (!vm["readings"].isString() || !vm["clock"].isString() ||
+            vm["clock"].toString().size() > 19 ||
+            !validReadings(vm["readings"].toString()) ||
+            vm["version"].toInt() != 1 ||
+            vm["program"].toString().size() != 64 || vm["step"].toInt(-1) < 0 ||
+            vm["step"].toInt() > 1000000 ||
+            vm["path"].toString().size() != 16 ||
+            vm["image"].toString().isEmpty() ||
+            vm["image"].toString().size() > 6000000)
+          return false;
+      }
       if (e.contains("variables")) {
         if (!e.value("variables").isObject())
           return false;

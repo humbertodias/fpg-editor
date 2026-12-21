@@ -4,6 +4,7 @@
 #include "debugmanager.inc"
 #include "debugpoints.inc"
 #include "debugreplay.inc"
+#include "debugvm.inc"
 #include "debugwatch.inc"
 // The debug runtime sends a snapshot between B and E, then blocks until resume.
 void BennuPanel::initDebugger() {
@@ -113,6 +114,13 @@ bool BennuPanel::debugEvent(const QString &text) {
     return false;
   auto fields = text.split('\t');
   auto type = fields.value(1);
+  if (machine.read(fields)) {
+#ifndef Q_OS_WASM
+    if (type == "MEND")
+      machine.image.replace(temp->path().toUtf8(), "<session>");
+#endif
+    return true;
+  }
   if (type == "T") {
     session.trace(fields);
     return true;
@@ -241,6 +249,8 @@ bool BennuPanel::debugEvent(const QString &text) {
       if (auto node = groups.value(prefix))
         node->setExpanded(true);
     updateWatches();
+    if (reverseEvent == "snapshot")
+      pinned = machine.snapshot(programId);
     if (newStop)
       recordPause();
     if (reverseEvent == "snapshot" || reverseEvent == "reverse")
@@ -304,6 +314,8 @@ void BennuPanel::sendDebug(QByteArray data) {
     message(loc("Too many breakpoints."));
     return;
   }
+  machine.image.clear();
+  machine.complete = false;
   paused = false;
   if (!QByteArray("ifedbjk").contains(data.at(0))) {
     nextStatement = true;
@@ -319,6 +331,6 @@ void BennuPanel::sendDebug(QByteArray data) {
   EM_ASM(
       { globalThis.fpgBennu.stop.resume(UTF8ToString($0)); }, data.constData());
 #else
-  process.write(data);
+  process->write(data);
 #endif
 }

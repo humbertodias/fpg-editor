@@ -13,6 +13,7 @@ public:
   void log(QString text);
   void compiled(QByteArray result);
   void finish(int code);
+  void trialLine(QString text);
   void jump(QString text);
   void attachCode(PrgPage *);
   QMenu *codeMenu(QWidget *);
@@ -30,6 +31,27 @@ private:
   void replayDialog(Bennu::Replay recording);
   void importSession();
   void liveReverse(char mode);
+  struct Machine {
+    int step = 0;
+    QString path, previous, buildClock, readings;
+    QByteArray image;
+    bool complete = false;
+    bool read(const QStringList &fields);
+    QJsonObject snapshot(QString programId) const;
+  } machine;
+  struct Trial {
+    QJsonObject target;
+    Machine state;
+    QStringList lines;
+    QByteArray pending;
+    bool seeking = false, backward = false;
+  } trial;
+  QString programId;
+  QJsonObject pinned;
+  QTimer trialTimeout;
+  bool compatible(const QJsonObject &vm) const;
+  void rebuildVm(QJsonObject target, bool backward = false);
+  void finishTrial(bool success);
   int reverseDepth = 0;
   bool canRestore = false;
   QString reverseEvent;
@@ -159,7 +181,8 @@ private:
   void controls(bool busy);
 #ifndef Q_OS_WASM
   std::unique_ptr<QTemporaryDir> temp;
-  QProcess process;
+  QProcess *process = nullptr, *candidate = nullptr;
+  void bindProcess(QProcess *child);
   QByteArray pending;
   QString folder, compiler, interpreter;
   void drain(bool flush);
