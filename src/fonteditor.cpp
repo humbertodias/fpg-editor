@@ -1,3 +1,4 @@
+#include "assetbytes.h"
 #include "fonteditor.h"
 #include "bitmapfont.h"
 #include "language.h"
@@ -40,6 +41,7 @@ class FontEditor final : public QDialog {
   QLineEdit *sample = new QLineEdit;
   QLabel *glyphView = new QLabel, *preview = new QLabel, *message = new QLabel,
          *caption = new QLabel;
+  QCheckBox *gzip = new QCheckBox(loc("Save with gzip"));
   QComboBox *charset = new QComboBox, *format = new QComboBox;
   QSpinBox *code = new QSpinBox, *w = new QSpinBox, *h = new QSpinBox;
   std::array<QSpinBox *, 4> metrics;
@@ -290,6 +292,8 @@ class FontEditor final : public QDialog {
   void save() {
     int target = format->currentData().toInt();
     auto data = font.save(target);
+    if (gzip->isChecked())
+      data = Gzip::pack(data);
     if (data.empty()) {
       message->setText(loc("Point or size limit exceeded."));
       return;
@@ -320,15 +324,13 @@ public:
   void embed(AssetTab *tab) {
     asset = tab;
     tab->serialize = [this] {
-      auto bytes = font.save(font.format);
-      return QByteArray(reinterpret_cast<const char *>(bytes.data()),
-                        bytes.size());
+      return AssetBytes::encode(font.save(font.format), gzip->isChecked());
     };
     setAttribute(Qt::WA_DeleteOnClose, false);
     setWindowFlags(Qt::Widget);
   }
   FontEditor(QWidget *parent, BitmapFont value, const QString &name,
-             bool embedded = false)
+             bool embedded = false, bool compressed = false)
       : QDialog(parent), font(std::move(value)), filename(name) {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowTitle(loc("Font editor") + " • " + filename + " • " +
@@ -347,6 +349,12 @@ public:
           bits ? QString("FNX • %1 bits").arg(bits) : "FNT • 8 bits", bits);
     format->setCurrentIndex(format->findData(font.format));
     bar->addWidget(format);
+    gzip->setChecked(compressed);
+    bar->addWidget(gzip);
+    connect(gzip, &QCheckBox::toggled, this, [this] {
+      if (asset)
+        asset->changed();
+    });
     auto saveBtn = new QPushButton(loc("Export font"));
     bar->addWidget(saveBtn);
     auto body = new QHBoxLayout;
@@ -477,12 +485,12 @@ public:
   }
 };
 } // namespace
-void showFontEditor(QWidget *parent, BitmapFont font, const QString &name) {
-  (new FontEditor(parent, std::move(font), name))->open();
+void showFontEditor(QWidget *parent, BitmapFont font, const QString &name, bool gzip) {
+  (new FontEditor(parent, std::move(font), name, false, gzip))->open();
 }
 
 QWidget *fontTab(AssetTab *tab, BitmapFont font) {
-  auto editor = new FontEditor(tab, std::move(font), tab->path, true);
+  auto editor = new FontEditor(tab, std::move(font), tab->path, true, tab->gzip);
   editor->embed(tab);
   return editor;
 }

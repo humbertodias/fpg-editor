@@ -1,3 +1,4 @@
+#include "gzip.h"
 #include "fpg.h"
 #include <algorithm>
 #include <cstring>
@@ -36,6 +37,8 @@ static bool readRecord(const Bytes &data, int bits, size_t &pos, Sprite &s) {
 }
 
 bool Archive::open(Bytes data) {
+  if (Gzip::detected(data))
+    data = Gzip::unpack(data);
   if (data.size() < 8 || data.size() > maxBytes ||
       std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
     return false;
@@ -671,6 +674,8 @@ bool Archive::reorder(const std::vector<size_t> &order) {
 // MAP stores a single sprite, with a 16-bit point count and no filename.
 // Represent it as a one-record archive to share editing and history.
 bool Archive::openMap(const Bytes &data) {
+  if (Gzip::detected(data))
+    return openMap(Gzip::unpack(data));
   if (data.size() < 50 || data.size() > maxBytes ||
       std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
     return false;

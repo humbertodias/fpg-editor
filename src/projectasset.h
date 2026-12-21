@@ -5,6 +5,7 @@ public:
   QString path;
   int revision = 0;
   bool dirty = false;
+  bool gzip = false;
   std::function<QByteArray()> serialize;
   std::function<void()> onChange, onSave;
   void changed() {

@@ -4,7 +4,10 @@
 
 ## Desktop
 
-Install CMake, a C++17 compiler and Qt Widgets 6.5 or later. Run these
+Install CMake, a C++17 compiler, Qt Widgets 6.5 or later and zlib development
+files (for example `zlib1g-dev` on Debian). If CMake cannot locate zlib,
+pass `-DZLIB_ROOT=<prefix>` when configuring. The Windows release workflow
+uses the vcpkg package `zlib:x64-windows-static-md`. Run these
 commands from the repository root.
 
     cmake -S . -B build
@@ -65,7 +68,9 @@ Serve WebAssembly files with the `application/wasm` MIME type.
 
 ## Alternative Canvas interface
 
-With Emscripten 7.0.5 active, run the following commands.
+With Emscripten 7.0.5 active, run the following commands. The Canvas build
+uses the Emscripten zlib port, downloaded on first use. The Qt WebAssembly
+kit provides its own bundled zlib.
 
     emcmake cmake -S . -B build-web -DWEB_CANVAS=ON
     cmake --build build-web

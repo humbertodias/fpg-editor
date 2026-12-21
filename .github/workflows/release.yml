@@ -90,7 +90,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libegl-dev libxkbcommon-x11-0 \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 zlib1g-dev
 
       # aqt 3.3.0 looks for qt6_6121/qt6_6121 on Windows. Qt publishes
       # separate repositories for MSVC and MinGW in this release.
@@ -150,6 +150,14 @@ jobs:
           arch: ${{ matrix.arch }}
           archives: ${{ runner.os == 'Linux' && 'qtbase icu' || 'qtbase' }}
           aqtversion: '==3.3.0'
+
+      - name: Install static zlib for MSVC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install zlib:x64-windows-static-md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md" >> $env:GITHUB_ENV
 
       - name: Configure and build
         run: |

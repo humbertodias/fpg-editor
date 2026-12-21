@@ -1,3 +1,4 @@
+#include "assetbytes.h"
 #include "imagetransfer.h"
 #include "language.h"
 
@@ -25,7 +26,7 @@ static std::string internalName(const QString &base, QString ext) {
 }
 
 bool append(Archive &doc, const QString &path, QByteArray bytes) {
-  QFileInfo file(path);
+  QFileInfo file(AssetBytes::basePath(path));
   if (file.suffix().compare("map", Qt::CaseInsensitive) == 0)
     return !bytes.isEmpty() && bytes.size() <= Archive::maxBytes &&
            doc.appendMap(Bytes(bytes.begin(), bytes.end()),
@@ -56,13 +57,11 @@ static QByteArray raster(QImage image, const QString &format) {
   return buffer.data();
 }
 
-QByteArray encode(const Archive &doc, int row, const QString &format) {
+QByteArray encode(const Archive &doc, int row, const QString &format, bool gzip) {
   if (row < 0 || size_t(row) >= doc.sprites().size())
     return {};
-  if (format == "map") {
-    const auto map = doc.exportMap(row);
-    return QByteArray(reinterpret_cast<const char *>(map.data()), map.size());
-  }
+  if (format == "map")
+    return AssetBytes::encode(doc.exportMap(row), gzip);
   if (format == "cpt") {
     auto points = doc.points(row);
     if (points.empty())
@@ -213,7 +212,7 @@ void paste(QWidget *owner, std::function<void(QImage)> receive) {
 
 static void writeFiles(QLabel *status, const Archive &doc,
                        const QList<int> &rows, const QString &format,
-                       int naming, const QDir &folder) {
+                       int naming, bool gzip, const QDir &folder) {
   QSet<QString> used;
   int written = 0, failed = 0;
 #ifdef Q_OS_WASM
@@ -223,7 +222,7 @@ static void writeFiles(QLabel *status, const Archive &doc,
   for (int row : rows) {
     if (format == "cpt" && doc.points(row).empty())
       continue;
-    auto bytes = encode(doc, row, format);
+    auto bytes = encode(doc, row, format, gzip);
     if (bytes.isEmpty()) {
       ++failed;
       continue;
@@ -272,11 +271,11 @@ static void writeFiles(QLabel *status, const Archive &doc,
 }
 
 void exportSelection(QWidget *owner, QLabel *status, const Archive &doc,
-                     QList<int> rows, QString format, int naming) {
+                     QList<int> rows, QString format, int naming, bool gzip) {
   if (rows.isEmpty())
     return;
   if (rows.size() == 1) {
-    auto bytes = encode(doc, rows.first(), format);
+    auto bytes = encode(doc, rows.first(), format, gzip);
     if (bytes.isEmpty())
       return status->setText(loc(format == "cpt" ? "No control points selected."
                                                  : "Export failed."));
@@ -285,7 +284,7 @@ void exportSelection(QWidget *owner, QLabel *status, const Archive &doc,
     return;
   }
 #ifdef Q_OS_WASM
-  writeFiles(status, doc, rows, format, naming, {});
+  writeFiles(status, doc, rows, format, naming, gzip, {});
 #else
   auto dialog = new QFileDialog(owner, loc("Export selection"));
   dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -293,7 +292,7 @@ void exportSelection(QWidget *owner, QLabel *status, const Archive &doc,
   dialog->setOption(QFileDialog::ShowDirsOnly);
   QObject::connect(dialog, &QFileDialog::fileSelected, owner,
                    [=, &doc](const QString &path) {
-                     writeFiles(status, doc, rows, format, naming, QDir(path));
+                     writeFiles(status, doc, rows, format, naming, gzip, QDir(path));
                    });
   dialog->open();
 #endif

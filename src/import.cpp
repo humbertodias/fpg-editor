@@ -25,7 +25,7 @@ EM_JS(void, chooseImageFiles, (unsigned id), {
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.multiple = true;
-  picker.accept = '.png,.bmp,.jpg,.jpeg,.gif,.ico,.map';
+  picker.accept = '.png,.bmp,.jpg,.jpeg,.gif,.ico,.map,.gz';
   picker.oncancel = function(){_receiveImage(id,0,0,0);};
   picker.onchange = async function() {
     try {
@@ -70,7 +70,7 @@ void chooseImages(QWidget *owner, ImportHandler receive,
   chooseImageFiles(++generation);
 #else
   auto dialog = new QFileDialog(owner, loc("Import images"), QString(),
-                                loc("Images") + " (*.png *.PNG *.bmp *.BMP *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.ico *.ICO *.map *.MAP)");
+                                loc("Images") + " (*.png *.PNG *.bmp *.BMP *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.ico *.ICO *.map *.MAP *.gz *.GZ)");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setFileMode(QFileDialog::ExistingFiles);
   QObject::connect(dialog, &QDialog::finished, owner, [=](int result) {

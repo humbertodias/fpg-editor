@@ -1,3 +1,4 @@
+#include "gzip.h"
 #include "bitmapfont.h"
 #include <algorithm>
 #include <cstring>
@@ -39,6 +40,8 @@ Archive base(int bits, const Bytes &palette) {
 } // namespace
 
 bool BitmapFont::open(const Bytes &data) {
+  if (Gzip::detected(data))
+    return open(Gzip::unpack(data));
   if (data.size() < 12 || data.size() > Archive::maxBytes ||
       std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
     return false;

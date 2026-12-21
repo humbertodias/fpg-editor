@@ -251,6 +251,13 @@ public:
       buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
     root->addWidget(buttons);
     if (tab) {
+      auto gzip = new QCheckBox(loc("Save with gzip"));
+      gzip->setChecked(tab->gzip);
+      bar->addWidget(gzip);
+      connect(gzip, &QCheckBox::toggled, this, [tab](bool checked) {
+        tab->gzip = checked;
+        tab->changed();
+      });
       setAttribute(Qt::WA_DeleteOnClose, false);
       setWindowFlags(Qt::Widget);
       connect(buttons, &QDialogButtonBox::accepted, this,

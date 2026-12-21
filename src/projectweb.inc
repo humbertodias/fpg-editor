@@ -14,7 +14,7 @@ struct ProjectSave {
 QHash<int, ProjectSave> saves;
 bool editable(const QString &path) {
   static const QRegularExpression pattern(
-      "\\.(prg|inc|map|fpg|fnt|fnx)$",
+      "\\.(prg|inc|(map|fpg|fnt|fnx)(\\.gz)?)$",
       QRegularExpression::CaseInsensitiveOption);
   return path.contains(pattern);
 }
@@ -261,7 +261,7 @@ void BennuPanel::newItem(QDialog *dialog, QString prefix, bool folder) {
                               content.size());
           }
         }
-        if (paths.contains(name + "/") || (!folder && !editable(name)) ||
+        if (paths.contains(name + "/") || (!folder && (!editable(name) || ext == "gz")) ||
             !createItem(name.toUtf8().constData(), data.constData(),
                         data.size(), folder)) {
           auto msg = new QMessageBox(QMessageBox::Warning, loc("Project"),

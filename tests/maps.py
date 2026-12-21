@@ -50,6 +50,7 @@ with sync_playwright() as playwright:
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)
         assert download(215,47)==path.read_bytes(), path
+        page.wait_for_timeout(350)
         upload(120,47,str(path.with_suffix(".fpg")))
         click(380,12)
         page.wait_for_timeout(250)

@@ -1,3 +1,4 @@
+#include "assetbytes.h"
 #include "animation.h"
 #include "bitmapfont.h"
 #include "fonteditor.h"
@@ -22,6 +23,7 @@ class Editor : public QWidget {
   AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
+  QAction *gzipAction;
   QAction *transformAction, *animationAction, *importSheetAction;
   QPushButton animationButton{"…"};
   QString customCodes, selectionCodes;
@@ -109,20 +111,18 @@ class Editor : public QWidget {
     stop();
     auto rows=selectedRows();
     if(rows.size()>1)
-      return Images::exportSelection(this,&status,doc,rows,"map",Images::Code);
+      return Images::exportSelection(this,&status,doc,rows,"map",Images::Code,gzipAction->isChecked());
     int row = list.currentRow();
-    auto data = doc.exportMap(row);
-    if (data.empty()) {
+    auto data = AssetBytes::encode(doc.exportMap(row), gzipAction->isChecked());
+    if (data.isEmpty()) {
       status.setText(loc("MAP export failed."));
       return;
     }
     auto hint = standalone ? "edited-" + filename
                            : QString::number(doc.sprites()[row].code) + ".map";
-    QFileDialog::saveFileContent(
-        QByteArray(reinterpret_cast<const char *>(data.data()), data.size()),
-        hint, this);
+    QFileDialog::saveFileContent(data, hint, this);
   }
-  void loadFont(const QString &path, const QByteArray &bytes) {
+  void loadFont(const QString &path, const QByteArray &bytes, bool gzip = false) {
     BitmapFont font;
     if (bytes.size() > Archive::maxBytes ||
         !font.open(Bytes(bytes.begin(), bytes.end()))) {
@@ -130,14 +130,15 @@ class Editor : public QWidget {
       return;
     }
     stop();
-    showFontEditor(this, std::move(font), QFileInfo(path).completeBaseName());
+    showFontEditor(this, std::move(font), QFileInfo(AssetBytes::basePath(path)).completeBaseName(),
+                   gzip || AssetBytes::compressed(bytes));
   }
   void chooseFile(bool onlyMap) {
     QFileDialog::getOpenFileContent(
-        onlyMap ? "MAP (*.map *.MAP)"
+        onlyMap ? "MAP (*.map *.MAP *.gz *.GZ)"
                 : "FPG / MAP / FNT / FNX / PRG (*.fpg *.FPG *.map *.MAP *.fnt "
                   "*.FNT "
-                  "*.fnx *.FNX *.prg *.PRG *.inc *.INC)",
+                  "*.fnx *.FNX *.gz *.GZ *.prg *.PRG *.inc *.INC)",
         [this, onlyMap](const QString &path, const QByteArray &bytes) {
           if (path.isEmpty())
             return;
@@ -147,15 +148,26 @@ class Editor : public QWidget {
             showPrgEditor(this, path, bytes);
             return;
           }
-          if (!onlyMap && (bytes.startsWith("fnt") || bytes.startsWith("fnx") ||
-                           path.endsWith(".fnt", Qt::CaseInsensitive) ||
-                           path.endsWith(".fnx", Qt::CaseInsensitive))) {
-            loadFont(path, bytes);
+          const auto name = AssetBytes::basePath(path);
+          const auto ext = QFileInfo(name).suffix().toLower();
+          const bool gzip = AssetBytes::compressed(bytes);
+          if (bytes.size() > Archive::maxBytes)
+            return status.setText(loc("64 MiB limit per file."));
+          Bytes decoded;
+          QByteArray content = bytes;
+          if (gzip) {
+            decoded = Gzip::unpack(Bytes(bytes.begin(), bytes.end()));
+            if (decoded.empty())
+              return status.setText(loc("Invalid or oversized gzip file."));
+            content = QByteArray::fromRawData(
+                reinterpret_cast<const char *>(decoded.data()), decoded.size());
+          }
+          if (!onlyMap && (ext == "fnt" || ext == "fnx" ||
+                           content.startsWith("fnt") || content.startsWith("fnx"))) {
+            loadFont(name, content, gzip);
             return;
           }
-          bool map = onlyMap || path.endsWith(".map", Qt::CaseInsensitive) ||
-                     bytes.startsWith('m');
-          load(path, bytes, map);
+          load(name, content, onlyMap || ext == "map" || content.startsWith('m'), gzip);
         },
         this);
   }
@@ -167,6 +179,7 @@ class Editor : public QWidget {
   int viewMode = 1;
   Bytes batchStart;
   void syncActions() {
+    gzipAction->setEnabled(!doc.data().empty());
     animationAction->setEnabled(!standalone && list.count() > 0);
     animationButton.setEnabled(animationAction->isEnabled());
     importSheetAction->setEnabled(!standalone && !doc.data().empty() && list.count() < 999);
@@ -322,7 +335,7 @@ class Editor : public QWidget {
             });
     connect(fonts->addAction("Open font"), &QAction::triggered, this, [this] {
       QFileDialog::getOpenFileContent(
-          "FNT / FNX (*.fnt *.FNT *.fnx *.FNX)",
+          "FNT / FNX (*.fnt *.FNT *.fnx *.FNX *.gz *.GZ)",
           [this](const QString &path, const QByteArray &bytes) {
             if (!path.isEmpty())
               loadFont(path, bytes);
@@ -370,6 +383,12 @@ class Editor : public QWidget {
     bind(file, files, "New", "New", &create, QKeySequence::New);
     bind(file, files, "Open", "Open", &browse, QKeySequence::Open);
     bind(file, files, "Save", "Save", &save, projectWriter ? QKeySequence() : QKeySequence::Save);
+    gzipAction = file->addAction("Save with gzip");
+    gzipAction->setCheckable(true);
+    connect(gzipAction, &QAction::triggered, this, [this] {
+      if (projectWriter)
+        projectWriter->changed();
+    });
     files->addSeparator();
     undoAction = edit->addAction("Undo");
     redoAction = edit->addAction("Redo");
@@ -593,7 +612,7 @@ class Editor : public QWidget {
               auto format = type->currentData().toString();
               int choice = naming->currentIndex();
               dialog->accept();
-              Images::exportSelection(this, &status, doc, rows, format, choice);
+              Images::exportSelection(this, &status, doc, rows, format, choice, gzipAction->isChecked());
             });
     dialog->open();
   }
@@ -770,17 +789,18 @@ class Editor : public QWidget {
             .arg(s.height)
             .arg(doc.sprites().size()));
   }
-  void load(QString path, const QByteArray &bytes, bool map) {
+  void load(QString path, const QByteArray &bytes, bool map, bool gzip) {
     if (bytes.size() > Archive::maxBytes ||
         !(map ? doc.openMap(Bytes(bytes.begin(), bytes.end()))
               : doc.open(Bytes(bytes.begin(), bytes.end())))) {
       status.setText(
           map ? loc("Invalid or unsupported MAP.")
-              : loc("Invalid or unsupported file. Use an uncompressed FPG."));
+              : loc("Invalid or unsupported FPG."));
       return;
     }
     history.clear();
     customCodes.clear();
+    gzipAction->setChecked(gzip);
     standalone = map;
     filename = QFileInfo(path).fileName();
     refresh(0);
@@ -826,6 +846,7 @@ class Editor : public QWidget {
 public:
   void openArchive(Archive archive, const QString &path) {
     doc = std::move(archive);
+    gzipAction->setChecked(projectWriter && projectWriter->gzip);
     filename = path;
     create.setEnabled(false);
     browse.setEnabled(false);
@@ -834,8 +855,7 @@ public:
   explicit Editor(AssetTab *writer = nullptr) : projectWriter(writer) {
     if (writer)
       writer->serialize = [this] {
-        return QByteArray(reinterpret_cast<const char *>(doc.data().data()),
-                          doc.data().size());
+        return AssetBytes::encode(doc.data(), gzipAction->isChecked());
       };
     setWindowTitle("FPG Editor");
     auto root = new QVBoxLayout(this);
@@ -905,6 +925,7 @@ public:
         if (doc.create(signatures[format.currentIndex()].toStdString())) {
           history.clear();
           customCodes.clear();
+          gzipAction->setChecked(false);
           standalone = false;
           filename = "new.fpg";
           refresh(0);
@@ -1029,10 +1050,10 @@ public:
         saveMap();
         return;
       }
-      QFileDialog::saveFileContent(
-          QByteArray(reinterpret_cast<const char *>(doc.data().data()),
-                     doc.data().size()),
-          "edited-" + filename, this);
+      auto bytes = AssetBytes::encode(doc.data(), gzipAction->isChecked());
+      if (bytes.isEmpty())
+        return status.setText(loc("Export failed."));
+      QFileDialog::saveFileContent(bytes, "edited-" + filename, this);
     });
     connect(&png, &QPushButton::clicked, this, [this] {
       stop();
@@ -1057,7 +1078,8 @@ public:
 bool AssetTab::load(const QByteArray &data) {
   if (data.size() > Archive::maxBytes)
     return false;
-  const auto ext = QFileInfo(path).suffix().toLower();
+  gzip = AssetBytes::compressed(data);
+  const auto ext = QFileInfo(AssetBytes::basePath(path)).suffix().toLower();
   Bytes bytes(data.begin(), data.end());
   setWidgetResizable(true);
   setFrameShape(QFrame::NoFrame);
@@ -1075,14 +1097,12 @@ bool AssetTab::load(const QByteArray &data) {
         new MapEditor(image(doc->rgba(0), sprite.width, sprite.height),
                       doc->bits(), this, this);
     editor->projectChanged = [this] { changed(); };
-    serialize = [doc, editor]() -> QByteArray {
+    serialize = [this, doc, editor]() -> QByteArray {
       auto img = editor->resultImage();
       if (!doc->replacePixels(
               0, Bytes(img.constBits(), img.constBits() + img.sizeInBytes())))
         return {};
-      auto result = doc->exportMap(0);
-      return QByteArray(reinterpret_cast<const char *>(result.data()),
-                        result.size());
+      return AssetBytes::encode(doc->exportMap(0), gzip);
     };
     setWidget(editor);
   } else {

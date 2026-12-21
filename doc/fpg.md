@@ -4,7 +4,7 @@
 
 ## Usage and compatibility
 
-Open an archive from `samples/` or another uncompressed FPG. Select a
+Open an archive from `samples/` or another FPG (plain or gzip-compressed). Select a
 thumbnail to rename, export or remove the image. Raster imports use the first
 available code from 1 to 999. Removing an image updates the in-memory
 archive immediately. You can add images to an empty archive. Save a copy
@@ -192,6 +192,23 @@ file names and unselected sprites stay unchanged.
 **Apply** commits the entire selection as one undoable change. If any
 result exceeds 8192 pixels per side, 16,777,216 pixels per image or the
 64 MiB archive limit, the whole operation is rejected.
+
+## Gzip compression
+
+Use **File → Save with gzip** to switch compression on or off for FPG
+saves and MAP exports, including batch exports. The setting follows the
+opened file. A new archive starts uncompressed. The Canvas editor has a
+**gzip** checkbox for FPG files.
+
+The editor detects gzip by its header. As in Lazarus, a compressed file
+keeps its usual extension (`.fpg`, `.map`, `.fnt` or `.fnx`). You can also
+open files with an extra `.gz` suffix. The editor writes one gzip member
+at level 6 without embedding a file name or timestamp. The compressed bytes
+may differ across encoders. Compare the decompressed data for compatibility.
+
+The limit is 64 MiB both on disk and after decompression. Invalid checksums,
+truncated data, nested gzip, extra members and trailing bytes are rejected.
+Project tabs remember the compression mode when saving edits automatically.
 
 ## Palette editor
 

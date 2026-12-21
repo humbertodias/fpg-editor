@@ -2,7 +2,10 @@
 
 [Back to README](../README.md)
 
-Use **MAP → Open MAP** or **File → Open** to edit an uncompressed .map file.
+Use **MAP → Open MAP** or **File → Open** to edit a plain or gzip-compressed MAP.
+**File → Save with gzip** controls compression for standalone saves and
+MAP exports. In project MAP tabs use the **Save with gzip** checkbox.
+See [gzip compatibility](fpg.md#gzip-compression).
 The pixel editor opens immediately. **Apply** updates the in-memory image.
 **Cancel** discards the current drawing session. Back in the main window,
 adjust the name, code and control points, or edit the palette of an indexed MAP.
