@@ -1,44 +1,52 @@
 # FPG Editor Qt
 
-Migração progressiva do FPG Editor em Lazarus para C++17 e Qt Widgets.
-Desktop e WebAssembly compilam a mesma interface em src/main.cpp e o núcleo
-em src/fpg.cpp. A interface Canvas alternativa usa esse núcleo via web/api.cpp.
-O processamento dos arquivos é local. Licença GPL v3 em LICENSE.
+FPG Editor Qt is a progressive port of the Lazarus FPG Editor to C++17
+and Qt Widgets. Desktop and WebAssembly builds share the interface in
+`src/main.cpp` and the core in `src/fpg.cpp`. The alternative Canvas interface
+uses the same core through `web/api.cpp`. All file processing happens locally.
+See [LICENSE](LICENSE) for the GNU GPL v3 license.
 
 ## Desktop
 
-Com CMake, compilador C++ e Qt Widgets 6.5 ou superior, execute na raiz do projeto
+Install CMake, a C++17 compiler and Qt Widgets 6.5 or later. Run these
+commands from the repository root.
 
     cmake -S . -B build
     cmake --build build
     ctest --test-dir build --output-on-failure
     ./build/editor
 
-## Qt Widgets no navegador
+## Qt Widgets in the browser
 
-No Mac já configurado, com CMake e Ninja, execute
+On macOS, install CMake and Ninja and complete the toolchain setup below.
+Build and serve the editor from the repository root.
 
     ./scripts/build-qt-web.sh
     python3 -m http.server 8175 --bind 127.0.0.1 --directory build-qt-web
 
-Abra http://127.0.0.1:8175/editor.html. Para repetir o teste no Chrome,
-rode em outro terminal na raiz do projeto
+Open [the editor](http://127.0.0.1:8175/editor.html). To run the Chrome
+tests, open a second terminal at the repository root.
 
     build-tools/env/bin/python tests/browser.py
     build-tools/env/bin/python tests/features.py
     build-tools/env/bin/python tests/menus.py
 
-Os testes usam a janela de 1000 × 760 e o seletor de arquivos HTML do Qt.
-O primeiro exporta PNG, importa, salva, reabre, remove e compara os bytes com o original.
-O segundo cria um FPG de 32 bits, importa dois PNGs, edita o código e um ponto,
-reabre o arquivo e verifica a alternância dos quadros.
-Para publicar, use editor.html, editor.js, editor.wasm, qtloader.js, qtlogo.svg e a pasta bennu/ quando disponível.
-Sirva .wasm como application/wasm.
+The tests use a 1000 × 760 viewport and Qt’s HTML file picker.
+`browser.py` exports a PNG, imports it, saves and reopens the archive,
+removes the image and compares the resulting bytes with the original.
+`features.py` creates a 32-bit FPG, imports two PNGs, edits a code and a
+control point, reopens the archive and checks that the animation advances.
+`menus.py` checks palette edits, sorting and history.
 
-### Preparar um novo ambiente macOS
+To deploy the editor, publish `editor.html`, `editor.js`, `editor.wasm`,
+`qtloader.js`, `qtlogo.svg` and the `bennu/` directory when available.
+Serve WebAssembly files with the `application/wasm` MIME type.
 
-A instalação em build-tools é local e ignorada pelo Git. O Qt 6.12.1 do kit
-exige Emscripten 5.0.5. Para instalar em um clone novo, com Python e Git
+### Set up a new macOS environment
+
+Git ignores the local toolchain in `build-tools/`. The Qt 6.12.1 kit uses
+Emscripten 5.0.5. With Python and Git installed, run these commands in a
+fresh clone.
 
     mkdir -p build-tools
     cd build-tools
@@ -51,83 +59,89 @@ exige Emscripten 5.0.5. Para instalar em um clone novo, com Python e Git
     ./emsdk/emsdk activate 5.0.5
     cd ..
 
-## Uso e compatibilidade
+## Usage and compatibility
 
-Abra um arquivo de samples ou um FPG sem compressão. Selecione uma miniatura
-para renomear, exportar em PNG ou remover. Importar PNG acrescenta uma imagem
-com o primeiro código livre entre 1 e 999. Remover imagem atua imediatamente
-em memória, sem desfazer. Salve uma cópia antes de trocar de arquivo ou fechar.
-O arquivo pode ficar vazio e receber novas imagens.
+Open an archive from `samples/` or another uncompressed FPG. Select a
+thumbnail to rename, export or remove the image. PNG imports use the first
+available code from 1 to 999. Removing an image updates the in-memory
+archive immediately. You can add images to an empty archive. Save a copy
+before switching files or closing the editor.
 
-| Assinatura | Bits | Conversão na importação |
+| Signature | Bits | PNG import conversion |
 | --- | --- | --- |
-| f01 | 1 | Branco ou transparente pelo limiar de luminância 128, linhas alinhadas a bytes |
-| fpg | 8 | Cor RGB mais próxima na paleta existente, índice 0 transparente |
-| f16 | 16 | RGB565, zero transparente |
-| c16 | 16 | BGR565, magenta transparente |
-| f24 | 24 | BGR, preto transparente |
-| f32 | 32 | BGRA com canal alfa |
+| f01 | 1 | White or transparent at a luminance threshold of 128, with byte-aligned rows |
+| fpg | 8 | Nearest RGB color in the existing palette, with index 0 reserved for transparency |
+| f16 | 16 | RGB565 with transparent zero |
+| c16 | 16 | BGR565 with transparent magenta |
+| f24 | 24 | BGR with transparent black |
+| f32 | 32 | BGRA with an alpha channel |
 
-Abaixo de 32 bits, alfa inferior a 128 vira transparência. Nas variantes de
-16 e 24 bits, cores opacas iguais à chave transparente recebem um ajuste no verde.
-Nomes editados usam até 31 bytes Latin-1. Limites de 64 MiB por FPG, 999 imagens,
-8192 por dimensão e 16.777.216 pixels por imagem. As edições preservam os
-pontos de controle dos registros existentes e os metadados de código 1001.
-Os seis exemplos sintéticos são gerados com python3 tests/fixtures.py.
-Falta validar com arquivos reais de diferentes versões do Lazarus.
+At depths below 32 bits, pixels with alpha below 128 become transparent.
+For 16-bit and 24-bit formats, the editor adjusts the green channel of
+opaque pixels that match the transparency key.
 
-## Interface alternativa Canvas
+Edited names use up to 31 Latin-1 bytes. Each FPG supports up to 64 MiB
+and 999 images. Each image supports up to 8192 pixels per dimension and
+16,777,216 pixels in total. Edits preserve existing control points and
+metadata stored under code 1001.
 
-Com o Emscripten 7.0.5 ativo
+Run `python3 tests/fixtures.py` to regenerate the six synthetic examples.
+Compatibility with real archives from different Lazarus versions still
+needs verification.
+
+## Alternative Canvas interface
+
+With Emscripten 7.0.5 active, run the following commands.
 
     emcmake cmake -S . -B build-web -DWEB_CANVAS=ON
     cmake --build build-web
     python3 -m http.server 8174 --bind 127.0.0.1 --directory build-web
 
-Acesse http://127.0.0.1:8174 e clique em Ver exemplo.
+Open [the Canvas editor](http://127.0.0.1:8174) and click **Demo**.
 
-## Criação, propriedades e animação no Qt
+## Creating archives, editing properties and previewing animations in Qt
 
-- Escolha a profundidade ao lado de **Novo FPG**. Em 8 bits, a paleta inicial
-  tem um índice transparente, um cubo RGB de 216 cores e 39 tons de cinza.
-- **Importar PNGs** aceita vários arquivos de uma vez. A ordem segue o seletor
-  de arquivos. Cada importação bem-sucedida recebe o menor código livre.
-  Se uma imagem falhar, as demais permanecem no arquivo.
-- Selecione uma imagem e use **Aplicar código** para gravar um código único de 1 a 999.
-- **+ Ponto** acrescenta um ponto no centro. Selecione o índice (a partir de 0)
-  e clique na prévia para mover o ponto ativo, ou digite X e Y e pressione
-  **Aplicar X/Y**. As coordenadas vão de 0 a 65535. **Excluir** remove o ponto
-  selecionado e renumera os posteriores. Os marcadores não são exportados no PNG.
-- **Animar** percorre a lista em ciclo a 1–60 quadros por segundo. Selecione
-  duas ou mais imagens com Shift ou Ctrl/Cmd para limitar a sequência.
-  **Parar** volta à imagem atual. A sequência e a velocidade são apenas de prévia.
-- Use **Salvar FPG** antes de abrir outro arquivo. A interface Canvas alternativa
-  mantém as funcionalidades da etapa anterior.
+- Select the color depth next to **New FPG**. The initial 8-bit palette
+  contains one transparent entry, a 216-color RGB cube and 39 shades of gray.
+- **Import PNGs** accepts multiple files in the order returned by the file
+  picker. Each successful import receives the lowest available code.
+  If one import fails, the other images remain in the archive.
+- Select an image and use **Apply code** to assign a unique code from 1 to 999.
+- **+ Point** adds a control point at the center. Select its zero-based
+  index and click the preview to move it, or enter X and Y coordinates
+  from 0 to 65535 and click **Apply X/Y**. **Delete** removes the selected
+  point and renumbers subsequent points. PNG exports omit the markers.
+- **Animate** loops through the list at 1–60 frames per second. Select two
+  or more images with Shift or Ctrl/Cmd to limit the sequence. **Stop**
+  returns to the current image. The sequence and speed affect only the preview.
+- Use **Save** before opening another archive. The alternative Canvas
+  interface supports a smaller set of editing features.
 
-## Interface Qt e histórico
+## Qt interface and undo history
 
-Os ícones em icons/ são os bitmaps dos botões do formulário Lazarus
-src/editors/fpg/ufpgeditor/ufrmfpgeditor.lfm, incluídos no executável pelo Qt.
-A barra Arquivo reúne os comandos de arquivo e edição. A barra ao lado
-alterna miniaturas, lista e detalhes e permite importar, exportar, remover e animar.
-Clique com o botão direito na lista para acessar o menu de contexto.
+Qt embeds the button bitmaps in `icons/` from the original Lazarus form
+`src/editors/fpg/ufpgeditor/ufrmfpgeditor.lfm`. The first toolbar contains
+file and editing commands. The second switches between thumbnails, list
+and details and provides import, export, removal and animation controls.
+Right-click the image list to open the context menu.
 
-**Ordenar** reorganiza os registros do FPG por código, nome de arquivo interno
-ou nome da imagem, em ordem crescente ou decrescente. Os empates preservam a
-ordem anterior. Para novos PNGs o nome interno usa até oito caracteres e a extensão .png. O resultado afeta a animação e o FPG salvo, sem alterar códigos.
+**Sort** orders FPG records by code, internal filename or image name,
+in ascending or descending order. Ties retain their previous order.
+For imported PNGs, the internal filename uses up to eight characters plus
+the `.png` extension. Sorting changes the animation order and the saved
+archive while preserving image codes.
 
-Em FPG de 8 bits, use **Editar → Editar paleta** ou clique na paleta.
-Selecione a cor na grade ou pelo índice. Os canais RGB usam valores de 0 a 63,
-como no arquivo. Aplique para atualizar todas as imagens que usam os índices
-editados. O índice 0 continua transparente. Cancelar descarta as alterações.
+For an 8-bit FPG, choose **Edit → Edit palette** or click the palette.
+Select a color in the grid or by index. RGB channels range from 0 to 63,
+matching the file format. **Apply** updates all images that use the edited
+indices. Index 0 remains transparent. **Cancel** discards the changes.
 
-**Editar → Desfazer** e **Refazer** recuperam as edições confirmadas, inclusive
-ordenação, paleta, código, nome, pontos, remoção e importação em lote.
-O histórico é local à sessão do arquivo. Abrir ou criar outro FPG limpa o
-histórico. Uma nova edição após desfazer descarta a sequência de refazer.
-São mantidos até 50 estados, com descarte dos mais antigos ao registrar uma
-edição que ultrapasse 96 MiB de histórico. Alterações de visualização ficam fora
-do histórico.
+**Edit → Undo** and **Redo** cover sorting, palette edits, code and name
+changes, control points, image removal and batch imports. Opening or
+creating an FPG clears the history. Editing after undo clears the redo
+stack. The editor keeps up to 50 states and drops the oldest states when
+a new edit pushes history above 96 MiB. View changes stay outside the
+undo history.
 
 ## Languages
 

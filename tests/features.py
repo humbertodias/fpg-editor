@@ -72,5 +72,5 @@ with sync_playwright() as playwright:
         images.add(page.screenshot(clip={"x":620,"y":240,"width":40,"height":40}))
     assert len(images)==2,len(images)
     click(90,665)
-    print("OK criação, lote, código, ponto, animação")
+    print("OK archive creation, batch import, code, control point and animation")
     browser.close()

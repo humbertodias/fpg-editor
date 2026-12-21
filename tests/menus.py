@@ -42,7 +42,7 @@ with sync_playwright() as playwright:
     saved=download(225,47)
     expected=bytearray(original)
     expected[11]+=1
-    assert saved==expected, "a paleta alterou bytes inesperados"
+    assert saved==expected, "palette edit changed unexpected bytes"
     click(330,47)
     assert download(225,47)==original
     click(430,47)
@@ -64,5 +64,5 @@ with sync_playwright() as playwright:
     capture("details")
     click(635,47)
     capture("icons")
-    print("OK paleta, ordenação e histórico")
+    print("OK palette, sorting and history")
     browser.close()
