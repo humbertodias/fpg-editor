@@ -422,7 +422,9 @@ int main(int argc, char **argv) {
       CHECK(player &&
             player->processEnvironment().value("SDL_VIDEO_DRIVER") == "dummy");
       CHECK(player->processEnvironment().contains("FPG_PLAYER_FILE"));
-      CHECK(player->program().contains(debug ? "bgdi-debug" : "bgdi"));
+      CHECK(QFileInfo(player->program()).baseName() == "bgdi");
+      CHECK(player->arguments().contains("--embedded"));
+      CHECK(player->arguments().contains("--debug") == debug);
       if (debug) {
         auto stop = ide->findChild<QPushButton *>("Stop");
         CHECK(stop && stop->isEnabled());

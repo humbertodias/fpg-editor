@@ -1,4 +1,4 @@
-"""Exercise all three installed tools without relying on an installed SDK."""
+"""Exercise the installed compiler and unified interpreter without relying on an installed SDK."""
 from pathlib import Path
 import os
 import subprocess
@@ -29,11 +29,13 @@ with tempfile.TemporaryDirectory(prefix='Bennu test ') as work:
     source = Path(work) / 'main.prg'
     source.write_text('program test_run;\nimport "mod_say";\nbegin\n say(42);\nend\n')
     run('bgdc', '-g', '-o', 'program.dcb', 'main.prg')
-    assert '42' in run('bgdi', 'program.dcb').splitlines()
+    output = run('bgdi', 'program.dcb')
+    assert '42' in output.splitlines() and '@dbg' not in output
+    assert '42' in run('bgdi', 'program.dcb', '--debug').splitlines()
     source.write_text('program fault_demo;\nglobal int divisor;\nbegin\n divisor=0;\n divisor=42/divisor;\nend\n')
     run('bgdc', '-g', '-o', 'program.dcb', 'main.prg')
     lines = []
-    with subprocess.Popen([*prefix, tools / ('bgdi-debug' + suffix), 'program.dcb'],
+    with subprocess.Popen([*prefix, tools / ('bgdi' + suffix), '--debug', 'program.dcb'],
                           cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
         timeout = threading.Timer(45, proc.kill)
@@ -57,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix='Bennu test ') as work:
     # both the Windows named-pipe and POSIX poll implementations.
     source.write_text("program busy_loop;\nglobal int n;\nbegin\n loop\n n++;\n end\nend\n")
     run("bgdc", "-g", "-o", "loop.dcb", "main.prg")
-    with subprocess.Popen([*prefix, tools / ("bgdi-debug" + suffix), "loop.dcb"],
+    with subprocess.Popen([*prefix, tools / ("bgdi" + suffix), "--debug", "loop.dcb"],
                           cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
         timeout = threading.Timer(30, proc.kill)

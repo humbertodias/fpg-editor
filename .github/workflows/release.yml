@@ -183,17 +183,17 @@ jobs:
           python tests/player.py "$TOOLS"
           ext=""
           if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
-          python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
-          python tests/debug_pixels.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
-          python tests/debug_crowd.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
+          python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi$ext"
+          python tests/debug_pixels.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi$ext"
+          python tests/debug_crowd.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi$ext"
           frames=360
           soak_options=()
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             frames=5400
             if [[ "$RUNNER_OS" == macOS ]]; then soak_options+=(--leaks); fi
           fi
-          python tests/debug_soak.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext" --frames "$frames" "${soak_options[@]}"
-          python tests/debug_profiler.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
+          python tests/debug_soak.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi$ext" --frames "$frames" "${soak_options[@]}"
+          python tests/debug_profiler.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi$ext"
 
       - name: Check out replay examples
         if: runner.os == 'Linux'
@@ -207,7 +207,7 @@ jobs:
 
       - name: Verify deterministic replay across game frames
         if: runner.os == 'Linux'
-        run: python tests/debug_games.py package/bin/bennu/bgdc package/bin/bennu/bgdi-debug build-tools/replay-source/ports/shared/assets/demos build/check_checkpoints
+        run: python tests/debug_games.py package/bin/bennu/bgdc package/bin/bennu/bgdi build-tools/replay-source/ports/shared/assets/demos build/check_checkpoints
 
       - name: Package Windows
         if: runner.os == 'Windows'

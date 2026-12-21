@@ -15,21 +15,22 @@ commands from the repository root.
     ctest --test-dir build --output-on-failure
     ./build/div-ide
 
-To enable the embedded desktop player, build the matching tools from a
-BennuGD64 checkout and point CMake at them. On macOS, run the following
-commands. Substitute `linux` or `windows` for the Docker-based tool builds.
+The first desktop build automatically builds any missing BennuGD toolchain
+in `build-tools/bennu-<platform>`. Run `./build/div-ide samples/catch.prg`
+and use F9 for Game Preview or F5 for debugging. Later builds reuse the
+three executables. Removing any of them triggers a rebuild of the set.
 
-    bash scripts/build-bennu-desktop.sh ../BennuGD64 macos
-    cmake -S . -B build -DBENNUGD_TOOLS_DIR=build-tools/bennu-macos
-    cmake --build build
-    ctest --test-dir build --output-on-failure
-    ./build/div-ide samples/catch.prg
+Install Git, Bash and Python 3.9+ for automatic builds. macOS also needs
+Ninja and Xcode Command Line Tools. Linux and Windows use Docker with Linux
+containers. On Windows use Git Bash. The build uses the release revision
+of BennuGD64 from `build-tools/BennuGD64` or `../BennuGD64` if available.
+Otherwise it fetches the pinned commit from GitHub. The first build may
+also download dependencies. All patches apply to an isolated source copy.
 
-CMake automatically checks `build-tools/bennu-<platform>` when
-`BENNUGD_TOOLS_DIR` is unset. A packaged build also stages the tools next
-to the executable, including in the macOS app bundle before installation.
-The build modifies only an isolated copy of the runtime. The desktop release
-workflow packages the matching tools automatically.
+Pass `-DBENNUGD_TOOLS_DIR=/path/to/tools` to use a prebuilt set of
+`bgdc`, `bgdi` and `bgdi-debug`. To skip automatic downloads and compilation,
+use `-DBENNUGD_AUTO_BUILD=OFF`. A standalone interpreter may lack the
+Game Preview and debugger extensions. WebAssembly uses its own build below.
 
 ## Qt Widgets in the browser
 

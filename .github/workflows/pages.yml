@@ -50,11 +50,9 @@ jobs:
           ./emsdk/emsdk install 5.0.5
           ./emsdk/emsdk activate 5.0.5
 
-      - name: Build BennuGD64 and relink the debugger in its SDK
+      - name: Build BennuGD64 with the unified interpreter
         run: |
           bash build-tools/BennuGD64/scripts/build.sh wasm static
-          docker run --rm -v "$PWD/build-tools/BennuGD64:/src" -v "$PWD:/editor" \
-            bennugd64-wasm python3 /editor/debugger/build.py /src/build-wasm-package
           test -s "$BENNUGD_WEB_DIR/bgdc.wasm"
 
       - name: Build Qt WebAssembly
@@ -93,8 +91,8 @@ jobs:
           cp editor.html editor.js editor.wasm qtloader.js qtlogo.svg ../_site/
           cp editor.html ../_site/index.html
           cp -R bennu ../_site/
-          test -s ../_site/bennu/bgdi-debug.wasm
-          test -s ../_site/bennu/bgdi-debug.js
+          test -s ../_site/bennu/bgdi.wasm
+          test -s ../_site/bennu/bgdi.js
 
       - uses: actions/upload-pages-artifact@v4
         with:

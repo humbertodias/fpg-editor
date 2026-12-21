@@ -118,14 +118,8 @@ int main(int argc, char **argv) {
   page->undo();
   CHECK(page->toPlainText() == "begin sample_task(); end");
 
-  if (!tools.isEmpty())
-    CHECK(!QStandardPaths::findExecutable("bgdi-debug", {tools}).isEmpty());
-  if (!tools.isEmpty() ||
-      !QStandardPaths::findExecutable("bgdi-debug").isEmpty() ||
-      !QStandardPaths::findExecutable(
-           "bgdi-debug",
-           {app.applicationDirPath() + "/../build-tools/bennu-debug"})
-           .isEmpty()) {
+  if (!tools.isEmpty()) {
+    CHECK(!QStandardPaths::findExecutable("bgdi", {tools}).isEmpty());
     page->setPlainText(
         "program demo;\nimport \"mod_say\";\n"
         "function int twice(int points)\nbegin\n return points * 2;\nend\n"

@@ -39,7 +39,7 @@ async function start(){
     FS.writeFile('program.dcb',data.dcb);
     data=null;
     if (location.search !== '?debug') Module.canvas.focus();
-    Module.callMain(['program.dcb']);
+    Module.callMain(location.search === '?debug' ? ['--debug', 'program.dcb'] : ['program.dcb']);
     // This BennuGD64 build cancels Emscripten's loop when its last process
     // exits. noExitRuntime keeps the module alive without an onExit callback.
     const timer=setInterval(()=>{
@@ -65,7 +65,7 @@ var Module={
 </script>
 <script>
 const runtime=document.createElement('script');
-runtime.src=location.search==='?debug' ? 'bgdi-debug.js' : 'bgdi.js';
+runtime.src='bgdi.js';
 runtime.onerror=()=>fail(runtime.src+' unavailable');
 document.head.append(runtime);
 </script>

@@ -57,7 +57,7 @@ end
                        cwd=work, check=True, stdout=subprocess.DEVNULL, timeout=30)
         env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
         start = time.monotonic()
-        with subprocess.Popen([args.runtime.resolve(), "game.dcb"], cwd=work, env=env,
+        with subprocess.Popen([args.runtime.resolve(), "--debug", "game.dcb"], cwd=work, env=env,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             timer = threading.Timer(max(60, args.frames / 6), proc.kill)
             timer.start()

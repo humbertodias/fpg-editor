@@ -444,7 +444,7 @@ bool supportsPreview(const QString &binary) {
   QFile file(binary);
   if (!file.open(QIODevice::ReadOnly))
     return false;
-  const QByteArray key("FPG_PLAYER_FILE");
+  const QByteArray key("--embedded requires FPG_PLAYER_FILE");
   QByteArray chunk;
   while (!file.atEnd()) {
     auto next = file.read(256 * 1024);
@@ -606,16 +606,6 @@ void BennuPanel::launch(bool execute) {
   running = execute;
   pending.clear();
   auto binary = resolve(execute ? interpreter : compiler);
-  if (execute && debugging) {
-    binary = resolve("bgdi-debug");
-    if (binary == "bgdi-debug") {
-      auto fallback = QStandardPaths::findExecutable(
-          binary, {QCoreApplication::applicationDirPath() +
-                   "/../build-tools/bennu-debug"});
-      if (!fallback.isEmpty())
-        binary = fallback;
-    }
-  }
   const auto output = temp->filePath("program.dcb");
   QStringList args;
   if (!execute) {
@@ -627,11 +617,16 @@ void BennuPanel::launch(bool execute) {
     if (!source->path.isEmpty())
       args << "-i" << QFileInfo(source->path).absolutePath();
     args << "-o" << output << temp->filePath(source->filename);
-  } else
+  } else {
+    if (game)
+      args << "--embedded";
+    if (debugging)
+      args << "--debug";
     args << output;
+  }
   if (execute && game && !supportsPreview(binary)) {
     // An older absolute path can survive an upgrade in Tools preferences.
-    auto bundled = resolve(debugging ? "bgdi-debug" : "bgdi");
+    auto bundled = resolve("bgdi");
     if (binary == bundled || !supportsPreview(bundled)) {
       log(loc("Game preview requires the div-ide runtime. Check Tools.") + " " +
           binary);

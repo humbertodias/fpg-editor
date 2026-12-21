@@ -99,7 +99,7 @@ lacks preview support, the editor tries the bundled player and reports the
 choice in the console. A standalone installation of BennuGD may lack this
 feature. [Build the matching runtime](build.md#desktop) for local development. See the [project workspace](projects.md) for preview support and how to select the working directory. Unsaved new files use a temporary folder.
 Run trusted programs only. Desktop programs have your local permissions.
-CTest adds a real integration test when both tools are available at configure time.
+The default desktop build includes CTest integration tests for the player and debugger.
 
 For Qt WebAssembly, set `BENNUGD_WEB_DIR` to a BennuGD64 web-wasm32-static
 distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data and BUILD_INFO.txt.
