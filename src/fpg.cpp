@@ -162,6 +162,11 @@ static int nearest(const Bytes &colors, const uint8_t *p) {
   return best;
 }
 
+static void write32(Bytes &data, size_t pos, uint32_t value) {
+  for (int k = 0; k < 4; ++k)
+    data[pos + k] = value >> (8 * k);
+}
+
 bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
                      const Bytes &pixels, const std::string &sourceName) {
   if (!depth || entries.size() >= 999 || !w || !h || w > 8192 || h > 8192 ||
@@ -171,6 +176,20 @@ bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
   size_t length = 64 + pixelBytes(depth, w, h);
   if (length > maxBytes - raw.size())
     return false;
+  Bytes record(length);
+  write32(record, 4, length);
+  write32(record, 52, w);
+  write32(record, 56, h);
+  std::copy(text.begin(), text.end(), record.begin() + 8);
+  std::copy_n(sourceName.begin(), std::min<size_t>(12, sourceName.size()),
+              record.begin() + 40);
+  encode(record.data() + 64, w, h, pixels, {});
+  return insertRecord(std::move(record), 0);
+}
+
+bool Archive::insertRecord(Bytes record, uint32_t preferred) {
+  if (!depth || entries.size() >= 999 || record.size() > maxBytes - raw.size())
+    return false;
   bool used[1000] = {};
   size_t pos = depth == 8 ? 1352 : 8;
   for (auto s : entries) {
@@ -178,26 +197,46 @@ bool Archive::append(const std::string &text, uint32_t w, uint32_t h,
       used[s.code] = true;
     pos = s.pixels + pixelBytes(depth, s.width, s.height);
   }
-  unsigned code = 1;
+  unsigned code =
+      preferred && preferred <= 999 && !used[preferred] ? preferred : 1;
   while (used[code])
     ++code;
-  // Insert before any trailing application metadata (code 1001).
-  auto next = raw;
-  next.insert(next.begin() + pos, length, 0);
-  auto put = [&](int offset, uint32_t v) {
-    for (int i = 0; i < 4; ++i)
-      next[pos + offset + i] = v >> (8 * i);
-  };
-  put(0, code);
-  put(4, length);
-  put(52, w);
-  put(56, h);
-  std::copy(text.begin(), text.end(), next.begin() + pos + 8);
-  // The DOS filename field stores at most 12 bytes, including the extension.
-  std::copy_n(sourceName.begin(), std::min<size_t>(12, sourceName.size()),
-              next.begin() + pos + 40);
-  encode(next.data() + pos + 64, w, h, pixels, {});
+  write32(record, 0, code);
+  // Insert before trailing application metadata, keeping record order.
+  Bytes next;
+  next.reserve(raw.size() + record.size());
+  next.insert(next.end(), raw.begin(), raw.begin() + pos);
+  next.insert(next.end(), record.begin(), record.end());
+  next.insert(next.end(), raw.begin() + pos, raw.end());
   return open(std::move(next));
+}
+
+bool Archive::appendMap(const Bytes &data, const std::string &sourceName) {
+  Archive map;
+  if (!depth || entries.size() >= 999 || !map.openMap(data))
+    return false;
+  const auto s = map.entries.front();
+  const size_t headerSize = s.pixels - s.header;
+  size_t length = headerSize + pixelBytes(depth, s.width, s.height);
+  if (length > maxBytes - raw.size())
+    return false;
+  Bytes record(length);
+  std::copy_n(map.raw.begin() + s.header, headerSize, record.begin());
+  write32(record, 4, length);
+  std::copy_n(sourceName.begin(), std::min<size_t>(12, sourceName.size()),
+              record.begin() + 40);
+  // Avoid changing palette indices or padding for compatible MAPs.
+  if (magic() == map.magic() && (depth != 8 || rgb6() == map.rgb6()))
+    std::copy(map.raw.begin() + s.pixels, map.raw.end(),
+              record.begin() + headerSize);
+  else {
+    auto pixels = map.rgba(0);
+    if (depth == 1)
+      for (size_t n = 0; n < pixels.size(); n += 4)
+        std::fill_n(pixels.data() + n, 3, 255);
+    encode(record.data() + headerSize, s.width, s.height, pixels, {});
+  }
+  return insertRecord(std::move(record), s.code);
 }
 
 bool Archive::replacePixels(size_t i, const Bytes &pixels) {
@@ -249,11 +288,6 @@ void Archive::encode(uint8_t *dst, uint32_t w, uint32_t h, const Bytes &pixels,
         b[1] = 1;
     }
   }
-}
-
-static void write32(Bytes &data, size_t pos, uint32_t value) {
-  for (int k = 0; k < 4; ++k)
-    data[pos + k] = value >> (8 * k);
 }
 
 bool Archive::create(const std::string &magic) {

@@ -3,6 +3,7 @@
 #include "fpg.h"
 #include "history.h"
 #include "import.h"
+#include "imagetransfer.h"
 #include "language.h"
 #include "mapeditor.h"
 #include "palette.h"
@@ -19,7 +20,7 @@ class Editor : public QWidget {
   AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
-  QAction *mapEdit, *mapSave, *convertAction;
+  QAction *mapEdit, *mapSave, *convertAction, *batchExport, *copyImage, *pasteAction;
   inline static const QStringList formats{
       "32 bits", "24 bits", "16 bits Fenix", "16 bits CDIV", "8 bits", "1 bit"};
   inline static const QStringList signatures{"f32", "f24", "f16",
@@ -98,6 +99,10 @@ class Editor : public QWidget {
     dialog->open();
   }
   void saveMap() {
+    stop();
+    auto rows=selectedRows();
+    if(rows.size()>1)
+      return Images::exportSelection(this,&status,doc,rows,"map",Images::Code);
     int row = list.currentRow();
     auto data = doc.exportMap(row);
     if (data.empty()) {
@@ -155,6 +160,9 @@ class Editor : public QWidget {
   int viewMode = 1;
   Bytes batchStart;
   void syncActions() {
+    batchExport->setEnabled(list.count()>0);
+    copyImage->setEnabled(list.count()>0);
+    pasteAction->setEnabled(!standalone && !doc.data().empty());
     mapEdit->setEnabled(list.count() > 0);
     mapSave->setEnabled(list.count() > 0);
     group->setTitle(standalone ? loc("MAP editor")
@@ -256,7 +264,7 @@ class Editor : public QWidget {
     if (doc.data().empty())
       status.setText(loc("Open a 1, 8, 16, 24 or 32-bit FPG."));
     else if (list.count() == 0)
-      status.setText(filename + " • " + loc("No images. Import a PNG."));
+      status.setText(filename + " • " + loc("Import images"));
     else
       status.setText(filename + " • " + depthLabel());
   }
@@ -380,10 +388,26 @@ class Editor : public QWidget {
       connect(a, &QAction::triggered, this, [this, i] { changeView(i); });
     }
     visuals->addSeparator();
-    bind(images, visuals, "Add", "Import PNGs", &add);
+    bind(images, visuals, "Add", "Import images", &add);
     bind(images, visuals, "Export", "Export PNG", &png);
     bind(images, visuals, "Remove", "Remove image", &del);
     bind(images, visuals, "Animate", "Play or stop", &play);
+    images->addSeparator();
+    batchExport = images->addAction("Export selection");
+    connect(batchExport, &QAction::triggered, this, &Editor::exportDialog);
+    copyImage = images->addAction("Copy image");
+    pasteAction = images->addAction("Paste image");
+    copyImage->setShortcuts(QKeySequence::Copy);
+    pasteAction->setShortcuts(QKeySequence::Paste);
+    for (auto action : {copyImage, pasteAction}) {
+      action->setShortcutContext(Qt::WidgetShortcut);
+      list.addAction(action);
+    }
+    connect(copyImage, &QAction::triggered, this, [this] {
+      stop();
+      Images::copy(&status, current);
+    });
+    connect(pasteAction, &QAction::triggered, this, &Editor::pasteImage);
     paletteAction = edit->addAction("Edit palette…");
     connect(paletteAction, &QAction::triggered, this, &Editor::editPalette);
     paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
@@ -442,7 +466,7 @@ class Editor : public QWidget {
   QLineEdit name;
   QString filename;
   QPushButton save{"Save FPG"}, png{"Export PNG"}, apply{"Rename"},
-      browse{"Open FPG"}, add{"Import PNGs"}, del{"Remove image"};
+      browse{"Open FPG"}, add{"Import images"}, del{"Remove image"};
   QImage current;
   int imported = 0, failed = 0;
   QComboBox format;
@@ -452,24 +476,92 @@ class Editor : public QWidget {
   QTimer timer;
   QList<int> frames;
   int frame = 0;
-  bool importOne(QString path, QByteArray bytes) {
-    QBuffer input(&bytes);
-    input.open(QIODevice::ReadOnly);
-    QImageReader reader(&input, "PNG");
-    auto size = reader.size();
-    if (size.isEmpty() || size.width() > 8192 || size.height() > 8192 ||
-        size.width() * size.height() > 16777216)
-      return false;
-    auto img = reader.read().convertToFormat(QImage::Format_RGBA8888);
-    auto title = QFileInfo(path).completeBaseName().trimmed().left(31);
-    if (title.isEmpty())
-      title = loc("Image");
-    return !img.isNull() &&
-           doc.append(
-               title.toLatin1().toStdString(), img.width(), img.height(),
-               Bytes(img.constBits(), img.constBits() + img.sizeInBytes()),
-               title.left(8).toLatin1().toStdString() + ".png");
+  QList<int> selectedRows() const {
+    QList<int> rows;
+    for (int i = 0; i < list.count(); ++i)
+      if (list.item(i)->isSelected())
+        rows.append(i);
+    if (rows.isEmpty() && list.currentRow() >= 0)
+      rows.append(list.currentRow());
+    return rows;
   }
+
+  void exportDialog() {
+    stop();
+    auto rows = selectedRows();
+    if (rows.isEmpty())
+      return;
+    auto dialog = new QDialog(this);
+    dialog->setWindowTitle(loc("Export selection"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto form = new QFormLayout(dialog);
+    auto type = new QComboBox;
+    for (QString extension : {"png", "bmp", "map", "cpt"})
+      type->addItem(extension == "cpt" ? loc("Control points") + " (.cpt)"
+                                       : extension.toUpper(),
+                    extension);
+    auto naming = new QComboBox;
+    naming->addItems({loc("Code"), loc("Image name"),
+                      loc("Code") + " (" + loc("Image name") + ")",
+                      loc("File name"),
+                      loc("Code") + " (" + loc("File name") + ")"});
+    form->addRow(loc("Images") + " (" + QString::number(rows.size()) + ")",
+                 type);
+    form->addRow(loc("File name"), naming);
+    auto hint = new QLabel;
+    hint->setWordWrap(true);
+    hint->setMinimumWidth(300);
+    form->addRow(hint);
+    auto update = [=] {
+      auto format = type->currentData().toString();
+      naming->setEnabled(format != "cpt");
+      QStringList notes;
+      if (format == "bmp")
+        notes << loc("BMP does not preserve transparency.");
+      if (format == "cpt")
+        notes << loc("Images without points are skipped.");
+      if (rows.size() > 1) {
+#ifdef Q_OS_WASM
+        notes << loc("Downloads as sprites.zip.");
+#else
+        notes << loc("Existing files will be skipped.");
+#endif
+      }
+      hint->setText(notes.join(" "));
+    };
+    connect(type, &QComboBox::currentIndexChanged, dialog, update);
+    update();
+    auto buttons = new QDialogButtonBox;
+    buttons->addButton(loc("Export selection"), QDialogButtonBox::AcceptRole);
+    buttons->addButton(loc("Cancel"), QDialogButtonBox::RejectRole);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, dialog,
+            [this, dialog, rows, type, naming] {
+              auto format = type->currentData().toString();
+              int choice = naming->currentIndex();
+              dialog->accept();
+              Images::exportSelection(this, &status, doc, rows, format, choice);
+            });
+    dialog->open();
+  }
+
+  void pasteImage() {
+    stop();
+    setEnabled(false);
+    Images::paste(this, [this](QImage img) {
+      setEnabled(true);
+      if (img.isNull())
+        return status.setText(
+            loc("No clipboard image. Check clipboard access."));
+      auto before = doc.data();
+      if (!Images::append(doc, "Clipboard.png", img))
+        return status.setText(loc("Image import failed."));
+      remember(std::move(before));
+      refresh(int(doc.sprites().size()) - 1);
+    });
+  }
+
   void stop() {
     timer.stop();
     play.setText(loc("Animate"));
@@ -647,7 +739,7 @@ class Editor : public QWidget {
       name.clear();
       preview.clear();
       current = QImage();
-      status.setText(filename + " • " + loc("No images. Import a PNG."));
+      status.setText(filename + " • " + loc("Import images"));
     }
     for (auto b : {&png, &apply, &del})
       b->setEnabled(any);
@@ -804,7 +896,7 @@ public:
       chooseImages(
           this,
           [this](const QString &path, const QByteArray &bytes) {
-            if (importOne(path, bytes))
+            if (Images::append(doc, path, bytes))
               ++imported;
             else
               ++failed;
@@ -859,15 +951,8 @@ public:
           "edited-" + filename, this);
     });
     connect(&png, &QPushButton::clicked, this, [this] {
-      QBuffer buf;
-      buf.open(QIODevice::WriteOnly);
-      if (current.save(&buf, "PNG"))
-        QFileDialog::saveFileContent(
-            buf.data(),
-            QString::number(doc.sprites()[list.currentRow()].code) + ".png",
-            this);
-      else
-        status.setText(loc("PNG export failed."));
+      stop();
+      Images::exportSelection(this,&status,doc,selectedRows(),"png",Images::Code);
     });
     for (auto button : {&create, &apply, &add, &del, &codeButton, &plus, &minus,
                         &updatePoint}) {

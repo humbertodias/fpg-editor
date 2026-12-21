@@ -26,6 +26,7 @@ public:
   bool setPoints(size_t i, const std::vector<Point> &points);
   bool open(Bytes data);
   bool openMap(const Bytes &data);
+  bool appendMap(const Bytes &data, const std::string &sourceName);
   Bytes exportMap(size_t index) const;
   bool replacePixels(size_t index, const Bytes &pixels);
   const Bytes &data() const { return raw; }
@@ -44,6 +45,7 @@ public:
               const Bytes &pixels, const std::string &sourceName = {});
 
 private:
+  bool insertRecord(Bytes record, uint32_t preferred);
   Bytes decode(const Sprite &s) const;
   void encode(uint8_t *dst, uint32_t w, uint32_t h, const Bytes &pixels,
               const Bytes &original) const;

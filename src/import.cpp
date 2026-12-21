@@ -7,29 +7,32 @@ static ImportHandler acceptFile;
 static std::function<void()> complete;
 static unsigned generation;
 
-extern "C" EMSCRIPTEN_KEEPALIVE void receivePng(unsigned id, const char *name,
+extern "C" EMSCRIPTEN_KEEPALIVE void receiveImage(unsigned id, const char *name,
                                                 const char *data, int length) {
-  if (id != generation)
+  if (id != generation || !acceptFile)
     return;
   if (!name) {
-    complete();
+    acceptFile = {};
+    auto done = std::move(complete);
+    if (done) done();
     return;
   }
   acceptFile(QString::fromUtf8(name), QByteArray::fromRawData(data, length));
 }
 
 // QFileDialog::getOpenFileContent only returns one file. Read in picker order.
-EM_JS(void, choosePngs, (unsigned id), {
+EM_JS(void, chooseImageFiles, (unsigned id), {
   const picker = document.createElement('input');
   picker.type = 'file';
   picker.multiple = true;
-  picker.accept = 'image/png';
-  picker.oncancel = function(){_receivePng(id,0,0,0);};
+  picker.accept = '.png,.bmp,.jpg,.jpeg,.gif,.ico,.map';
+  picker.oncancel = function(){_receiveImage(id,0,0,0);};
   picker.onchange = async function() {
     try {
       for (const file of picker.files) {
         const encoded = new TextEncoder().encode(file.name);
         const name = _malloc(encoded.length + 1);
+        if (!name) break;
         HEAPU8.set(encoded, name);
         HEAPU8[name + encoded.length] = 0;
         let ptr = 0;
@@ -38,17 +41,18 @@ EM_JS(void, choosePngs, (unsigned id), {
             throw Error();
           const bytes = new Uint8Array(await file.arrayBuffer());
           ptr = _malloc(bytes.length);
+          if (!ptr) throw Error();
           HEAPU8.set(bytes, ptr);
-          _receivePng(id, name, ptr, bytes.length);
+          _receiveImage(id, name, ptr, bytes.length);
         } catch (e) {
-          _receivePng(id, name, 0, 0);
+          _receiveImage(id, name, 0, 0);
         } finally {
           _free(ptr);
           _free(name);
         }
       }
     } finally {
-      _receivePng(id, 0, 0, 0);
+      _receiveImage(id, 0, 0, 0);
     }
   };
   picker.click();
@@ -58,13 +62,15 @@ EM_JS(void, choosePngs, (unsigned id), {
 void chooseImages(QWidget *owner, ImportHandler receive,
                   std::function<void()> finish) {
 #ifdef Q_OS_WASM
-  Q_UNUSED(owner);
-  acceptFile = std::move(receive);
-  complete = std::move(finish);
-  choosePngs(++generation);
+  QPointer<QWidget> guard(owner);
+  acceptFile = [guard, receive](const QString &name, const QByteArray &data) {
+    if (guard) receive(name,data);
+  };
+  complete = [guard, finish] { if (guard) finish(); };
+  chooseImageFiles(++generation);
 #else
   auto dialog = new QFileDialog(owner, loc("Import images"), QString(),
-                                "PNG (*.png *.PNG)");
+                                loc("Images") + " (*.png *.PNG *.bmp *.BMP *.jpg *.JPG *.jpeg *.JPEG *.gif *.GIF *.ico *.ICO *.map *.MAP)");
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setFileMode(QFileDialog::ExistingFiles);
   QObject::connect(dialog, &QDialog::finished, owner, [=](int result) {

@@ -5,12 +5,12 @@
 ## Usage and compatibility
 
 Open an archive from `samples/` or another uncompressed FPG. Select a
-thumbnail to rename, export or remove the image. PNG imports use the first
+thumbnail to rename, export or remove the image. Raster imports use the first
 available code from 1 to 999. Removing an image updates the in-memory
 archive immediately. You can add images to an empty archive. Save a copy
 before switching files or closing the editor.
 
-| Signature | Bits | PNG import conversion |
+| Signature | Bits | Raster import conversion |
 | --- | --- | --- |
 | f01 | 1 | White or transparent at a luminance threshold of 128, with byte-aligned rows |
 | fpg | 8 | Nearest RGB color in the existing palette, with index 0 reserved for transparency |
@@ -46,7 +46,7 @@ the converted bytes. Save a separate copy to keep both versions.
 
 - Only 32-bit FPGs store partial alpha. Other targets use an alpha cutoff
   of 128. A 1-bit conversion makes all visible pixels white, preserving the
-  silhouette of dark sprites. This differs from the PNG import threshold.
+  silhouette of dark sprites. This differs from the raster import threshold.
 - Indexed conversion reserves index 0 for transparency. Up to 255 distinct
   visible RGB colors at six bits per channel fit in the generated palette.
   Larger sets use the default palette and nearest-color matching.
@@ -83,9 +83,25 @@ With the WebAssembly build served at port 8175, run
 
 - Select the color depth next to **New FPG**. The initial 8-bit palette
   contains one transparent entry, a 216-color RGB cube and 39 shades of gray.
-- **Import PNGs** accepts multiple files in the order returned by the file
-  picker. Each successful import receives the lowest available code.
-  If one import fails, the other images remain in the archive.
+- **Import images** accepts PNG, BMP, JPEG, GIF, ICO and MAP in one selection.
+  Only the first frame or icon is used. MAP imports retain names, control
+  points and available codes in the range 1–999. A conflicting code is
+  replaced with the first free code. Pixels use the destination format
+  and palette. Invalid files do not discard successful imports. Undo
+  reverses the whole batch.
+- **Images → Export selection** saves PNG, BMP (without alpha), MAP or
+  Lazarus control points. Select multiple rows with Shift or Ctrl.
+  Choose a code, image name, internal file name or code and name together.
+  Duplicate names get numeric suffixes. Control points always use
+  `<code>.cpt` with a `CTRL-PTS` header, a point count and one `x y`
+  pair per line. Images without points are skipped.
+- On desktop, batch export writes to a folder and counts existing files
+  as failures without overwriting them. In the browser it downloads
+  `sprites.zip` (up to 256 MiB of encoded files before compression).
+- **Images → Copy image** copies the current pixels without overlays.
+  **Paste image** adds a sprite to the FPG. Standard copy and paste
+  shortcuts apply when the list has focus. Browser clipboard access
+  requires HTTPS or localhost and browser permission.
 - Select an image and use **Apply code** to assign a unique code from 1 to 999.
 - **+ Point** adds a control point at the center. Select its zero-based
   index and click the preview to move it, or enter X and Y coordinates
@@ -107,8 +123,8 @@ Right-click the image list to open the context menu.
 
 **Sort** orders FPG records by code, internal filename or image name,
 in ascending or descending order. Ties retain their previous order.
-For imported PNGs, the internal filename uses up to eight characters plus
-the `.png` extension. Sorting changes the animation order and the saved
+For imported images, the internal filename uses up to eight characters plus
+a three-character extension. Sorting changes the animation order and the saved
 archive while preserving image codes.
 
 For an 8-bit FPG, choose **Edit → Edit palette** or click the palette.
