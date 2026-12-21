@@ -127,6 +127,31 @@ For imported images, the internal filename uses up to eight characters plus
 a three-character extension. Sorting changes the animation order and the saved
 archive while preserving image codes.
 
+## Image transformations
+
+Select one or more sprites and choose **Images → Transform images** or use
+the image list context menu. A standalone MAP uses the same dialog.
+
+- **Resize** sets the target width and height in pixels. For one sprite,
+  **Keep aspect ratio** links the dimensions. A batch uses one target size.
+- **Rotate** uses clockwise degrees around the image center. Use negative
+  angles for counterclockwise rotation. The canvas expands to fit, with
+  transparent corners.
+- **Mirror horizontally** swaps left and right. **Mirror vertically** swaps
+  top and bottom.
+- **Crop** uses a zero-based top-left X and Y plus width and height. The
+  rectangle must fit every selected sprite.
+
+Nearest-neighbor sampling keeps the original pixel format and palette
+indices. Control points follow pixel centers. Points excluded by a crop
+become undefined (32767, 32767) to keep subsequent point numbers stable.
+Existing undefined and out-of-bounds points are preserved. Names, codes,
+file names and unselected sprites stay unchanged.
+
+**Apply** commits the entire selection as one undoable change. If any
+result exceeds 8192 pixels per side, 16,777,216 pixels per image or the
+64 MiB archive limit, the whole operation is rejected.
+
 ## Palette editor
 
 For an 8-bit FPG, choose **Edit → Edit palette** or click the palette.
@@ -153,7 +178,7 @@ indices. Index 0 remains transparent. **Cancel** discards the changes.
 
 ## History
 
-**Edit → Undo** and **Redo** cover depth conversion, sorting, palette edits, code and name
+**Edit → Undo** and **Redo** cover transformations, depth conversion, sorting, palette edits, code and name
 changes, control points, image removal and batch imports. Opening or
 creating an FPG clears the history. Editing after undo clears the redo
 stack. The editor keeps up to 50 states and drops the oldest states when

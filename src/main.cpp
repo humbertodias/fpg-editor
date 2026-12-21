@@ -7,6 +7,7 @@
 #include "language.h"
 #include "mapeditor.h"
 #include "palette.h"
+#include "transformdialog.h"
 #include "prgeditor.h"
 #include <QtWidgets>
 #include <numeric>
@@ -20,6 +21,7 @@ class Editor : public QWidget {
   AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
+  QAction *transformAction;
   QAction *mapEdit, *mapSave, *convertAction, *batchExport, *copyImage, *pasteAction;
   inline static const QStringList formats{
       "32 bits", "24 bits", "16 bits Fenix", "16 bits CDIV", "8 bits", "1 bit"};
@@ -160,6 +162,7 @@ class Editor : public QWidget {
   int viewMode = 1;
   Bytes batchStart;
   void syncActions() {
+    transformAction->setEnabled(list.count() > 0);
     batchExport->setEnabled(list.count()>0);
     copyImage->setEnabled(list.count()>0);
     pasteAction->setEnabled(!standalone && !doc.data().empty());
@@ -408,6 +411,8 @@ class Editor : public QWidget {
       Images::copy(&status, current);
     });
     connect(pasteAction, &QAction::triggered, this, &Editor::pasteImage);
+    transformAction = images->addAction("Transform images");
+    connect(transformAction, &QAction::triggered, this, &Editor::transformImages);
     paletteAction = edit->addAction("Edit palette…");
     connect(paletteAction, &QAction::triggered, this, &Editor::editPalette);
     paletteAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
@@ -484,6 +489,28 @@ class Editor : public QWidget {
     if (rows.isEmpty() && list.currentRow() >= 0)
       rows.append(list.currentRow());
     return rows;
+  }
+
+  void transformImages() {
+    stop();
+    const auto rows = selectedRows();
+    if (rows.isEmpty())
+      return;
+    int row = rows.contains(list.currentRow()) ? list.currentRow() : rows.first();
+    auto dialog = new TransformDialog(doc.sprites()[row], rows.size(), this);
+    dialog->apply = [this, rows, row](Transform operation) {
+      auto before = doc.data();
+      if (!doc.transform(std::vector<size_t>(rows.begin(), rows.end()), operation))
+        return false;
+      if (before != doc.data()) {
+        remember(std::move(before));
+        refresh(row);
+        for (int i : rows)
+          list.item(i)->setSelected(true);
+      }
+      return true;
+    };
+    dialog->open();
   }
 
   void exportDialog() {

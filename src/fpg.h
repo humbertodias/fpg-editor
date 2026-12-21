@@ -12,6 +12,11 @@ struct Sprite {
 struct Point {
   uint16_t x, y;
 };
+struct Transform {
+  enum Kind { Resize, Rotate, MirrorX, MirrorY, Crop } kind;
+  int width = 0, height = 0, x = 0, y = 0, degrees = 90;
+};
+
 class Archive {
 public:
   static constexpr size_t maxBytes = 64 * 1024 * 1024;
@@ -20,6 +25,7 @@ public:
     return raw.empty() ? std::string()
                        : std::string(raw.begin(), raw.begin() + 3);
   }
+  bool transform(std::vector<size_t> rows, const Transform &operation);
   bool convert(const std::string &target);
   bool setCode(size_t i, uint32_t value);
   std::vector<Point> points(size_t i) const;

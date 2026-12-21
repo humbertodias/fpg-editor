@@ -1,6 +1,8 @@
 #include "fpg.h"
 #include <algorithm>
 #include <cstring>
+#include <cmath>
+#include <utility>
 
 static size_t pixelBytes(int bits, size_t width, size_t height) {
   return ((width * bits + 7) / 8) * height;
@@ -165,6 +167,151 @@ static int nearest(const Bytes &colors, const uint8_t *p) {
 static void write32(Bytes &data, size_t pos, uint32_t value) {
   for (int k = 0; k < 4; ++k)
     data[pos + k] = value >> (8 * k);
+}
+
+namespace {
+struct Geometry {
+  int w, h;
+  double c = 1, s = 0;
+  bool plan(const Sprite &src, const Transform &t) {
+    w = src.width;
+    h = src.height;
+    switch (t.kind) {
+    case Transform::Resize:
+    case Transform::Crop:
+      if (t.kind == Transform::Crop &&
+          (t.x < 0 || t.y < 0 || t.x > w || t.y > h || t.width > w - t.x ||
+           t.height > h - t.y))
+        return false;
+      w = t.width;
+      h = t.height;
+      break;
+    case Transform::Rotate: {
+      int angle = (t.degrees % 360 + 360) % 360;
+      if (angle % 90 == 0) {
+        constexpr int cosines[] = {1, 0, -1, 0};
+        c = cosines[angle / 90];
+        s = cosines[(angle / 90 + 3) % 4];
+      } else {
+        double radians = angle * std::acos(-1.0) / 180;
+        c = std::cos(radians);
+        s = std::sin(radians);
+      }
+      w = std::ceil(std::abs(c) * src.width + std::abs(s) * src.height);
+      h = std::ceil(std::abs(s) * src.width + std::abs(c) * src.height);
+      break;
+    }
+    case Transform::MirrorX:
+    case Transform::MirrorY:
+      break;
+    default:
+      return false;
+    }
+    return w > 0 && h > 0 && w <= 8192 && h <= 8192 && w * h <= 16777216;
+  }
+  // Both directions use pixel centers. Inverse sampling avoids holes.
+  std::pair<int, int> map(int x, int y, const Sprite &src, const Transform &t,
+                          bool inverse) const {
+    int a = src.width, b = src.height, u = w, v = h;
+    if (inverse) {
+      std::swap(a, u);
+      std::swap(b, v);
+    }
+    switch (t.kind) {
+    case Transform::Resize:
+      return {(2 * x + 1) * u / (2 * a), (2 * y + 1) * v / (2 * b)};
+    case Transform::Crop:
+      return {x + (inverse ? t.x : -t.x), y + (inverse ? t.y : -t.y)};
+    case Transform::MirrorX:
+      return {a - 1 - x, y};
+    case Transform::MirrorY:
+      return {x, b - 1 - y};
+    case Transform::Rotate: {
+      double dx = x + .5 - a * .5, dy = y + .5 - b * .5,
+             sine = inverse ? -s : s;
+      return {int(std::floor(c * dx - sine * dy + u * .5)),
+              int(std::floor(sine * dx + c * dy + v * .5))};
+    }
+    }
+    return {x, y};
+  }
+};
+} // namespace
+
+bool Archive::transform(std::vector<size_t> rows, const Transform &t) {
+  if (rows.empty())
+    return false;
+  std::sort(rows.begin(), rows.end());
+  rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+  if (rows.back() >= entries.size())
+    return false;
+  std::vector<Geometry> plans(rows.size());
+  int64_t total = raw.size();
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const auto &src = entries[rows[i]];
+    auto &g = plans[i];
+    if (!g.plan(src, t))
+      return false;
+    total -= pixelBytes(depth, src.width, src.height);
+    total += pixelBytes(depth, g.w, g.h);
+  }
+  if (total > int64_t(maxBytes))
+    return false;
+  Bytes out;
+  out.reserve(total);
+  size_t cursor = 0;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const auto &src = entries[rows[i]];
+    const auto &g = plans[i];
+    if ((t.kind == Transform::Rotate && t.degrees % 360 == 0) ||
+        ((t.kind == Transform::Resize || t.kind == Transform::Crop) &&
+         g.w == int(src.width) && g.h == int(src.height)))
+      continue; // Keep the original padding and length on unchanged records.
+    const size_t header = out.size() + src.header - cursor;
+    out.insert(out.end(), raw.begin() + cursor, raw.begin() + src.pixels);
+    cursor = src.pixels + pixelBytes(depth, src.width, src.height);
+    const auto start = out.size();
+    out.resize(start + pixelBytes(depth, g.w, g.h));
+    if (g.w != int(src.width) || g.h != int(src.height)) {
+      write32(out, header + 4, out.size() - header);
+      write32(out, header + 52, g.w);
+      write32(out, header + 56, g.h);
+    }
+    size_t pos = header + 64;
+    for (auto p : points(rows[i])) {
+      // Preserve existing undefined points and external anchors.
+      if (p.x < src.width && p.y < src.height) {
+        auto [x, y] = g.map(p.x, p.y, src, t, false);
+        if (x < 0 || y < 0 || x >= g.w || y >= g.h)
+          x = y = 32767;
+        write32(out, pos, uint32_t(x) | (uint32_t(y) << 16));
+      }
+      pos += 4;
+    }
+    const auto input = raw.data() + src.pixels;
+    auto output = out.data() + start;
+    for (int y = 0; y < g.h; ++y)
+      for (int x = 0; x < g.w; ++x) {
+        auto [u, v] = g.map(x, y, src, t, true);
+        if (u < 0 || v < 0 || u >= int(src.width) || v >= int(src.height)) {
+          if (cdiv) {
+            output[2 * (y * g.w + x)] = 0x1f;
+            output[2 * (y * g.w + x) + 1] = 0xf8;
+          }
+          continue;
+        }
+        if (depth == 1) {
+          if (input[v * ((src.width + 7) / 8) + u / 8] & (128 >> (u % 8)))
+            output[y * ((g.w + 7) / 8) + x / 8] |= 128 >> (x % 8);
+        } else {
+          auto bytes = depth / 8;
+          std::memcpy(output + (y * g.w + x) * bytes,
+                      input + (v * src.width + u) * bytes, bytes);
+        }
+      }
+  }
+  out.insert(out.end(), raw.begin() + cursor, raw.end());
+  return open(std::move(out));
 }
 
 bool Archive::append(const std::string &text, uint32_t w, uint32_t h,

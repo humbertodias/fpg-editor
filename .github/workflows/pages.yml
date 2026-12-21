@@ -71,6 +71,7 @@ jobs:
           build-tools/env/bin/python tests/convert_web.py
           build-tools/env/bin/python tests/transfers_web.py
           build-tools/env/bin/python tests/palette_web.py
+          build-tools/env/bin/python tests/transform_web.py
           build-tools/env/bin/python tests/vm.py
           build-tools/env/bin/python tests/debug_fault.py
           build-tools/env/bin/python tests/web_profiler.py
