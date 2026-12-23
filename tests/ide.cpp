@@ -422,7 +422,7 @@ int main(int argc, char **argv) {
       CHECK(player &&
             player->processEnvironment().value("SDL_VIDEO_DRIVER") == "dummy");
       CHECK(player->processEnvironment().contains("FPG_PLAYER_FILE"));
-      CHECK(QFileInfo(player->program()).baseName() == (debug ? "bgdi-dap" : "bgdi"));
+      CHECK(QFileInfo(player->program()).baseName() == (debug ? "bgdi-dap" : "bgdi-debug"));
       CHECK(player->arguments().contains("--embedded") == !debug);
       CHECK(!player->arguments().contains("--debug"));
       if (debug) {

@@ -36,7 +36,7 @@ end
         with mmap.mmap(file.fileno(), 0) as data:
             env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_VIDEO_DRIVER="dummy",
                        SDL_AUDIO_DRIVER="dummy", FPG_PLAYER_FILE=str(path))
-            player = subprocess.Popen([tools / ("bgdi" + suffix), "--embedded", "main.dcb"], cwd=folder, env=env)
+            player = subprocess.Popen([tools / ("bgdi-debug" + suffix), "--embedded", "main.dcb"], cwd=folder, env=env)
             try:
                 for _ in range(500):
                     if data[0]:

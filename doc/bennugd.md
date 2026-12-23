@@ -92,10 +92,12 @@ Run compiles the selected main program or the active standalone source. **Save D
 successful build. **Stop** interrupts compilation or execution. Double-click
 a diagnostic to visit its line in an open tab.
 
-Desktop packages include `bgdc`, `bgdi` and `bgdi-dap`. Run uses
-`bgdi --embedded`. Debug compiles with `bgdc -g` and launches the DCB through
-`bgdi-dap`. Both modes share the Game Preview buffer. Debug looks for the
-adapter next to the interpreter first, then in the bundled tools and PATH.
+Desktop packages include `bgdc`, `bgdi`, `bgdi-debug` and `bgdi-dap`. `bgdi`
+runs games without the IDE integrations, so Run uses `bgdi-debug --embedded`.
+Debug compiles with `bgdc -g` and launches the DCB through `bgdi-dap`, which
+starts `bgdi-debug`. Both modes share the Game Preview buffer. The editor looks
+for `bgdi-debug` and the adapter next to the selected interpreter first, then
+in the bundled tools and PATH.
 The editor prefers its bundled tools. Use **Tools** to override the compiler
 or interpreter with an absolute path. If the selected interpreter
 lacks preview support, the editor tries the bundled player and reports the
@@ -105,7 +107,8 @@ Run trusted programs only. Desktop programs have your local permissions.
 The default desktop build includes CTest integration tests for the player and debugger.
 
 For Qt WebAssembly, set `BENNUGD_WEB_DIR` to a BennuGD64 web-wasm32-static
-distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data and BUILD_INFO.txt.
+distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data, bgdi-debug.js,
+bgdi-debug.wasm, bgdi-debug.data and BUILD_INFO.txt.
 The default is `../BennuGD64/dist/web-wasm32-static`. Without bgdc.wasm
 the build keeps the source editor and omits the execution controls.
 Run `scripts/build-qt-web.sh` with npm installed. It installs the locked

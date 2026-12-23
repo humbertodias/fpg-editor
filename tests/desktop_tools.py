@@ -72,11 +72,11 @@ with tempfile.TemporaryDirectory(prefix='Bennu test ') as work:
     print('Installed DAP adapter and entry stop passed')
     output = run('bgdi', 'program.dcb')
     assert '42' in output.splitlines() and '@dbg' not in output
-    assert '42' in run('bgdi', 'program.dcb', '--debug').splitlines()
+    assert '42' in run('bgdi-debug', 'program.dcb', '--debug').splitlines()
     source.write_text('program fault_demo;\nglobal int divisor;\nbegin\n divisor=0;\n divisor=42/divisor;\nend\n')
     run('bgdc', '-g', '-o', 'program.dcb', 'main.prg')
     lines = []
-    with subprocess.Popen([*prefix, tools / ('bgdi' + suffix), '--debug', 'program.dcb'],
+    with subprocess.Popen([*prefix, tools / ('bgdi-debug' + suffix), '--debug', 'program.dcb'],
                           cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors='replace') as proc:
         timeout = threading.Timer(45, proc.kill)
@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix='Bennu test ') as work:
     # both the Windows named-pipe and POSIX poll implementations.
     source.write_text("program busy_loop;\nglobal int n;\nbegin\n loop\n n++;\n end\nend\n")
     run("bgdc", "-g", "-o", "loop.dcb", "main.prg")
-    with subprocess.Popen([*prefix, tools / ("bgdi" + suffix), "--debug", "loop.dcb"],
+    with subprocess.Popen([*prefix, tools / ("bgdi-debug" + suffix), "--debug", "loop.dcb"],
                           cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
         timeout = threading.Timer(30, proc.kill)

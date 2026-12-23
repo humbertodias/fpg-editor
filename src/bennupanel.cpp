@@ -437,22 +437,26 @@ void BennuPanel::updateProjectTabs(QString from, QString to) {
 #ifndef Q_OS_WASM
 #include "desktopreferences.inc"
 namespace {
-// Existing BennuGD builds do not expose a capability command. The bridge
-// reads this exact environment key in all supported native runtimes.
+// Existing BennuGD builds do not expose a capability command. Their usage
+// text names the IDE mode: "bgdi-debug --embedded --debug" since bgdi lost
+// the IDE integrations, "bgdi --embedded --debug" in older unified runtimes.
 bool supportsPreview(const QString &binary) {
   QFile file(binary);
   if (!file.open(QIODevice::ReadOnly))
     return false;
-  const QByteArray key("bgdi --embedded --debug");
+  const QByteArray key(" --embedded --debug");
+  const QByteArray names[] = {"bgdi-debug", "bgdi"};
+  const qsizetype keep = key.size() + qsizetype(qstrlen("bgdi-debug")) - 1;
   QByteArray chunk;
   while (!file.atEnd()) {
     auto next = file.read(256 * 1024);
     if (next.isEmpty())
       break;
     chunk.append(next);
-    if (chunk.contains(key))
-      return true;
-    chunk = chunk.right(key.size() - 1);
+    for (const auto &name : names)
+      if (chunk.contains(name + key))
+        return true;
+    chunk = chunk.right(keep);
   }
   return false;
 }
@@ -627,17 +631,26 @@ void BennuPanel::launch(bool execute) {
       args << "--embedded";
     args << output;
   }
-  if (execute && game && !supportsPreview(binary)) {
+  // bgdi only runs games. Game preview (--embedded) and the debugger need
+  // bgdi-debug, preferably from the same folder as the configured bgdi.
+  if (execute && (game || debugging) && !supportsPreview(binary)) {
+    QString sibling;
+    if (QFileInfo(binary).isAbsolute())
+      sibling = QStandardPaths::findExecutable(
+          "bgdi-debug", {QFileInfo(binary).absolutePath()});
     // An older absolute path can survive an upgrade in Tools preferences.
-    auto bundled = resolve("bgdi");
-    if (binary == bundled || !supportsPreview(bundled)) {
+    auto bundled = resolve("bgdi-debug");
+    if (!sibling.isEmpty() && supportsPreview(sibling)) {
+      binary = sibling;
+    } else if (supportsPreview(bundled)) {
+      log(loc("Using the bundled player for Game preview."));
+      binary = bundled;
+    } else {
       log(loc("Game preview requires the div-ide runtime. Check Tools.") + " " +
           binary);
       finish(-1);
       return;
     }
-    log(loc("Using the bundled player for Game preview."));
-    binary = bundled;
   }
   const bool adapter = execute && debugging;
   QString dap;

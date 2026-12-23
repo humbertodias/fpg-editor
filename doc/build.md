@@ -15,6 +15,37 @@ commands from the repository root.
     ctest --test-dir build --output-on-failure
     ./build/div-ide
 
+### Install Qt on macOS
+
+CMake stops with `Could not find a package configuration file provided by
+"Qt6"` when Qt is not installed or not on its search path. Install Qt with
+Homebrew and pass its prefix:
+
+    brew install qt
+    cmake -S . -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+
+To use the same Qt 6.12.1 kit as CI, install it with aqtinstall into
+`build-tools/` as described in [Set up a new macOS
+environment](#set-up-a-new-macos-environment), then pass the folder that
+contains `lib/cmake/Qt6`:
+
+    cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/build-tools/6.12.1/macos"
+
+If you are unsure of that folder, run `find build-tools -name Qt6Config.cmake`
+and use the path two levels above `lib/cmake/Qt6`. A `build/` folder
+configured before Qt was installed keeps `Qt6_DIR-NOTFOUND` in its cache. If
+the error remains, add `--fresh` to the configure command or delete `build/`.
+
+The cache also keeps the zlib paths of the SDK that was active when `build/`
+was first configured. After Xcode is moved, removed or replaced by the
+Command Line Tools, CMake reports `Imported target "ZLIB::ZLIB" includes
+non-existent path` with the old SDK's `usr/include`. Check the active SDK with
+`xcrun --show-sdk-path`, then reconfigure from scratch:
+
+    cmake --fresh -S . -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+
+### BennuGD toolchain
+
 The first desktop build automatically builds any missing BennuGD toolchain
 in `build-tools/bennu-<platform>`. Run `./build/div-ide samples/catch.prg`
 and use F9 for Game Preview or F5 for debugging. Later builds reuse the
@@ -29,7 +60,7 @@ Otherwise it fetches the pinned commit from GitHub. The first build may
 also download dependencies. The build compiles an unmodified archive of that revision.
 
 Pass `-DBENNUGD_TOOLS_DIR=/path/to/tools` to use a prebuilt set of
-`bgdc`, `bgdi` and `bgdi-dap` with both IDE modes and the div-ide DAP profile enabled. To skip automatic downloads and compilation,
+`bgdc`, `bgdi`, `bgdi-debug` (with both IDE modes) and `bgdi-dap` (with the div-ide DAP profile). To skip automatic downloads and compilation,
 use `-DBENNUGD_AUTO_BUILD=OFF`. A standalone interpreter may lack the
 Game Preview and debugger extensions. WebAssembly uses its own build below.
 

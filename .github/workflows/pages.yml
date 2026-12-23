@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: d2c26be4af6ffe37497a4dc858dc827341f5aaa7
+          ref: 934039286d1578166f6e31652e29e2b53bd3e26f
           path: build-tools/BennuGD64
           persist-credentials: false
 
@@ -94,6 +94,8 @@ jobs:
           cp -R bennu ../_site/
           test -s ../_site/bennu/bgdi.wasm
           test -s ../_site/bennu/bgdi.js
+          test -s ../_site/bennu/bgdi-debug.wasm
+          test -s ../_site/bennu/bgdi-debug.js
           test -s ../_site/bennu/dap.js
           test -s ../_site/bennu/external.js
 

@@ -332,7 +332,7 @@ and debugger. The examples come from the BennuGD64 checkout used for the
 runtime. The Linux release job checks out the same pinned revision.
 
 ```sh
-python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-macos/bgdi ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
+python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-macos/bgdi-debug ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
 ```
 
 The test captures three successive frames in Tower of Hanoi, the Starfield
@@ -443,12 +443,13 @@ For desktop releases see [Building a package with BennuGD64](build.md#building-a
 The editor checks `Contents/Helpers` on macOS and `bin/bennu` on Windows
 and Linux before looking for external tools.
 
-### One interpreter for both modes
+### One debug interpreter for both modes
 
 The desktop CMake build uses the pinned BennuGD64 sources directly with
 `BENNUGD_ENABLE_DEBUGGER` and `BENNUGD_ENABLE_EMBEDDED_PLAYER` enabled.
-Run starts `bgdi --embedded program.dcb`. Desktop debugging starts
-`bgdi-dap` over standard I/O and negotiates the `bennuStudio` profile.
+These options only affect `bgdi-debug`; `bgdi` has no IDE integrations.
+Run starts `bgdi-debug --embedded program.dcb`. Desktop debugging starts
+`bgdi-dap` (which starts `bgdi-debug`) over standard I/O and negotiates the `bennuStudio` profile.
 The adapter owns the interpreter and its internal runtime protocol. The IDE
 uses DAP for execution, source breakpoints, output and stopped events.
 The optional profile streams profiler, visual and replay telemetry and
@@ -460,9 +461,9 @@ session remains paused until the candidate matches. Use matching versions
 of all three tools. An adapter without the profile cannot debug in div-ide.
 
 For WebAssembly, rebuild the BennuGD64 web package before running
-`scripts/build-qt-web.sh`. Both actions use the same `bgdi.js` and
-`bgdi.wasm`. The browser embeds the SDL canvas and passes `--debug` only
-for a debugging session. Build the web runtime with
+`scripts/build-qt-web.sh`. Run loads `bgdi.js` and `bgdi.wasm`; Debug
+loads `bgdi-debug.js` and `bgdi-debug.wasm` and passes `--debug`. The
+browser embeds the SDL canvas in both. Build the web runtime with
 `BENNUGD_ENABLE_DEBUGGER=ON` (the static web default).
 
 The browser uses the same Qt DAP client and `bennuStudio` profile as the
@@ -720,7 +721,7 @@ can still exhaust the scan budget. Between full samples and pauses,
 the runtime sends changed sprite rows and removed process IDs. The editor
 reconstructs each sample before adding it to the review timeline.
 
-Run `python3 tests/debug_crowd.py /path/to/bgdc /path/to/bgdi` to
+Run `python3 tests/debug_crowd.py /path/to/bgdc /path/to/bgdi-debug` to
 measure traffic and elapsed time with 200 stationary sprites and one moving
 sprite. The regression test checks row counts and the final scene. Elapsed
 time includes process startup and protocol collection, excluding compilation
@@ -731,7 +732,7 @@ and Qt rendering.
 Run a longer headless session from the repository root with the following command.
 
 ```sh
-python3 tests/debug_soak.py /path/to/bgdc /path/to/bgdi --frames 5400
+python3 tests/debug_soak.py /path/to/bgdc /path/to/bgdi-debug --frames 5400
 ```
 
 The game keeps 2,048 workers with sprites alive and creates another 64

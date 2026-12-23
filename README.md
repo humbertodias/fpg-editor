@@ -16,7 +16,8 @@ or **File → Open files…** to edit documents in tabs. Choose
 
 ## Desktop quick start
 
-Install CMake, a C++17 compiler and Qt Widgets 6.5 or later.
+Install CMake, a C++17 compiler and Qt Widgets 6.5 or later. If CMake
+cannot find Qt6, see [Install Qt on macOS](doc/build.md#install-qt-on-macos).
 The first build prepares the BennuGD player and debugger automatically.
 See [desktop prerequisites](doc/build.md#desktop) for Git, Bash
 and the platform tools. From the repository root, run

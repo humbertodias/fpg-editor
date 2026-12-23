@@ -77,7 +77,7 @@ export function launch(request, emit) {
     bytecode=data.dcb;
     emit(1,data.dcb);
     if (!request.run) { finish(0); return; }
-    emit(0,request.debug ? '$ bgdi-dap (WebAssembly) program.dcb' : '$ bgdi.wasm program.dcb');
+    emit(0,request.debug ? '$ bgdi-dap (WebAssembly) bgdi-debug.wasm program.dcb' : '$ bgdi.wasm program.dcb');
     frame=document.createElement('iframe');
     frame.title='BennuGD';
     frame.src=new URL(request.debug ? './player.html?debug' : './player.html',import.meta.url);

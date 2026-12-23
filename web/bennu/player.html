@@ -74,7 +74,7 @@ var Module={
 </script>
 <script>
 const runtime=document.createElement('script');
-runtime.src='bgdi.js';
+runtime.src=location.search==='?debug' ? 'bgdi-debug.js' : 'bgdi.js';
 runtime.onerror=()=>fail(runtime.src+' unavailable');
 document.head.append(runtime);
 </script>

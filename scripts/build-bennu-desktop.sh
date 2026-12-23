@@ -45,13 +45,14 @@ if [[ -d deps ]]; then
 fi
 cmake --preset "$preset" "${options[@]}" -B build -DBENNUGD_VERSION="$2"
 cmake --build build --parallel 4
-# tools/bgdi-dap is a source directory in BennuGD64.
+# tools/bgdi-dap is a source directory in BennuGD64. bgdi runs games;
+# bgdi-debug adds --embedded and --debug for Game Preview and bgdi-dap.
 cmake --install build --prefix "$PWD/build/stage"
 BUILD
 ext=
 if [[ "$platform" == windows ]]; then ext=.exe; fi
 stage=build/stage
-cp "$stage/bgdc$ext" "$stage/bgdi$ext" "$stage/bgdi-dap$ext" "$stage/BUILD_INFO.txt" "$stage"/LICENSE* "$out/"
+cp "$stage/bgdc$ext" "$stage/bgdi$ext" "$stage/bgdi-debug$ext" "$stage/bgdi-dap$ext" "$stage/BUILD_INFO.txt" "$stage"/LICENSE* "$out/"
 cp LICENSE "$out/BennuGD64-LICENSE"
 for dll in "$stage"/*.dll; do
   if [[ -f "$dll" ]]; then cp "$dll" "$out/"; fi
