@@ -18,7 +18,17 @@ out="$PWD/build-tools/bennu-$platform"
 mkdir -p "$out"
 case "$platform" in
   windows|linux)
-    docker build -t "editor-$platform" -f "$work/ports/$platform/Dockerfile" "$work/ports"
+    # BennuGD64 pins its tool versions in versions.env and passes them as
+    # build args. Pass each ARG the Dockerfile declares that the file sets.
+    dockerfile="$work/ports/$platform/Dockerfile"
+    build_args=()
+    if [[ -f "$work/versions.env" ]]; then
+      while IFS= read -r name; do
+        value=$(sed -n "s/^$name=//p" "$work/versions.env" | head -n 1)
+        if [[ -n "$value" ]]; then build_args+=(--build-arg "$name=$value"); fi
+      done < <(sed -n 's/^ARG[[:space:]]\{1,\}\([A-Za-z_][A-Za-z0-9_]*\).*/\1/p' "$dockerfile" | sort -u)
+    fi
+    docker build ${build_args[@]+"${build_args[@]}"} -t "editor-$platform" -f "$dockerfile" "$work/ports"
     mount=$work
     if [[ "$OSTYPE" == msys* ]]; then
       mount=$(cygpath -m "$work")
