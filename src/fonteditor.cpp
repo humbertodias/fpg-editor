@@ -1,3 +1,4 @@
+#include "assetbytes.h"
 #include "fonteditor.h"
 #include "bitmapfont.h"
 #include "language.h"
@@ -40,13 +41,14 @@ class FontEditor final : public QDialog {
   QLineEdit *sample = new QLineEdit;
   QLabel *glyphView = new QLabel, *preview = new QLabel, *message = new QLabel,
          *caption = new QLabel;
+  QCheckBox *gzip = Language::text(new QCheckBox, "Save with gzip");
   QComboBox *charset = new QComboBox, *format = new QComboBox;
   QSpinBox *code = new QSpinBox, *w = new QSpinBox, *h = new QSpinBox;
   std::array<QSpinBox *, 4> metrics;
-  QPushButton *undo = new QPushButton(loc("Undo")),
-              *redo = new QPushButton(loc("Redo")),
-              *erase = new QPushButton(loc("Delete")),
-              *exportPng = new QPushButton(loc("Export PNG"));
+  QPushButton *undo = Language::text(new QPushButton, "Undo"),
+              *redo = Language::text(new QPushButton, "Redo"),
+              *erase = Language::text(new QPushButton, "Delete"),
+              *exportPng = Language::text(new QPushButton, "Export PNG");
   QImage rendered;
   struct State {
     int index;
@@ -290,6 +292,8 @@ class FontEditor final : public QDialog {
   void save() {
     int target = format->currentData().toInt();
     auto data = font.save(target);
+    if (gzip->isChecked())
+      data = Gzip::pack(data);
     if (data.empty()) {
       message->setText(loc("Point or size limit exceeded."));
       return;
@@ -320,18 +324,16 @@ public:
   void embed(AssetTab *tab) {
     asset = tab;
     tab->serialize = [this] {
-      auto bytes = font.save(font.format);
-      return QByteArray(reinterpret_cast<const char *>(bytes.data()),
-                        bytes.size());
+      return AssetBytes::encode(font.save(font.format), gzip->isChecked());
     };
     setAttribute(Qt::WA_DeleteOnClose, false);
     setWindowFlags(Qt::Widget);
   }
   FontEditor(QWidget *parent, BitmapFont value, const QString &name,
-             bool embedded = false)
+             bool embedded = false, bool compressed = false)
       : QDialog(parent), font(std::move(value)), filename(name) {
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowTitle(loc("Font editor") + " • " + filename + " • " +
+    Language::title(this, "Font editor", " • " + filename + " • " +
                    (font.format ? "FNX" : "FNT") + " " +
                    QString::number(font.depth()) + " bits");
     auto root = new QVBoxLayout(this);
@@ -347,7 +349,13 @@ public:
           bits ? QString("FNX • %1 bits").arg(bits) : "FNT • 8 bits", bits);
     format->setCurrentIndex(format->findData(font.format));
     bar->addWidget(format);
-    auto saveBtn = new QPushButton(loc("Export font"));
+    gzip->setChecked(compressed);
+    bar->addWidget(gzip);
+    connect(gzip, &QCheckBox::toggled, this, [this] {
+      if (asset)
+        asset->changed();
+    });
+    auto saveBtn = Language::text(new QPushButton, "Export font");
     bar->addWidget(saveBtn);
     auto body = new QHBoxLayout;
     root->addLayout(body);
@@ -390,8 +398,8 @@ public:
       label->setStyleSheet(
           "background:#313a45;color:white;border:1px solid #888");
     side->addWidget(glyphView, 1, 0, 1, 2);
-    auto edit = new QPushButton(loc("Edit pixels")),
-         import = new QPushButton(loc("Import PNG"));
+    auto edit = Language::text(new QPushButton, "Edit pixels"),
+         import = Language::text(new QPushButton, "Import PNG");
     side->addWidget(edit, 2, 0);
     side->addWidget(erase, 2, 1);
     side->addWidget(import, 3, 0);
@@ -400,7 +408,7 @@ public:
       spin->setRange(1, 8192);
     auto field = [&](int r, int c, QString key, QSpinBox *spin) {
       auto line = new QHBoxLayout;
-      line->addWidget(new QLabel(loc(key)));
+      line->addWidget(Language::text(new QLabel, key));
       line->addWidget(spin, 1);
       side->addLayout(line, r, c);
     };
@@ -414,15 +422,15 @@ public:
       spin->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
       field(5 + i / 2, i % 2, keys[i], spin);
     }
-    auto applyBtn = new QPushButton(loc("Apply"));
+    auto applyBtn = Language::text(new QPushButton, "Apply");
     side->addWidget(applyBtn, 7, 0, 1, 2);
     auto line = new QHBoxLayout;
     root->addLayout(line);
     sample->setMaxLength(128);
     sample->setText("ABC abc 0123");
-    line->addWidget(new QLabel(loc("Text preview")));
+    line->addWidget(Language::text(new QLabel, "Text preview"));
     line->addWidget(sample);
-    auto textPng = new QPushButton(loc("Text PNG"));
+    auto textPng = Language::text(new QPushButton, "Text PNG");
     line->addWidget(textPng);
     preview->setFixedHeight(78);
     preview->setAlignment(Qt::AlignCenter);
@@ -435,6 +443,10 @@ public:
               : "");
     };
     connect(format, &QComboBox::currentIndexChanged, this, warn);
+    Language::onChange(this, [this, warn] {
+      code->setPrefix(loc("Character") + " ");
+      warn();
+    });
     warn();
     connect(saveBtn, &QPushButton::clicked, this, &FontEditor::save);
     connect(grid, &QTableWidget::currentCellChanged, this,
@@ -477,35 +489,35 @@ public:
   }
 };
 } // namespace
-void showFontEditor(QWidget *parent, BitmapFont font, const QString &name) {
-  (new FontEditor(parent, std::move(font), name))->open();
+void showFontEditor(QWidget *parent, BitmapFont font, const QString &name, bool gzip) {
+  (new FontEditor(parent, std::move(font), name, false, gzip))->open();
 }
 
 QWidget *fontTab(AssetTab *tab, BitmapFont font) {
-  auto editor = new FontEditor(tab, std::move(font), tab->path, true);
+  auto editor = new FontEditor(tab, std::move(font), tab->path, true, tab->gzip);
   editor->embed(tab);
   return editor;
 }
 
-void generateFont(QWidget *parent) {
+void generateFont(QWidget *parent, std::function<void(QByteArray)> generated) {
   auto dialog = new QDialog(parent);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setWindowTitle(loc("Generate font"));
   auto layout = new QGridLayout(dialog);
   auto family = new QFontComboBox;
-  auto load = new QPushButton(loc("Open TTF / OTF"));
+  auto load = Language::text(new QPushButton, "Open TTF / OTF");
   auto size = new QSpinBox;
   size->setRange(4, 128);
   size->setValue(24);
   size->setSuffix(" px");
-  auto bold = new QCheckBox(loc("Bold")), italic = new QCheckBox(loc("Italic"));
+  auto bold = Language::text(new QCheckBox, "Bold"), italic = Language::text(new QCheckBox, "Italic");
   auto charset = new QComboBox;
   charset->addItems({"ISO-8859-1", "CP850"});
   auto preview = new QLabel("ABC abc 0123");
   preview->setAlignment(Qt::AlignCenter);
   preview->setMinimumHeight(120);
   preview->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-  auto generate = new QPushButton(loc("Generate font"));
+  auto generate = Language::text(new QPushButton, "Generate font");
   auto info = new QLabel;
   layout->addWidget(family, 0, 0, 1, 3);
   layout->addWidget(load, 0, 3);
@@ -592,7 +604,11 @@ void generateFont(QWidget *parent) {
       g.advanceY = metrics.height();
     }
     dialog->accept();
-    showFontEditor(parent, std::move(font), f.family());
+    if (generated) {
+      auto data=font.save(32);
+      generated(QByteArray(reinterpret_cast<const char *>(data.data()),data.size()));
+    } else
+      showFontEditor(parent, std::move(font), f.family());
   });
   dialog->resize(510, 270);
   dialog->open();

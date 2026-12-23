@@ -1,10 +1,13 @@
 #pragma once
-#include <QtWidgets>
+#include "import.h"
 class AssetTab final : public QScrollArea {
 public:
   QString path;
   int revision = 0;
   bool dirty = false;
+  bool loose = false;
+  std::function<FileBatch()> imageDrop;
+  bool gzip = false;
   std::function<QByteArray()> serialize;
   std::function<void()> onChange, onSave;
   void changed() {

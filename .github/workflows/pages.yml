@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          ref: 934039286d1578166f6e31652e29e2b53bd3e26f
           path: build-tools/BennuGD64
           persist-credentials: false
 
@@ -50,12 +50,14 @@ jobs:
           ./emsdk/emsdk install 5.0.5
           ./emsdk/emsdk activate 5.0.5
 
-      - name: Build BennuGD64 and relink the debugger in its SDK
+      # The launcher builds the wasm-package preset in BennuGD64's Emscripten
+      # image, with the versions from its versions.env.
+      - name: Build BennuGD64 bgdi, bgdi-debug and bgdc.wasm
         run: |
-          bash build-tools/BennuGD64/scripts/build.sh wasm static
-          docker run --rm -v "$PWD/build-tools/BennuGD64:/src" -v "$PWD:/editor" \
-            bennugd64-wasm python3 /editor/debugger/build.py /src/build-wasm-package
+          cmake -P build-tools/BennuGD64/scripts/build.cmake wasm
           test -s "$BENNUGD_WEB_DIR/bgdc.wasm"
+          test -s "$BENNUGD_WEB_DIR/bgdi.js"
+          test -s "$BENNUGD_WEB_DIR/bgdi-debug.js"
 
       - name: Build Qt WebAssembly
         run: |
@@ -72,6 +74,16 @@ jobs:
           build-tools/env/bin/python tests/transfers_web.py
           build-tools/env/bin/python tests/palette_web.py
           build-tools/env/bin/python tests/transform_web.py
+          build-tools/env/bin/python tests/animation_web.py
+          build-tools/env/bin/python tests/gzip_web.py
+          build-tools/env/bin/python tests/archives_web.py
+          build-tools/env/bin/python tests/drag_web.py
+          build-tools/env/bin/python tests/menu_web.py
+          build-tools/env/bin/python tests/startup_web.py
+          build-tools/env/bin/python tests/new_project_web.py
+          build-tools/env/bin/python tests/project.py
+          build-tools/env/bin/python tests/ide_web.py
+          build-tools/env/bin/python tests/web_dap.py
           build-tools/env/bin/python tests/vm.py
           build-tools/env/bin/python tests/debug_fault.py
           build-tools/env/bin/python tests/web_profiler.py
@@ -84,8 +96,12 @@ jobs:
           cp editor.html editor.js editor.wasm qtloader.js qtlogo.svg ../_site/
           cp editor.html ../_site/index.html
           cp -R bennu ../_site/
+          test -s ../_site/bennu/bgdi.wasm
+          test -s ../_site/bennu/bgdi.js
           test -s ../_site/bennu/bgdi-debug.wasm
           test -s ../_site/bennu/bgdi-debug.js
+          test -s ../_site/bennu/dap.js
+          test -s ../_site/bennu/external.js
 
       - uses: actions/upload-pages-artifact@v4
         with:

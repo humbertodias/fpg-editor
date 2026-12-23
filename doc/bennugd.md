@@ -2,11 +2,11 @@
 
 [Back to README](../README.md)
 
-Choose **PRG → New PRG** or **PRG → Open PRG**, or use **File → Open** with a
-.prg or .inc file. The PRG window keeps the FPG/MAP document open in the
-background. Try samples/FPGsTester.prg from the original Lazarus project.
+Use **File → New → PRG** or **File → New → INC**, or select **File → Open files…** to load existing
+sources alongside graphics and font tabs. Try `samples/FPGsTester.prg`
+from the original Lazarus project.
 
-- Use the PRG toolbar to open additional tabs, create, save and save as.
+- Use the **File** menu to open additional tabs, create, save and save as.
   Drag tabs to reorder them. An asterisk marks modified files. Closing a
   modified tab or the editor asks before discarding changes.
 - Desktop saves use QSaveFile. On the web **Save** writes project tabs to IndexedDB.
@@ -27,6 +27,10 @@ background. Try samples/FPGsTester.prg from the original Lazarus project.
 - Find and replace operate on literal text in the current tab, with optional
   case and whole-word matching. Previous and Next wrap at the ends. Replace
   all is a single undo step. Escape dismisses the search panel.
+- Right-click a tab to close it, the other tabs, the tabs to its right, every
+  saved tab or all tabs. **File → Close all tabs** closes every document. One
+  confirmation lists all the unsaved documents that would be closed; Cancel
+  keeps every tab open.
 
 | Command | Shortcut |
 | --- | --- |
@@ -43,7 +47,7 @@ background. Try samples/FPGsTester.prg from the original Lazarus project.
 | Rename symbol | F2 |
 
 Qt uses platform shortcuts, including Command on macOS. Browsers can reserve
-shortcuts. Use toolbar buttons and tab close controls in those cases.
+shortcuts. Use menu commands and tab close controls in those cases.
 
 Native CTest covers highlighting, encoding round trips, indentation, comments,
 search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
@@ -53,7 +57,7 @@ search and undo. For Chrome with the Qt WebAssembly server on port 8175, run
 
 ## Navigation and refactoring
 
-Open **Code tools** on the toolbar or right-click the source editor. In a
+Open the **Code** menu or right-click the source editor. In a
 browser project the index includes readable PRG and INC files, including
 closed files. Unsaved text in open project tabs takes precedence. Desktop
 and standalone editing use open source tabs. Save modified desktop tabs
@@ -79,7 +83,7 @@ does not expand macros or evaluate conditional compilation. Member access
 through a dot is excluded from symbol renames. Review references before
 renaming, especially in projects with conditional or generated declarations.
 
-Try **Project → Open folder** with `samples/navigation`. Place the cursor on
+Try **Project → Open folder as project…** with `samples/navigation`. Place the cursor on
 `show_score` in the main program and press F12 to visit its declaration in
 `src/tasks.inc`. F9 prints 42. With Chrome and port 8175, run
 `build-tools/env/bin/python tests/navigation.py` to exercise this workflow.
@@ -88,22 +92,27 @@ Try **Project → Open folder** with `samples/navigation`. Place the cursor on
 
 Open `samples/hello.prg` and press **Run** (F9). The console should show
 `Hello from BennuGD!` and exit code 0. **Compile** (Ctrl+F9) builds only.
-Run always compiles the current buffer first. **Save DCB** exports the last
+Run compiles the selected main program or the active standalone source. **Save DCB** exports the last
 successful build. **Stop** interrupts compilation or execution. Double-click
 a diagnostic to visit its line in an open tab.
 
-Desktop packages include matching `bgdc`, `bgdi` and `bgdi-debug` binaries.
+Desktop packages include `bgdc`, `bgdi`, `bgdi-debug` and `bgdi-dap`. `bgdi`
+runs games without the IDE integrations, so Run uses `bgdi-debug --embedded`.
+Debug compiles with `bgdc -g` and launches the DCB through `bgdi-dap`, which
+starts `bgdi-debug`. Both modes share the Game Preview buffer. The editor looks
+for `bgdi-debug` and the adapter next to the selected interpreter first, then
+in the bundled tools and PATH.
 The editor prefers its bundled tools. Use **Tools** to override the compiler
-or normal interpreter with an absolute path. For development builds without
-the bundle, install matching tools on PATH. The editor compiles a temporary copy of the active
-tab. Save included files to disk first. The working directory defaults to
-the source folder. For a relative include the editor searches ancestors
-for the first folder containing it. Unsaved new files use a temporary folder.
+or interpreter with an absolute path. If the selected interpreter
+lacks preview support, the editor tries the bundled player and reports the
+choice in the console. A standalone installation of BennuGD may lack this
+feature. [Build the matching runtime](build.md#desktop) for local development. See the [project workspace](projects.md) for preview support and how to select the working directory. Unsaved new files use a temporary folder.
 Run trusted programs only. Desktop programs have your local permissions.
-CTest adds a real integration test when both tools are available at configure time.
+The default desktop build includes CTest integration tests for the player and debugger.
 
 For Qt WebAssembly, set `BENNUGD_WEB_DIR` to a BennuGD64 web-wasm32-static
-distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data and BUILD_INFO.txt.
+distribution containing bgdc.wasm, bgdi.js, bgdi.wasm, bgdi.data, bgdi-debug.js,
+bgdi-debug.wasm, bgdi-debug.data and BUILD_INFO.txt.
 The default is `../BennuGD64/dist/web-wasm32-static`. Without bgdc.wasm
 the build keeps the source editor and omits the execution controls.
 Run `scripts/build-qt-web.sh` with npm installed. It installs the locked

@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run([compiler, "-g", "-o", "game.dcb", "main.prg"], cwd=work,
                    stdout=subprocess.DEVNULL, check=True, timeout=30)
     env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
-    with subprocess.Popen([runtime, "game.dcb"], cwd=work, env=env,
+    with subprocess.Popen([runtime, "--debug", "game.dcb"], cwd=work, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, errors="replace") as proc:
         timer = threading.Timer(20, proc.kill)

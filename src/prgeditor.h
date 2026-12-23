@@ -54,3 +54,5 @@ private:
 };
 void showPrgEditor(QWidget *parent, const QString &name = {},
                    const QByteArray &data = {});
+
+QDialog *openIde(const QStringList &paths = {});

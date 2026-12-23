@@ -7,6 +7,12 @@
 #include "debugvm.inc"
 #include "debugwatch.inc"
 #include "debuglayout.inc"
+void BennuPanel::setReason(QString key, QString suffix) {
+  reasonKey = key;
+  reasonSuffix = suffix;
+  reason = loc(key) + (key == "Runtime exception" ? " • " + loc(suffix) : suffix);
+}
+
 // The debug runtime sends a snapshot between B and E, then blocks until resume.
 void BennuPanel::initDebugger() {
   inspector = new QSplitter(Qt::Horizontal, this);
@@ -18,6 +24,9 @@ void BennuPanel::initDebugger() {
     auto view = new QTreeWidget;
     view->setObjectName(label);
     view->setHeaderLabels({loc(label), ""});
+    Language::onChange(view, [view, label] {
+      view->headerItem()->setText(0, loc(label));
+    });
     view->setRootIsDecorated(false);
     view->setMaximumHeight(175);
     view->setMinimumWidth(80);
@@ -28,6 +37,19 @@ void BennuPanel::initDebugger() {
   stack = tree("Call stack");
   processes = tree("Active processes");
   variables = tree("Variables");
+  Language::onChange(this, [this] {
+    for (int i = 0; i < processes->topLevelItemCount(); ++i) {
+      auto item = processes->topLevelItem(i);
+      item->setText(1, loc(item->data(1, Qt::UserRole).toString()));
+    }
+    if (paused) {
+      const auto title = loc("Variables") + " #" + selectedId;
+      if (!reason.isEmpty())
+        setReason(reasonKey, reasonSuffix);
+      variables->headerItem()->setText(0, reason.isEmpty() ? title : reason);
+      variables->headerItem()->setToolTip(0, title + " " + reason);
+    }
+  });
   variables->setRootIsDecorated(true);
   variables->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   connect(variables, &QTreeWidget::itemDoubleClicked, this,
@@ -100,10 +122,9 @@ void BennuPanel::debugLocation(QString path, int line) {
   }
 }
 
-bool BennuPanel::debugEvent(const QString &text) {
-  if (!debugging || !running || !text.startsWith("@dbg\t"))
+bool BennuPanel::debugRecord(const QStringList &fields) {
+  if (!debugging || !running)
     return false;
-  auto fields = text.split('\t');
   auto type = fields.value(1);
   if (visual->read(fields))
     return true;
@@ -119,8 +140,10 @@ bool BennuPanel::debugEvent(const QString &text) {
     return true;
   }
   if (type == "VSTOP") {
-    reason=loc(fields.value(3)=="0"?"Next frame":"Break on contact")+" #"+fields.value(2);
-    if(fields.value(3)!="0") reason+=" • "+fields.value(3)+" / "+fields.value(4);
+    QString detail = " #" + fields.value(2);
+    if (fields.value(3) != "0")
+      detail += " • " + fields.value(3) + " / " + fields.value(4);
+    setReason(fields.value(3) == "0" ? "Next frame" : "Break on contact", detail);
     log(reason);
     return true;
   }
@@ -134,7 +157,7 @@ bool BennuPanel::debugEvent(const QString &text) {
   if (type == "FAULT") {
     faulted = true;
     destination = nullptr;
-    reason = loc("Runtime exception") + " • " + loc(fields.value(2));
+    setReason("Runtime exception", fields.value(2));
     return true;
   }
   if (type == "POINT") {
@@ -152,7 +175,7 @@ bool BennuPanel::debugEvent(const QString &text) {
   }
   if (type == "R") {
     reverseEvent = fields.value(2);
-    reason = loc(reverseEvent == "snapshot"  ? "Snapshot"
+    setReason(reverseEvent == "snapshot"  ? "Snapshot"
                  : reverseEvent == "reverse" ? "Step back"
                                              : "Reverse unavailable");
     return true;
@@ -162,13 +185,13 @@ bool BennuPanel::debugEvent(const QString &text) {
     rootId = fields.value(3);
     selectedId = fields.value(4);
   } else if (type == "D") {
-    reason = loc("Data breakpoint") + " • " + fields.value(3) + "." +
-             fields.value(4);
+    auto detail = " • " + fields.value(3) + "." + fields.value(4);
     if (fields.value(2) != "0")
-      reason += " #" + fields.value(2);
+      detail += " #" + fields.value(2);
+    setReason("Data breakpoint", detail);
     log(reason);
   } else if (type == "M")
-    reason = loc("Pause");
+    setReason("Pause");
   else if (type == "Y")
     message(loc("Data breakpoint limit reached"));
   else if (type == "W")
@@ -211,10 +234,11 @@ bool BennuPanel::debugEvent(const QString &text) {
       partialSnapshot = true;
     static const QStringList states = {"Dead", "Killed", "Running", "Sleeping",
                                        "Frozen"};
-    auto state = (status & 0x8000) ? loc("Waiting")
-                                   : loc(states.value(status, fields.value(4)));
+    auto state = (status & 0x8000) ? QString("Waiting")
+                                   : states.value(status, fields.value(4));
     auto item = new QTreeWidgetItem(
-        processes, {fields.value(2) + " #" + fields.value(3), state});
+        processes, {fields.value(2) + " #" + fields.value(3), loc(state)});
+    item->setData(1, Qt::UserRole, state);
     item->setData(0, Qt::UserRole + 1, fields.value(3).toLatin1());
     if (fields.value(3) == rootId)
       processes->setCurrentItem(item);
@@ -244,7 +268,14 @@ bool BennuPanel::debugEvent(const QString &text) {
         armPoints('s');
       bool lineHit = std::exchange(hit, false);
       auto rule = armed.value(QString::number(stopLine) + ":" + stopPath);
-      if (skipPoint(rule) && lineHit) {
+      bool skip = skipPoint(rule) && lineHit;
+#ifdef Q_OS_WASM
+      // Merge both clients before deciding to resume a filtered stop.
+      skip = EM_ASM_INT({
+        return globalThis.fpgBennu.stop.external.filter(Boolean($0), Boolean($1)) ? 1 : 0;
+      }, int(skip), int(lineHit && !rule.key.isEmpty() && !skip));
+#endif
+      if (skip) {
         sendDebug("r\n");
         return true;
       }
@@ -301,15 +332,17 @@ void BennuPanel::resume(char mode) {
 }
 QByteArray BennuPanel::armPoints(char mode) {
   QByteArray data(1, mode);
-  data += visual->options();
-  data += '\t';
+  dapArguments = visual->dapOptions();
+  QJsonObject sources;
   armed.clear();
   auto append = [&](QString path, int line, Armed config) {
     if (path.isEmpty() || path.contains('\t') || path.contains('\n'))
       return;
     auto id = QString::number(line) + ":" + path;
     armed[id] = config;
-    data += id.toUtf8() + "\t";
+    auto lines = sources.value(path).toArray();
+    lines.append(QJsonObject{{"line", line}});
+    sources[path] = lines;
   };
   const auto list = pointList();
   for (auto file = list.cbegin(); file != list.cend(); ++file) {
@@ -337,6 +370,20 @@ QByteArray BennuPanel::armPoints(char mode) {
 #endif
     destination = nullptr;
   }
+  if (paused) {
+    // DAP replaces the full list for one source. Clear removed sources
+    // explicitly and avoid sending unchanged lists on every step.
+    const auto previous = process->property("sources").toJsonObject();
+    process->setProperty("sources", sources);
+    for (auto it = previous.begin(); it != previous.end(); ++it)
+      if (!sources.contains(it.key()))
+        sources.insert(it.key(), QJsonArray{});
+    for (auto it = sources.begin(); it != sources.end(); ++it)
+      if (previous.value(it.key()) != it.value())
+        dapRequest(process, "setBreakpoints",
+                   {{"source", QJsonObject{{"path", it.key()}}},
+                    {"breakpoints", it.value()}});
+  }
   return data + "\n";
 }
 
@@ -358,15 +405,29 @@ void BennuPanel::sendDebug(QByteArray data) {
     debugBar->hide();
     inspector->hide();
     console->show();
+    run->setProperty("pauseAction", true);
     run->setText(loc("Pause"));
     run->setShortcut(QKeySequence());
     run->setToolTip("F6");
     run->setEnabled(true);
   }
-#ifdef Q_OS_WASM
-  EM_ASM(
-      { globalThis.fpgBennu.stop.resume(UTF8ToString($0)); }, data.constData());
-#else
-  process->write(data);
-#endif
+  static const QMap<char, QString> commands = {
+      {'c', "continue"},
+      {'r', "continue"},
+      {'s', "stepIn"},
+      {'o', "next"},
+      {'u', "stepOut"},
+      {'b', "stepBack"},
+      {'n', "bennu/nextFrame"},
+      {'k', "bennu/saveSnapshot"},
+      {'j', "bennu/restoreSnapshot"},
+      {'i', "bennu/selectProcess"},
+      {'f', "bennu/selectFrame"},
+      {'d', "bennu/toggleDataBreakpoint"},
+      {'e', "bennu/editVariable"}};
+  auto args = std::exchange(dapArguments, QJsonObject{});
+  args["threadId"] = currentId.toInt();
+  if (data.front() == 'r')
+    args["preserveStep"] = true;
+  dapRequest(process, commands.value(data.front()), args);
 }

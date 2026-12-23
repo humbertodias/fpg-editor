@@ -1,3 +1,4 @@
+#include "gzip.h"
 #include "fpg.h"
 #include <algorithm>
 #include <cstring>
@@ -36,6 +37,8 @@ static bool readRecord(const Bytes &data, int bits, size_t &pos, Sprite &s) {
 }
 
 bool Archive::open(Bytes data) {
+  if (Gzip::detected(data))
+    data = Gzip::unpack(data);
   if (data.size() < 8 || data.size() > maxBytes ||
       std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
     return false;
@@ -349,6 +352,18 @@ bool Archive::insertRecord(Bytes record, uint32_t preferred) {
   while (used[code])
     ++code;
   write32(record, 0, code);
+  // Avoid copying the growing archive for every tile in a spritesheet.
+  if (pos == raw.size()) {
+    size_t offset = 0;
+    Sprite sprite;
+    if (!readRecord(record, depth, offset, sprite) || offset != record.size())
+      return false;
+    sprite.header += pos;
+    sprite.pixels += pos;
+    raw.insert(raw.end(), record.begin(), record.end());
+    entries.push_back(sprite);
+    return true;
+  }
   // Insert before trailing application metadata, keeping record order.
   Bytes next;
   next.reserve(raw.size() + record.size());
@@ -356,6 +371,86 @@ bool Archive::insertRecord(Bytes record, uint32_t preferred) {
   next.insert(next.end(), record.begin(), record.end());
   next.insert(next.end(), raw.begin() + pos, raw.end());
   return open(std::move(next));
+}
+
+bool Archive::transferTo(Archive &target, std::vector<size_t> rows, bool move) {
+  if (&target == this || !target.depth || rows.empty())
+    return false;
+  std::sort(rows.begin(), rows.end());
+  rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+  if (rows.back() >= entries.size() ||
+      target.entries.size() + rows.size() > 999)
+    return false;
+
+  bool used[1000] = {};
+  size_t insert = target.depth == 8 ? 1352 : 8;
+  for (const auto &s : target.entries) {
+    if (s.code <= 999)
+      used[s.code] = true;
+    insert = s.pixels + pixelBytes(target.depth, s.width, s.height);
+  }
+  // Reserve free original codes before assigning replacements for conflicts.
+  std::vector<unsigned> codes;
+  size_t size = target.raw.size();
+  for (auto row : rows) {
+    const auto &s = entries[row];
+    const auto length =
+        s.pixels - s.header + pixelBytes(target.depth, s.width, s.height);
+    if (length > maxBytes - size)
+      return false;
+    size += length;
+    const auto code = s.code <= 999 && !used[s.code] ? s.code : 0;
+    codes.push_back(code);
+    used[code] = true;
+  }
+  const bool compatible =
+      magic() == target.magic() && (depth != 8 || rgb6() == target.rgb6());
+  Bytes out, remaining;
+  out.reserve(size);
+  out.insert(out.end(), target.raw.begin(), target.raw.begin() + insert);
+  unsigned next = 1;
+  size_t cursor = 0;
+  for (size_t n = 0; n < rows.size(); ++n) {
+    const auto &s = entries[rows[n]];
+    const auto end = s.pixels + pixelBytes(depth, s.width, s.height);
+    const auto start = out.size();
+    out.insert(out.end(), raw.begin() + s.header,
+               raw.begin() + (compatible ? end : s.pixels));
+    if (!compatible) {
+      const auto offset = out.size();
+      out.resize(offset + pixelBytes(target.depth, s.width, s.height));
+      auto pixels = decode(s);
+      if (target.depth == 1)
+        for (size_t p = 0; p < pixels.size(); p += 4)
+          std::fill_n(pixels.data() + p, 3, 255);
+      target.encode(out.data() + offset, s.width, s.height, pixels, {});
+      write32(out, start + 4, out.size() - start);
+    }
+    if (!codes[n]) {
+      while (next <= 999 && used[next])
+        ++next;
+      if (next > 999)
+        return false;
+      write32(out, start, next++);
+    }
+    if (move) {
+      remaining.insert(remaining.end(), raw.begin() + cursor,
+                       raw.begin() + s.header);
+      cursor = end;
+    }
+  }
+  out.insert(out.end(), target.raw.begin() + insert, target.raw.end());
+  Archive dest, source;
+  if (!dest.open(std::move(out)))
+    return false;
+  if (move) {
+    remaining.insert(remaining.end(), raw.begin() + cursor, raw.end());
+    if (!source.open(std::move(remaining)))
+      return false;
+    *this = std::move(source);
+  }
+  target = std::move(dest);
+  return true;
 }
 
 bool Archive::appendMap(const Bytes &data, const std::string &sourceName) {
@@ -659,6 +754,8 @@ bool Archive::reorder(const std::vector<size_t> &order) {
 // MAP stores a single sprite, with a 16-bit point count and no filename.
 // Represent it as a one-record archive to share editing and history.
 bool Archive::openMap(const Bytes &data) {
+  if (Gzip::detected(data))
+    return openMap(Gzip::unpack(data));
   if (data.size() < 50 || data.size() > maxBytes ||
       std::memcmp(data.data() + 3, "\x1a\r\n\0", 4))
     return false;

@@ -3,21 +3,31 @@
 <title>BennuGD</title>
 <style>body{margin:0;background:black}canvas{display:block;width:100vw;height:100vh;object-fit:contain;image-rendering:pixelated}</style>
 <canvas id="canvas" tabindex="0"></canvas>
+<script src="dap.js"></script>
 <script>
+// The IDE owns the viewport. SDL must keep the game's backing resolution
+// when the preview splitter moves. CSS scales the canvas with letterboxing.
+window.addEventListener('resize', event => event.stopImmediatePropagation(), true);
 if (location.search==='?debug') {
   window.addEventListener('keydown', event=>{
     if(event.key==='F6'){
       event.preventDefault();
-      globalThis.debugPause=true;
+      notify({pause:true});
     }
   },true);
 }
 const notify = message => parent.postMessage(message,location.origin);
-const print = (...args) => notify({text:args.join(' ')});
-const fail = error => {print(String(error));notify({code:-1});};
+let configured = location.search !== '?debug';
+const adapter = configured ? null : createBennuAdapter(dap => notify({dap}), () => {
+  configured = true;
+  start();
+});
+const print = (...args) => adapter ? adapter.print(args.join(' ')) : notify({text:args.join(' ')});
+const exitGame = code => adapter ? adapter.exit(code) : notify({code});
+const fail = error => {print(String(error));exitGame(-1);};
 let ready=false, data, started=false;
 async function start(){
-  if(!ready || !data || started)return;
+  if(!configured || !ready || !data || started)return;
   started=true;
   try {
     FS.mkdir('/project');
@@ -36,19 +46,21 @@ async function start(){
     FS.writeFile('program.dcb',data.dcb);
     data=null;
     if (location.search !== '?debug') Module.canvas.focus();
-    Module.callMain(['program.dcb']);
+    Module.callMain(location.search === '?debug' ? ['--debug', 'program.dcb'] : ['program.dcb']);
     // This BennuGD64 build cancels Emscripten's loop when its last process
     // exits. noExitRuntime keeps the module alive without an onExit callback.
     const timer=setInterval(()=>{
       if(typeof MainLoop!=='undefined' && !MainLoop.func){
         clearInterval(timer);
-        notify({code:typeof EXITSTATUS==='number'?EXITSTATUS:0});
+        exitGame(typeof EXITSTATUS==='number'?EXITSTATUS:0);
       }
     },100);
   } catch(error){fail(error);}
 }
 window.addEventListener('message',event=>{
-  if(event.source===parent && event.origin===location.origin && event.data?.dcb instanceof Uint8Array){
+  if (event.source !== parent || event.origin !== location.origin) return;
+  if (event.data?.dap?.type === 'request') adapter?.request(event.data.dap);
+  if (event.data?.dcb instanceof Uint8Array){
     data=event.data;start();
   }
 });
@@ -57,7 +69,7 @@ window.addEventListener('unhandledrejection',event=>fail(event.reason));
 var Module={
  canvas: document.querySelector('canvas'), noInitialRun:true, print, printErr:print,
  onRuntimeInitialized(){ready=true;start();},
- onExit(code){notify({code});}, onAbort:fail
+ onExit:exitGame, onAbort:fail
 };
 </script>
 <script>

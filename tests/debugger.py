@@ -1,3 +1,4 @@
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome", args=["--enable-unsafe-swiftshader"])
@@ -29,10 +30,7 @@ with sync_playwright() as pw:
         page.mouse.click(120,47)
     picker.value.set_files("samples/inspect.prg")
     page.wait_for_timeout(700)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
     page.mouse.click(35,338,button="right")
     page.wait_for_timeout(400)
     click(455,332)
@@ -58,10 +56,7 @@ with sync_playwright() as pw:
     def press(key):
         page.keyboard.press(key)
         page.wait_for_timeout(400)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text || e.data?.code));
-    }""")
+    observe_dap(page)
     click(357,226)
     def pause(key, path, line):
         page.evaluate("events.length=0")

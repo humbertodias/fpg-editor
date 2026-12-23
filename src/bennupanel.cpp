@@ -1,7 +1,11 @@
 #include "bennupanel.h"
-#include "language.h"
 #include "debugprofile.h"
 #include "debugvisual.h"
+#include "gameview.h"
+#include "language.h"
+#include "projecttree.h"
+#include "projectasset.h"
+#include "projectfolder.h"
 #ifdef Q_OS_WASM
 #include <emscripten.h>
 #endif
@@ -41,7 +45,7 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   profiler = new Bennu::DebugProfiler(this);
   visual = new Bennu::DebugVisual(this);
   for (auto button : profiler->findChildren<QPushButton *>() +
-                     visual->findChildren<QPushButton *>())
+                         visual->findChildren<QPushButton *>())
     connect(button, &QPushButton::clicked, this,
             [this, button] { symbolCommand(button->objectName()); });
   initDebugger();
@@ -52,6 +56,10 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
   bar->setSpacing(3);
   auto button = [&](QString key, auto fn) {
     auto b = new QPushButton(loc(key));
+    Language::onChange(b, [b, key] {
+      const bool pause = key == "Run" && b->property("pauseAction").toBool();
+      Language::setButtonText(b, loc(pause ? "Pause" : key));
+    });
     b->setObjectName(key);
     b->setAutoDefault(false);
     bar->addWidget(b);
@@ -66,7 +74,15 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
       start(true);
   });
   cancel = button("Stop", [this] { stop(); });
-  button("Console", [this] { setVisible(isHidden()); });
+  button("Console", [this] {
+    if (game && maximizePreview->isChecked()) {
+      maximizePreview->click();
+      console->parentWidget()->show();
+    } else if (game)
+      console->parentWidget()->setVisible(console->parentWidget()->isHidden());
+    else
+      setVisible(isHidden());
+  });
   save = button("Save DCB", [this] {
     QFileDialog::saveFileContent(dcb, filename + ".dcb", this);
   });
@@ -85,15 +101,107 @@ BennuPanel::BennuPanel(QTabWidget *pages, QWidget *parent)
 #endif
   tabs->setCornerWidget(row, Qt::TopRightCorner);
   trialTimeout.setSingleShot(true);
-  connect(&trialTimeout, &QTimer::timeout, this,
-          [this] {
-            trial.failure = loc("Replay timed out after 30 seconds.");
-            finishTrial(false);
-          });
+  connect(&trialTimeout, &QTimer::timeout, this, [this] {
+    trial.failure = loc("Replay timed out after 30 seconds.");
+    finishTrial(false);
+  });
   controls(false);
 }
 
+QWidget *BennuPanel::playerPane() {
+  auto pane = new QSplitter(Qt::Vertical);
+  pane->setChildrenCollapsible(false);
+  auto box = [pane](QString title, QWidget *body) {
+    auto view = new QWidget;
+    auto column = new QVBoxLayout(view);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    auto label = Language::text(new QLabel, title);
+    label->setObjectName("paneTitle");
+    auto header = new QHBoxLayout;
+    header->setSpacing(0);
+    header->addWidget(label, 1);
+    column->addLayout(header);
+    column->addWidget(body, 1);
+    pane->addWidget(view);
+    return header;
+  };
+  game = new GameView;
+  Language::onChange(game, [this] { game->update(); });
+  auto header = box("Game preview", game);
+  auto toggle = maximizePreview = new QToolButton;
+  toggle->setObjectName("maximizePreview");
+  toggle->setCheckable(true);
+  toggle->setFocusPolicy(Qt::NoFocus);
+  header->addWidget(toggle);
+  auto describe = [toggle] {
+    const bool expanded = toggle->isChecked();
+    const auto text = loc(expanded ? "Restore preview" : "Maximize preview");
+    toggle->setToolTip(text);
+    toggle->setAccessibleName(text);
+    QPixmap icon(16, 16);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setPen(QColor("#d8e3f5"));
+    if (expanded) {
+      painter.drawRect(5, 2, 9, 9);
+      painter.setBrush(QColor("#20293b"));
+      painter.drawRect(2, 5, 9, 9);
+    } else {
+      painter.drawRect(2, 2, 12, 12);
+      painter.drawLine(2, 4, 14, 4);
+    }
+    painter.end();
+    toggle->setIcon(icon);
+  };
+  describe();
+  Language::onChange(toggle, describe);
+  connect(toggle, &QToolButton::toggled, pane,
+          [pane, describe, outer = QByteArray(), inner = QByteArray(),
+           hidden = QList<QWidget *>()](bool expand) mutable {
+    describe();
+    auto workspace = qobject_cast<QSplitter *>(pane->parentWidget());
+    if (!workspace)
+      return;
+    if (expand) {
+      outer = workspace->saveState();
+      inner = pane->saveState();
+      for (int i = 0; i < workspace->count(); ++i) {
+        auto child = workspace->widget(i);
+        if (child != pane && !child->isHidden())
+          hidden.append(child);
+      }
+      if (!pane->widget(1)->isHidden())
+        hidden.append(pane->widget(1));
+      for (auto child : hidden)
+        child->hide();
+    } else {
+      for (auto child : hidden)
+        child->show();
+      hidden.clear();
+      workspace->restoreState(outer);
+      pane->restoreState(inner);
+    }
+  });
+  console->setMaximumHeight(QWIDGETSIZE_MAX);
+  console->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+  box("Console", console);
+  pane->setSizes({400, 230});
+  pane->setMinimumWidth(170);
+  pane->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+  return pane;
+}
+
 void BennuPanel::controls(bool busy) {
+  if (game) {
+    if (!maximizePreview->isChecked())
+      console->parentWidget()->show();
+    console->show();
+#ifndef Q_OS_WASM
+    if (!busy)
+      game->closeBuffer();
+#endif
+  }
   active = busy;
   if (busy && debugging) {
     profiler->reset();
@@ -123,6 +231,7 @@ void BennuPanel::controls(bool busy) {
     debugging = paused = hit = false;
     destination = nullptr;
     reason.clear();
+    run->setProperty("pauseAction", false);
     run->setText(loc("Run"));
     run->setShortcut(Qt::Key_F9);
     run->setToolTip("F9");
@@ -167,7 +276,7 @@ void BennuPanel::jump(QString text) {
     p->setFocus();
     QTextEdit::ExtraSelection mark;
     mark.cursor = p->textCursor();
-    mark.format.setBackground(QColor("#ffd6cf"));
+    mark.format.setBackground(QColor("#693436"));
     mark.format.setProperty(QTextFormat::FullWidthSelection, true);
     p->setExtraSelections({mark});
     return;
@@ -179,8 +288,6 @@ void BennuPanel::jump(QString text) {
 }
 void BennuPanel::log(QString text) {
   text.remove('\r');
-  if (debugEvent(text))
-    return;
   if (text.size() > 8192)
     text = text.left(8192) + "…";
   if (session.recording && running && !text.startsWith("$ "))
@@ -201,8 +308,13 @@ void BennuPanel::log(QString text) {
     c.insertBlock();
   c.insertText(text, f);
   console->setTextCursor(c);
+  console->horizontalScrollBar()->setValue(0);
 }
 void BennuPanel::finish(int code) {
+#ifdef Q_OS_WASM
+  if (game && running)
+    game->captureFrame();
+#endif
   if (faulted && !code)
     code = 1;
   if (!running && code != 0)
@@ -246,6 +358,8 @@ void BennuPanel::compiled(QByteArray result) {
   }
 #ifdef Q_OS_WASM
   running = runRequested;
+  if (game && running)
+    game->clearFrame();
 #endif
   save->setEnabled(true);
   log(loc("Compilation succeeded."));
@@ -256,10 +370,96 @@ namespace {
 QString projectFolder(const PrgPage *, QString);
 }
 #endif
+#include "dap.inc"
 #include "debugger.inc"
+static QString tabPath(QWidget *widget) {
+  if (auto p = dynamic_cast<PrgPage *>(widget))
+    return p->path;
+  if (auto a = dynamic_cast<AssetTab *>(widget))
+    return a->loose ? QString() : a->path;
+  return {};
+}
+
+bool BennuPanel::dirtyProjectPath(QString path) const {
+  if (path.endsWith('/'))
+    path.chop(1);
+  for (int i = 0; i < tabs->count(); ++i) {
+    auto widget = tabs->widget(i);
+    if (!ProjectFolder::contains(path, tabPath(widget)))
+      continue;
+    if (auto p = dynamic_cast<PrgPage *>(widget)) {
+      if (p->document()->isModified())
+        return true;
+    } else if (auto asset = dynamic_cast<AssetTab *>(widget); asset && asset->dirty)
+      return true;
+  }
+  return false;
+}
+
+void BennuPanel::relocatePoints(QString from, QString to) {
+  auto points = readPoints(from);
+  if (!to.isEmpty())
+    writePoints(to, points);
+  writePoints(from, {});
+}
+
+void BennuPanel::updateProjectTabs(QString from, QString to) {
+  remap(from, to);
+  for (int i = tabs->count() - 1; i >= 0; --i) {
+    auto widget = tabs->widget(i);
+    const auto path = tabPath(widget);
+    if (!ProjectFolder::contains(from, path))
+      continue;
+    if (to.isEmpty()) {
+      tabs->removeTab(i);
+      widget->deleteLater();
+      continue;
+    }
+    auto next = to + path.mid(from.size());
+    auto title = QFileInfo(next).fileName();
+    if (auto p = dynamic_cast<PrgPage *>(widget)) {
+      p->path = next;
+      p->filename = title;
+      if (p->document()->isModified())
+        title += " *";
+    } else {
+      auto asset = dynamic_cast<AssetTab *>(widget);
+      asset->path = next;
+      if (asset->dirty)
+        title += " *";
+    }
+    tabs->setTabText(i, title);
+    tabs->setTabToolTip(i, next);
+  }
+}
+
 #include "navigation.inc"
 #ifndef Q_OS_WASM
+#include "desktopreferences.inc"
 namespace {
+// Existing BennuGD builds do not expose a capability command. Their usage
+// text names the IDE mode: "bgdi-debug --embedded --debug" since bgdi lost
+// the IDE integrations, "bgdi --embedded --debug" in older unified runtimes.
+bool supportsPreview(const QString &binary) {
+  QFile file(binary);
+  if (!file.open(QIODevice::ReadOnly))
+    return false;
+  const QByteArray key(" --embedded --debug");
+  const QByteArray names[] = {"bgdi-debug", "bgdi"};
+  const qsizetype keep = key.size() + qsizetype(qstrlen("bgdi-debug")) - 1;
+  QByteArray chunk;
+  while (!file.atEnd()) {
+    auto next = file.read(256 * 1024);
+    if (next.isEmpty())
+      break;
+    chunk.append(next);
+    for (const auto &name : names)
+      if (chunk.contains(name + key))
+        return true;
+    chunk = chunk.right(keep);
+  }
+  return false;
+}
 QString resolve(QString tool) {
   if (QFileInfo(tool).isAbsolute())
     return tool;
@@ -270,6 +470,11 @@ QString resolve(QString tool) {
   auto bundled = app + "/bennu";
 #endif
   auto path = QStandardPaths::findExecutable(tool, {bundled});
+#ifdef DIV_IDE_TOOLS_DIR
+  if (path.isEmpty())
+    path = QStandardPaths::findExecutable(
+        tool, {QString::fromUtf8(DIV_IDE_TOOLS_DIR)});
+#endif
   if (path.isEmpty())
     path = QStandardPaths::findExecutable(tool);
   if (path.isEmpty())
@@ -338,7 +543,9 @@ void BennuPanel::configure() {
 }
 void BennuPanel::bindProcess(QProcess *child) {
   process = child;
-  process->setProcessChannelMode(QProcess::MergedChannels);
+  connect(process, &QProcess::readyReadStandardError, this, [this] {
+    if (active) log(QString::fromUtf8(process->readAllStandardError()));
+  });
   connect(process, &QProcess::readyReadStandardOutput, this,
           [this] { drain(false); });
   connect(process, &QProcess::errorOccurred, this,
@@ -356,6 +563,8 @@ void BennuPanel::bindProcess(QProcess *child) {
             drain(true);
             if (!active)
               return;
+            if (process->property("dap").toBool())
+              code = process->property("dapExit").toInt();
             if (status == QProcess::CrashExit) {
               if (running) {
                 log(loc("Interpreter crashed."));
@@ -386,6 +595,8 @@ void BennuPanel::bindProcess(QProcess *child) {
           });
 }
 void BennuPanel::drain(bool flush) {
+  if (process->property("dap").toBool())
+    return readAdapter(process, pending);
   pending += process->readAllStandardOutput();
   while (!pending.isEmpty()) {
     int end = pending.indexOf('\n');
@@ -404,16 +615,6 @@ void BennuPanel::launch(bool execute) {
   running = execute;
   pending.clear();
   auto binary = resolve(execute ? interpreter : compiler);
-  if (execute && debugging) {
-    binary = resolve("bgdi-debug");
-    if (binary == "bgdi-debug") {
-      auto fallback = QStandardPaths::findExecutable(
-          binary, {QCoreApplication::applicationDirPath() +
-                   "/../build-tools/bennu-debug"});
-      if (!fallback.isEmpty())
-        binary = fallback;
-    }
-  }
   const auto output = temp->filePath("program.dcb");
   QStringList args;
   if (!execute) {
@@ -425,16 +626,64 @@ void BennuPanel::launch(bool execute) {
     if (!source->path.isEmpty())
       args << "-i" << QFileInfo(source->path).absolutePath();
     args << "-o" << output << temp->filePath(source->filename);
-  } else
+  } else {
+    if (game)
+      args << "--embedded";
     args << output;
-  log("$ " + binary + " " + args.join(" "));
+  }
+  // bgdi only runs games. Game preview (--embedded) and the debugger need
+  // bgdi-debug, preferably from the same folder as the configured bgdi.
+  if (execute && (game || debugging) && !supportsPreview(binary)) {
+    QString sibling;
+    if (QFileInfo(binary).isAbsolute())
+      sibling = QStandardPaths::findExecutable(
+          "bgdi-debug", {QFileInfo(binary).absolutePath()});
+    // An older absolute path can survive an upgrade in Tools preferences.
+    auto bundled = resolve("bgdi-debug");
+    if (!sibling.isEmpty() && supportsPreview(sibling)) {
+      binary = sibling;
+    } else if (supportsPreview(bundled)) {
+      log(loc("Using the bundled player for Game preview."));
+      binary = bundled;
+    } else {
+      log(loc("Game preview requires the div-ide runtime. Check Tools.") + " " +
+          binary);
+      finish(-1);
+      return;
+    }
+  }
+  const bool adapter = execute && debugging;
+  QString dap;
+  if (adapter) {
+    if (QFileInfo(binary).isAbsolute())
+      dap = QStandardPaths::findExecutable("bgdi-dap", {QFileInfo(binary).absolutePath()});
+    if (dap.isEmpty())
+      dap = resolve("bgdi-dap");
+  }
+  log("$ " + (adapter ? dap : binary + " " + args.join(" ")));
   process->setWorkingDirectory(folder);
+  if (execute && game) {
+    auto env = process->processEnvironment();
+    if (!game->prepare(temp->filePath("player.bin"), env)) {
+      log(loc("Cannot initialize the game preview."));
+      finish(-1);
+      return;
+    }
+    game->activate(!debugging);
+    process->setProcessEnvironment(env);
+  }
+  if (adapter)
+    return startAdapter(process, dap, binary);
+  process->setProperty("dap", false);
+  process->setProperty("closing", false);
+  process->setProcessChannelMode(QProcess::MergedChannels);
   process->start(binary, args);
 }
 void BennuPanel::start(bool runAfter) {
   if (active || process->state() != QProcess::NotRunning)
     return;
-  source = static_cast<PrgPage *>(tabs->currentWidget());
+  source =
+      mainPage ? mainPage() : dynamic_cast<PrgPage *>(tabs->currentWidget());
   if (!source)
     return;
   show();
@@ -452,7 +701,8 @@ void BennuPanel::start(bool runAfter) {
     finish(-1);
     return;
   }
-  folder = projectFolder(source, temp->path());
+  folder =
+      projectRoot.isEmpty() ? projectFolder(source, temp->path()) : projectRoot;
   QByteArray data;
   if (!source->serialize(data)) {
     log(loc("Cannot save with this encoding. Use UTF-8."));
@@ -475,17 +725,17 @@ void BennuPanel::stop() {
     return;
   controls(false);
   log(loc("Stopped."));
-  process->kill();
+  closeAdapter(process);
 }
 BennuPanel::~BennuPanel() {
   if (candidate) {
     candidate->disconnect(this);
-    candidate->kill();
+    closeAdapter(candidate);
     candidate->waitForFinished(1500);
   }
   disconnect(process, nullptr, this, nullptr);
   if (process->state() != QProcess::NotRunning) {
-    process->kill();
+    closeAdapter(process);
     process->waitForFinished(1500);
   }
 }

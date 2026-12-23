@@ -14,6 +14,11 @@ public:
     setMinimumSize(122, 106);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setAccessibleName(title);
+    Language::onChange(this, [this] {
+      title = loc(objectName());
+      setAccessibleName(title);
+      update();
+    });
   }
   void clear() {
     samples.clear();
@@ -122,16 +127,16 @@ class DebugProfiler final : public QDialog {
         item = new QTreeWidgetItem(table);
       item->setData(0, Qt::UserRole, QString::number(c.pid) + "/" + c.kind + "/" + c.name);
       item->setData(0, Qt::UserRole + 1, c.pid ? QString::number(c.pid) : QString());
-      item->setData(0, Qt::UserRole + 2, c.kind == loc("Other") ? QString() : c.name);
+      item->setData(0, Qt::UserRole + 2, c.kind == "Other" ? QString() : c.name);
       if (selected.isValid() && selected == item->data(0, Qt::UserRole))
         table->setCurrentItem(item);
       const auto share = percent(weight(c));
       const auto label =
-          c.name + (c.pid ? " #" + QString::number(c.pid) : QString());
+          (c.kind == "Other" ? loc(c.kind) : c.name) + (c.pid ? " #" + QString::number(c.pid) : QString());
       if (!row && sum)
         top = label + "  ·  " + share;
       QStringList columns{label,
-                          c.kind,
+                          loc(c.kind),
                           QString::number(c.runs),
                           ms(c.total),
                           c.runs ? ms(double(c.total) / c.runs) : QString("—"),
@@ -192,16 +197,27 @@ public:
     table->setObjectName("Profile costs");
     table->setRootIsDecorated(false);
     table->setAlternatingRowColors(true);
-    table->setHeaderLabels({loc("Routine"), loc("Kind"), loc("Runs"),
+    auto captions = [this] {
+      setWindowTitle(loc("Profiler"));
+      order->setItemText(0, loc("Whole run"));
+      order->setItemText(1, loc("Latest interval"));
+      table->setHeaderLabels({loc("Routine"), loc("Kind"), loc("Runs"),
                             loc("Self (ms)"), loc("Mean (ms)"),
                             loc("Latest (ms)"), loc("Share")});
+    };
+    captions();
+    Language::onChange(this, [this, captions] {
+      captions();
+      dirty = true;
+      render();
+    });
     table->header()->setStretchLastSection(false);
     table->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (int i = 1; i < 7; i++)
       table->setColumnWidth(i, 105);
     layout->addWidget(table);
     auto hint =
-        new QLabel(loc("Self time excludes nested calls and debugger pauses."));
+        Language::text(new QLabel, "Self time excludes nested calls and debugger pauses.");
     hint->setWordWrap(true);
     auto footer = new QHBoxLayout;
     footer->addWidget(hint, 1);
@@ -210,7 +226,7 @@ public:
     footer->addWidget(links);
     for (auto key : {QString("Debug / Continue"), QString("Pause")}) {
       auto button =
-          new QPushButton(loc(key) + (key == "Pause" ? " (F6)" : " (F5)"));
+          Language::text(new QPushButton, key, key == "Pause" ? " (F6)" : " (F5)");
       button->setAutoDefault(false);
       button->setObjectName(key);
       button->setShortcut(
@@ -268,7 +284,7 @@ public:
         return;
       auto &c = costs[key];
       c.pid = fields[2].toUInt();
-      c.kind = loc(fields[3] == "F"   ? "Function"
+      c.kind = (fields[3] == "F"   ? "Function"
                    : fields[3] == "P" ? "Process"
                                       : "Other");
       c.name = fields[3] == "O" ? c.kind : fields[6];

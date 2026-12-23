@@ -22,8 +22,8 @@ class BennuHighlighter final : public QSyntaxHighlighter {
 public:
   using QSyntaxHighlighter::QSyntaxHighlighter;
   void highlightBlock(const QString &text) override {
-    static const QColor colors[] = {"#b51f38", "#834499", "#975012", "#007264",
-                                    "#264fc4", "#687478", "#9a490c"};
+    static const QColor colors[] = {"#c59aff", "#e3a2dd", "#f6bb79", "#80bdff",
+                                    "#92d8f5", "#76ba9a", "#f6bd83"};
     auto mark = [&](int from, int end, int type) {
       QTextCharFormat f;
       f.setForeground(colors[type]);
@@ -115,7 +115,7 @@ PrgPage::PrgPage(QWidget *parent)
   font.setPixelSize(15);
   setFont(font);
   setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
-  setStyleSheet("QPlainTextEdit{background:white;color:#202530;selection-"
+  setStyleSheet("QPlainTextEdit{background:#0d111b;border:none;color:#dbe6f6;selection-"
                 "background-color:#2877bd;selection-color:white;}");
   new BennuHighlighter(document());
   connect(this, &QPlainTextEdit::blockCountChanged, this,
@@ -131,7 +131,7 @@ PrgPage::PrgPage(QWidget *parent)
     QTextEdit::ExtraSelection line;
     line.cursor = textCursor();
     line.cursor.clearSelection();
-    line.format.setBackground(QColor("#eff6ff"));
+    line.format.setBackground(QColor("#192439"));
     line.format.setProperty(QTextFormat::FullWidthSelection, true);
     setExtraSelections({line});
     gutter->update();
@@ -210,7 +210,7 @@ void PrgPage::updatePoints() {
 }
 void PrgPage::paintNumbers(QPaintEvent *event) {
   QPainter p(gutter);
-  p.fillRect(event->rect(), QColor("#edf0f4"));
+  p.fillRect(event->rect(), QColor("#111824"));
   auto block = firstVisibleBlock();
   while (block.isValid()) {
     int y =
@@ -235,8 +235,8 @@ void PrgPage::paintNumbers(QPaintEvent *event) {
           p.drawEllipse(QPoint(6, center), 5, 5);
         break;
       }
-    p.setPen(block == textCursor().block() ? QColor("#1457a3")
-                                           : QColor("#656f7b"));
+    p.setPen(block == textCursor().block() ? QColor("#8eb3ff")
+                                           : QColor("#7588a5"));
     p.drawText(0, y, gutter->width() - 8, fontMetrics().height(),
                Qt::AlignRight | Qt::AlignVCenter,
                QString::number(block.blockNumber() + 1));

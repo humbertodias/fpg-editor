@@ -1,5 +1,6 @@
 """Run a game and verify live profiler telemetry in a browser."""
 import sys
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -12,7 +13,9 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:8175/editor.html")
     page.wait_for_timeout(3200)
     with page.expect_file_chooser() as picker:
-        page.mouse.click(120, 47)
+        page.mouse.click(38, 50)
+        page.wait_for_timeout(200)
+        page.mouse.click(126, 84)
     visual = "--visual" in sys.argv
     if visual:
         picker.value.set_files({"name": "sprite.prg", "mimeType": "text/plain",
@@ -55,12 +58,7 @@ end
     else:
         picker.value.set_files("samples/catch.prg")
     page.wait_for_timeout(1000)
-    page.evaluate(r"""() => {
-      window.events=[];
-      window.addEventListener('message',e=>{
-        if (e.data?.text?.startsWith('@dbg\t')) events.push(e.data.text);
-      });
-    }""")
+    observe_dap(page)
     page.keyboard.press("F5")
     page.wait_for_function(r"events.includes('@dbg\tE')")
     page.wait_for_timeout(300)

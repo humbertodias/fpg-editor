@@ -5,7 +5,7 @@ import time
 
 
 def run_debug(runtime, work, env, commands, payload=b""):
-    with subprocess.Popen([runtime, "game.dcb"], text=True, cwd=work, env=env,
+    with subprocess.Popen([runtime, "--debug", "game.dcb"], text=True, cwd=work, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, errors="replace") as proc:
         timer = threading.Timer(30, proc.kill)

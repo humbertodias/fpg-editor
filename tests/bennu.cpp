@@ -34,6 +34,9 @@ int main(int argc, char **argv) {
   tabs->addTab(page, page->filename);
   auto panel = new BennuPanel(tabs, &parent);
   auto console = panel->findChild<QPlainTextEdit *>("console");
+  // Run the snapshot and replay suite with a live preview mapping.
+  if (!tools.isEmpty())
+    panel->playerPane()->setParent(&parent);
   QHash<QString, QString> snapshot = {{"TEAM[1].SCORES[2]", "40"}, {"I", "1"}};
   CHECK(Bennu::DebugExpression(snapshot, "team[i].scores[1+1] + 2")
             .evaluate()
@@ -115,14 +118,8 @@ int main(int argc, char **argv) {
   page->undo();
   CHECK(page->toPlainText() == "begin sample_task(); end");
 
-  if (!tools.isEmpty())
-    CHECK(!QStandardPaths::findExecutable("bgdi-debug", {tools}).isEmpty());
-  if (!tools.isEmpty() ||
-      !QStandardPaths::findExecutable("bgdi-debug").isEmpty() ||
-      !QStandardPaths::findExecutable(
-           "bgdi-debug",
-           {app.applicationDirPath() + "/../build-tools/bennu-debug"})
-           .isEmpty()) {
+  if (!tools.isEmpty()) {
+    CHECK(!QStandardPaths::findExecutable("bgdi", {tools}).isEmpty());
     page->setPlainText(
         "program demo;\nimport \"mod_say\";\n"
         "function int twice(int points)\nbegin\n return points * 2;\nend\n"
@@ -143,6 +140,8 @@ int main(int argc, char **argv) {
           5000);
     };
     CHECK(command("Debug / Continue") && pause(14));
+    CHECK(console->toPlainText().contains("bgdi-dap"));
+    CHECK(!console->toPlainText().contains("Content-Length:"));
     CHECK(command("Step into") && pause(10));
     CHECK(command("Step into") && pause(5));
     CHECK(stack->topLevelItemCount() == 3 &&

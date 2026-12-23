@@ -430,32 +430,76 @@ const QList<QPair<QString, QString>> codeActions = {
     {"Find references", "Shift+F12"},
     {"Rename symbol", "F2"},
     {"Debug / Continue", "F5"},
+    {"Pause", "F6"},
     {"Step into", "F8"},
-    {"Toggle breakpoint", "Ctrl+B"},
-    {"Breakpoint condition", "Ctrl+Shift+B"},
     {"Step over", "F10"},
     {"Step out", "Shift+F8"},
-    {"Pause", "F6"},
-    {"Run to cursor", "Ctrl+F10"},
-    {"Data breakpoint", "Alt+F9"},
-    {"Breakpoints", "Alt+Shift+B"},
-    {"Edit breakpoint", "Alt+B"},
     {"Step back", "Alt+F8"},
+    {"Run to cursor", "Ctrl+F10"},
+    {"Toggle breakpoint", "Ctrl+B"},
+    {"Breakpoint condition", "Ctrl+Shift+B"},
+    {"Data breakpoint", "Alt+F9"},
+    {"Edit breakpoint", "Alt+B"},
+    {"Breakpoints", "Alt+Shift+B"},
     {"Snapshot", "F7"},
     {"Restore snapshot", "Shift+F7"},
     {"Import session", "Alt+Shift+I"},
     {"Replay session", "Alt+Shift+R"},
-    {"Visual debugger", "Alt+Shift+V"},
-    {"Profiler", "Alt+Shift+P"},
-    {"Execution history", "Alt+Shift+H"},
     {"Export session", "Alt+Shift+E"},
-    {"Watches", "Alt+Shift+W"}};
+    {"Execution history", "Alt+Shift+H"},
+    {"Watches", "Alt+Shift+W"},
+    {"Visual debugger", "Alt+Shift+V"},
+    {"Profiler", "Alt+Shift+P"}};
 }
-void BennuPanel::initNavigation() {
+void BennuPanel::initNavigation(QMenu *code, QMenu *debug) {
+#ifdef Q_OS_WASM
+  auto attach = debug->addAction(loc("External debugger…"), this, [this] {
+    if (!debugging || !running)
+      return message(loc("Start debugging with F5 first."));
+    const auto prompt = loc("Paste the pairing code from your IDE. Only pair with an IDE you trust.").toUtf8();
+    const auto disconnect = loc("Disconnect the external debugger?").toUtf8();
+    int result = EM_ASM_INT({
+      const peer = globalThis.fpgBennu?.stop?.external;
+      if (!peer) return 0;
+      if (peer.connected()) {
+        if (confirm(UTF8ToString($1))) {
+          peer.detach();
+          return 2;
+        }
+        return 1;
+      }
+      const code = window.prompt(UTF8ToString($0));
+      if (!code) return 1;
+      try { return peer.connect(code) ? 1 : 0; }
+      catch { return 0; }
+    }, prompt.constData(), disconnect.constData());
+    if (!result) message(loc("External debugger unavailable."));
+    if (result == 2) log(loc("External debugger disconnected."));
+  });
+  Language::text(attach, "External debugger…");
+  attach->setShortcut(QKeySequence("Alt+Shift+D"));
+  parentWidget()->addAction(attach);
+  debug->addSeparator();
+#endif
+  auto target = code;
   for (auto pair : codeActions) {
-    auto key = new QShortcut(QKeySequence(pair.second), parentWidget());
-    connect(key, &QShortcut::activated, this,
-            [this, pair] { symbolCommand(pair.first); });
+    if (pair.first == "Debug / Continue")
+      target = debug;
+    if (pair.first == "Step into" || pair.first == "Toggle breakpoint")
+      target->addSeparator();
+    if (pair.first == "Breakpoint condition")
+      target = Language::menu(debug->addMenu(QString()), "Breakpoints");
+    if (pair.first == "Snapshot")
+      target = Language::menu(debug->addMenu(QString()), "Snapshots and sessions");
+    if (pair.first == "Execution history") {
+      target = debug;
+      target->addSeparator();
+    }
+    auto item = target->addAction(loc(pair.first), this,
+                                  [this, pair] { symbolCommand(pair.first); });
+    Language::text(item, pair.first);
+    item->setShortcut(QKeySequence(pair.second));
+    parentWidget()->addAction(item);
   }
 }
 QMenu *BennuPanel::codeMenu(QWidget *parent) {

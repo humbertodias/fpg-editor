@@ -1,5 +1,6 @@
 """Verify fault inspection, rollback and unsuccessful exit in the web player."""
 import json
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 source = b"""program fault_demo;
@@ -19,13 +20,12 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:8175/editor.html")
     page.wait_for_timeout(3100)
     with page.expect_file_chooser() as picker:
-        page.mouse.click(120, 47)
+        page.mouse.click(38, 50)
+        page.wait_for_timeout(200)
+        page.mouse.click(126, 84)
     picker.value.set_files({"name": "fault.prg", "mimeType": "text/plain", "buffer": source})
     page.wait_for_timeout(900)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
 
     def pause(key, count=1):
         page.evaluate("events.length=0")

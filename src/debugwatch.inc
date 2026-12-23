@@ -87,8 +87,8 @@ void BennuPanel::editValue(QTreeWidgetItem *item) {
               message(loc("Invalid value"));
               return;
             }
-            sendDebug("e\t" + scope.toUtf8() + "\t" + name.toUtf8() + "\t" +
-                      value.toUtf8() + "\n");
+            dapArguments = {{"scope",scope},{"name",name},{"value",value}};
+            sendDebug("e");
           });
   dialog->open();
 }

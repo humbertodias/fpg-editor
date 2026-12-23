@@ -2,6 +2,7 @@
 import base64
 import json
 import zlib
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as pw:
@@ -14,13 +15,12 @@ with sync_playwright() as pw:
     page.goto("http://127.0.0.1:8175/editor.html")
     page.wait_for_timeout(3100)
     with page.expect_file_chooser() as picker:
-        page.mouse.click(120, 47)
+        page.mouse.click(38, 50)
+        page.wait_for_timeout(200)
+        page.mouse.click(126, 84)
     picker.value.set_files("samples/vm.prg")
     page.wait_for_timeout(900)
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message", e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
 
     def stop(key, line, count=1):
         page.evaluate("events.length=0")
@@ -71,7 +71,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(600)
         page.screenshot(path="build-tools/vm-import.png")
         page.evaluate("events.length=0")
-        page.mouse.click(490, 134)
+        page.mouse.click(490, 161)  # Restore VM
         page.wait_for_function(r"events.some(s=>s?.startsWith('@dbg\tVM\t6\t'))")
         page.wait_for_timeout(350)
 

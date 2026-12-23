@@ -1,6 +1,7 @@
 """Breakpoint management and project watches in Qt WebAssembly on port 8175."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from web_dap import observe_dap
 from playwright.sync_api import sync_playwright
 
 with TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -63,10 +64,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
     click(486,445)
     assert sorted(x["expressions"][0] for x in settings("debug-watches")) == ["rounds + 10","rounds + 20"]
     project("alpha")
-    page.evaluate("""() => {
-        window.events=[];
-        window.addEventListener("message",e=>events.push(e.data?.text));
-    }""")
+    observe_dap(page)
     press("F5")
     page.wait_for_function(r"events.includes('@dbg\tE')")
     page.screenshot(path="build-tools/breakpoint-watches.png")

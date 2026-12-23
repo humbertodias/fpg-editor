@@ -1,3 +1,4 @@
+#include "gzip.h"
 #include "fpg.h"
 #include <emscripten.h>
 static Archive doc;
@@ -5,6 +6,11 @@ static Bytes buffer;
 extern "C" {
 EMSCRIPTEN_KEEPALIVE int bits() { return doc.bits(); }
 EMSCRIPTEN_KEEPALIVE int fileSize() { return doc.data().size(); }
+EMSCRIPTEN_KEEPALIVE size_t compressArchive() {
+  buffer = Gzip::pack(doc.data());
+  return buffer.size();
+}
+EMSCRIPTEN_KEEPALIVE const uint8_t *compressedData() { return buffer.data(); }
 EMSCRIPTEN_KEEPALIVE int removeImage(size_t i) {
   return doc.remove(i) ? int(doc.sprites().size()) : -1;
 }

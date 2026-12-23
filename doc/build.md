@@ -4,13 +4,65 @@
 
 ## Desktop
 
-Install CMake, a C++17 compiler and Qt Widgets 6.5 or later. Run these
+Install CMake, a C++17 compiler, Qt Widgets 6.5 or later and zlib development
+files (for example `zlib1g-dev` on Debian). If CMake cannot locate zlib,
+pass `-DZLIB_ROOT=<prefix>` when configuring. The Windows release workflow
+uses the vcpkg package `zlib:x64-windows-static-md`. Run these
 commands from the repository root.
 
     cmake -S . -B build
     cmake --build build
     ctest --test-dir build --output-on-failure
-    ./build/editor
+    ./build/div-ide
+
+### Install Qt on macOS
+
+CMake stops with `Could not find a package configuration file provided by
+"Qt6"` when Qt is not installed or not on its search path. Install Qt with
+Homebrew and pass its prefix:
+
+    brew install qt
+    cmake -S . -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+
+To use the same Qt 6.12.1 kit as CI, install it with aqtinstall into
+`build-tools/` as described in [Set up a new macOS
+environment](#set-up-a-new-macos-environment), then pass the folder that
+contains `lib/cmake/Qt6`:
+
+    cmake -S . -B build -DCMAKE_PREFIX_PATH="$PWD/build-tools/6.12.1/macos"
+
+If you are unsure of that folder, run `find build-tools -name Qt6Config.cmake`
+and use the path two levels above `lib/cmake/Qt6`. A `build/` folder
+configured before Qt was installed keeps `Qt6_DIR-NOTFOUND` in its cache. If
+the error remains, add `--fresh` to the configure command or delete `build/`.
+
+The cache also keeps the zlib paths of the SDK that was active when `build/`
+was first configured. After Xcode is moved, removed or replaced by the
+Command Line Tools, CMake reports `Imported target "ZLIB::ZLIB" includes
+non-existent path` with the old SDK's `usr/include`. Check the active SDK with
+`xcrun --show-sdk-path`, then reconfigure from scratch:
+
+    cmake --fresh -S . -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)"
+
+### BennuGD toolchain
+
+The first desktop build automatically builds any missing BennuGD toolchain
+in `build-tools/bennu-<platform>`. Run `./build/div-ide samples/catch.prg`
+and use F9 for Game Preview or F5 for debugging. Later builds reuse the
+compiler and interpreter. A missing executable or a change to the pinned
+runtime revision triggers a new build.
+
+Install Git and Bash for automatic builds. macOS also needs
+Ninja and Xcode Command Line Tools. Linux and Windows use Docker with Linux
+containers. On Windows use Git Bash. The build uses the release revision
+of BennuGD64 from `build-tools/BennuGD64` or `../BennuGD64` if available.
+Otherwise it fetches the pinned commit from GitHub. The first build may
+also download dependencies. The build compiles an unmodified archive of that revision.
+
+Pass `-DBENNUGD_TOOLS_DIR=/path/to/tools` to use a prebuilt set of
+`bgdc`, `bgdi`, `bgdi-debug` (with both IDE modes) and `bgdi-dap` (with the div-ide DAP profile). To skip automatic downloads and compilation,
+use `-DBENNUGD_AUTO_BUILD=OFF`. A standalone interpreter may lack the
+Game Preview and debugger extensions. WebAssembly uses its own build below.
 
 ## Qt Widgets in the browser
 
@@ -46,6 +98,9 @@ Open [the editor](http://127.0.0.1:8175/editor.html).
 
 To run the Chrome tests, open a second terminal at the repository root.
 
+    build-tools/env/bin/python tests/startup_web.py
+    build-tools/env/bin/python tests/ide_web.py
+    build-tools/env/bin/python tests/web_dap.py
     build-tools/env/bin/python tests/browser.py
     build-tools/env/bin/python tests/features.py
     build-tools/env/bin/python tests/menus.py
@@ -65,7 +120,9 @@ Serve WebAssembly files with the `application/wasm` MIME type.
 
 ## Alternative Canvas interface
 
-With Emscripten 7.0.5 active, run the following commands.
+With Emscripten 7.0.5 active, run the following commands. The Canvas build
+uses the Emscripten zlib port, downloaded on first use. The Qt WebAssembly
+kit provides its own bundled zlib.
 
     emcmake cmake -S . -B build-web -DWEB_CANVAS=ON
     cmake --build build-web
@@ -97,8 +154,8 @@ as the source. The [Pages workflow](../.github/workflows/pages.yml) runs
 on pushes to `main`. To publish manually, choose **Actions → Publish web
 editor → Run workflow** on `main`.
 
-The workflow builds the Qt editor, the BennuGD64 web tools and the debug
-interpreter. It tests VM recovery and runtime exceptions in Chrome before
+The workflow builds the Qt editor, the BennuGD64 compiler and the unified
+WebAssembly interpreter. It tests VM recovery and runtime exceptions in Chrome before
 uploading the site. The deployment summary links to the site. Both the site root
 and `editor.html` open the editor.
 
@@ -114,9 +171,9 @@ Each release includes `SHA256SUMS` for the three downloads.
 
 | Target | Archive | Launch after extraction |
 | --- | --- | --- |
-| Windows x64 | ZIP | `bin/FPG-Editor.exe` |
-| Linux x64 (Ubuntu 24.04 build) | tar.gz | `bin/FPG-Editor` |
-| macOS Apple Silicon | ZIP | `FPG-Editor.app` |
+| Windows x64 | ZIP | `bin/div-ide.exe` |
+| Linux x64 (Ubuntu 24.04 build) | tar.gz | `bin/div-ide` |
+| macOS Apple Silicon | ZIP | `div-ide.app` |
 
 Keep the extracted files together. Packages include Qt, examples,
 documentation and the matching BennuGD64 tools. The Windows build is
@@ -125,21 +182,20 @@ unsigned. The macOS app uses an ad hoc signature and is not notarized.
 ### Building a package with BennuGD64
 
 Use a trusted checkout of BennuGD64. CI pins revision
-`fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80`. The script reads the checkout's
+`2fed590f9c96b54eca0e4d5adea34eadcb576970`. The script reads the checkout's
 committed HEAD and builds an isolated copy under `build-tools/`.
 Linux and Windows builds use Docker on Linux x64 and the upstream Linux
 and MinGW-w64 images. For Apple Silicon, use macOS with CMake, Ninja and
-Xcode Command Line Tools. All builds require Python 3.9+ and Git.
+Xcode Command Line Tools. The test scripts require Python 3.9 or later.
 
 ```sh
-bash scripts/build-bennu-desktop.sh ../BennuGD64 macos
 cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=build-tools/bennu-macos \
+  -DPACKAGE_DESKTOP=ON \
   -DCMAKE_INSTALL_PREFIX=package
 cmake --build build-release
 ctest --test-dir build-release --output-on-failure
 cmake --install build-release
-python3 tests/desktop_tools.py package/FPG-Editor.app/Contents/Helpers
+python3 tests/desktop_tools.py package/div-ide.app/Contents/Helpers
 ```
 
 For Linux or Windows replace `macos` with `linux` or `windows` in the

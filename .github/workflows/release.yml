@@ -27,11 +27,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          ref: 934039286d1578166f6e31652e29e2b53bd3e26f
           path: build-tools/BennuGD64
           persist-credentials: false
 
-      - name: Build compiler, interpreter and debug interpreter
+      - name: Build compiler, interpreter and DAP adapter
         run: |
           bash scripts/build-bennu-desktop.sh build-tools/BennuGD64 ${{ matrix.target }}
           tar -czf tools.tar.gz -C build-tools/bennu-${{ matrix.target }} .
@@ -64,7 +64,7 @@ jobs:
             runner: macos-15
             arch: clang_64
     env:
-      PACKAGE: fpg-editor-qt-${{ matrix.platform }}
+      PACKAGE: div-ide-${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,7 +90,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libegl-dev libxkbcommon-x11-0 \
-            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 zlib1g-dev
 
       # aqt 3.3.0 looks for qt6_6121/qt6_6121 on Windows. Qt publishes
       # separate repositories for MSVC and MinGW in this release.
@@ -151,6 +151,14 @@ jobs:
           archives: ${{ runner.os == 'Linux' && 'qtbase icu' || 'qtbase' }}
           aqtversion: '==3.3.0'
 
+      - name: Install static zlib for MSVC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          vcpkg install zlib:x64-windows-static-md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md" >> $env:GITHUB_ENV
+
       - name: Configure and build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=tools -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX=package
@@ -168,10 +176,11 @@ jobs:
 
       - name: Exercise installed compiler, player and exception handling
         env:
-          TOOLS: ${{ runner.os == 'macOS' && 'package/FPG-Editor.app/Contents/Helpers' || 'package/bin/bennu' }}
+          TOOLS: ${{ runner.os == 'macOS' && 'package/div-ide.app/Contents/Helpers' || 'package/bin/bennu' }}
         shell: bash
         run: |
           python tests/desktop_tools.py "$TOOLS"
+          python tests/player.py "$TOOLS"
           ext=""
           if [[ "$RUNNER_OS" == Windows ]]; then ext=.exe; fi
           python tests/debug_resources.py "$TOOLS/bgdc$ext" "$TOOLS/bgdi-debug$ext"
@@ -191,7 +200,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: fb276d7812ceab969d8dcdfd7dc0f861ffbc9d80
+          ref: 934039286d1578166f6e31652e29e2b53bd3e26f
           path: build-tools/replay-source
           sparse-checkout: ports/shared/assets/demos
           persist-credentials: false
@@ -204,7 +213,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (!(Test-Path package/bin/FPG-Editor.exe) -or !(Test-Path package/bin/Qt6Widgets.dll)) {
+          if (!(Test-Path package/bin/div-ide.exe) -or !(Test-Path package/bin/Qt6Widgets.dll)) {
             throw "Missing editor or Qt runtime"
           }
           Compress-Archive -Path package/* -DestinationPath "$env:PACKAGE.zip"
@@ -212,7 +221,7 @@ jobs:
       - name: Package Linux
         if: runner.os == 'Linux'
         run: |
-          test -x package/bin/FPG-Editor
+          test -x package/bin/div-ide
           test -f package/lib/libQt6Widgets.so.6
           test -f package/plugins/platforms/libqxcb.so
           tar -czf "$PACKAGE.tar.gz" -C package .
@@ -220,8 +229,8 @@ jobs:
       - name: Package macOS
         if: runner.os == 'macOS'
         run: |
-          app=package/FPG-Editor.app
-          test -x "$app/Contents/MacOS/FPG-Editor"
+          app=package/div-ide.app
+          test -x "$app/Contents/MacOS/div-ide"
           test -d "$app/Contents/Frameworks/QtWidgets.framework"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
@@ -244,7 +253,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: fpg-editor-qt-*
+          pattern: div-ide-*
           path: dist
           merge-multiple: true
 
@@ -253,7 +262,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(fpg-editor-qt-windows-x64.zip fpg-editor-qt-linux-x64.tar.gz fpg-editor-qt-macos-arm64.zip)
+          files=(div-ide-windows-x64.zip div-ide-linux-x64.tar.gz div-ide-macos-arm64.zip)
           sha256sum "${files[@]}" > SHA256SUMS
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi

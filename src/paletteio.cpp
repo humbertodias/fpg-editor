@@ -1,3 +1,4 @@
+#include "assetbytes.h"
 #include "paletteio.h"
 #include "imagetransfer.h"
 #include <QtEndian>
@@ -150,6 +151,13 @@ Bytes fromImage(const QImage &image) {
 Bytes extract(const QByteArray &data) {
   if (data.isEmpty() || data.size() > Archive::maxBytes)
     return {};
+  if (AssetBytes::compressed(data)) {
+    const auto raw = Gzip::unpack(Bytes(data.begin(), data.end()));
+    if (raw.empty())
+      return {};
+    return extract(QByteArray::fromRawData(
+        reinterpret_cast<const char *>(raw.data()), raw.size()));
+  }
   if (data.startsWith("fpg") || data.startsWith("map")) {
     Archive doc;
     Bytes bytes(data.begin(), data.end());

@@ -95,7 +95,10 @@ void BennuPanel::setupDebugLayout() {
   bar->setSpacing(3);
   auto tool = [&](QString name) {
     auto button = new QToolButton;
-    button->setText(loc(name));
+    if (name == "Paused")
+      button->setText(loc(name));
+    else
+      Language::text(button, name);
     button->setObjectName(name);
     bar->addWidget(button);
     return button;
@@ -115,7 +118,11 @@ void BennuPanel::setupDebugLayout() {
   for (auto key :
        {"Continue", "Step into", "Step over", "Step out", "Step back"}) {
     auto button = tool(key);
-    button->setToolTip(button->text() + " (" + shortcuts.at(index++) + ")");
+    auto tooltip = [button, key, shortcut = shortcuts.at(index++)] {
+      button->setToolTip(loc(key) + " (" + shortcut + ")");
+    };
+    tooltip();
+    Language::onChange(button, tooltip);
     connect(button, &QToolButton::clicked, this, [this, button] {
       auto cmd = button->objectName();
       symbolCommand(cmd == "Continue" ? "Debug / Continue" : cmd);
@@ -128,14 +135,14 @@ void BennuPanel::setupDebugLayout() {
   views->setMenu(menu);
   for (QString key : {"Profiler", "Visual debugger", "Watches", "Breakpoints",
                       "Execution history", "Snapshot", "Restore snapshot"})
-    menu->addAction(loc(key), this, [this, key] {
+    Language::text(menu->addAction(QString(), this, [this, key] {
       if (key == "Profiler")
         showDebugTool(profiler, selectedId);
       else if (key == "Visual debugger")
         showDebugTool(visual, selectedId);
       else
         symbolCommand(key);
-    });
+    }), key);
   menu->addSeparator();
   auto tables = visual->findChild<QTabWidget *>("Visual tables");
   auto order = profiler->findChild<QComboBox *>("Profile interval");
@@ -152,7 +159,7 @@ void BennuPanel::setupDebugLayout() {
           [remember](int i) { remember("table", i); });
   connect(order, &QComboBox::currentIndexChanged, this,
           [remember](int i) { remember("interval", i); });
-  menu->addAction(loc("Reset debugger layout"), this,
+  auto reset = menu->addAction(loc("Reset debugger layout"), this,
                   [this, tables, order, defaults] {
                     visual->hide();
                     profiler->hide();
@@ -163,9 +170,14 @@ void BennuPanel::setupDebugLayout() {
                     profiler->resize(860, 500);
                     writeDebugSettings(debugLayoutKey, {});
                   });
+  Language::text(reset, "Reset debugger layout");
   layout()->addWidget(debugBar);
   faultHint = new QLabel(loc("Step back") + " (Alt+F8)  •  " +
                          loc("Restore a snapshot or stop the program."));
+  Language::onChange(faultHint, [this] {
+    faultHint->setText(loc("Step back") + " (Alt+F8)  •  " +
+                       loc("Restore a snapshot or stop the program."));
+  });
   faultHint->setObjectName("Fault recovery");
   faultHint->setWordWrap(true);
   bar->addWidget(faultHint, 2);
@@ -176,11 +188,12 @@ void BennuPanel::setupDebugLayout() {
                       QDialog *other) {
     owner->installEventFilter(this);
     auto menu = new QMenu(button);
-    button->setText(loc("Code tools"));
+    Language::text(button, "Code tools");
     button->setPopupMode(QToolButton::InstantPopup);
     button->setMenu(menu);
     auto go = menu->addAction(loc("Go to definition"));
-    auto follow = menu->addAction(other->windowTitle());
+    Language::text(go, "Go to definition");
+    auto follow = Language::text(menu->addAction(QString()), other->objectName());
     auto update = [=] {
       auto item = tree->currentItem();
       go->setEnabled(item &&

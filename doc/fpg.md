@@ -4,11 +4,14 @@
 
 ## Usage and compatibility
 
-Open an archive from `samples/` or another uncompressed FPG. Select a
+Choose **File → New → FPG** to start a 32-bit archive in a workspace tab.
+Use **Convert FPG** to change its depth. The standalone archive interface
+is available in [classic mode](projects.md#classic-archive-mode).
+
+Open an archive from `samples/` or another FPG (plain or gzip-compressed). Select a
 thumbnail to rename, export or remove the image. Raster imports use the first
 available code from 1 to 999. Removing an image updates the in-memory
-archive immediately. You can add images to an empty archive. Save a copy
-before switching files or closing the editor.
+archive immediately. You can add images to an empty archive. Save each changed archive before closing it.
 
 | Signature | Bits | Raster import conversion |
 | --- | --- | --- |
@@ -79,6 +82,56 @@ dialog or every historical archive variant.
 With the WebAssembly build served at port 8175, run
 `build-tools/env/bin/python tests/convert_web.py` for the browser test.
 
+## Working with multiple archives
+
+In the Qt desktop and WebAssembly editors, use **File → Open** to select
+several FPGs at once. **New FPG** opens another archive at the selected
+color depth. When two or more documents are open, switch between them
+using the tabs at the bottom. Drag the tabs to reorder them.
+
+Each tab keeps its own selection, palette, animation settings, gzip mode
+and history. **Save** writes the active document. An asterisk indicates
+changes since opening or saving. Use the tab close button or **File → Close tab**.
+The editor asks before discarding changes. In the browser, the asterisk
+clears when a download is requested. Check that it finished before leaving
+the page.
+
+### Copying and moving images
+
+1. Select one or more images with Shift or Ctrl/Cmd.
+2. Choose **Images → Copy to FPG** or **Images → Move to FPG**. The same
+   actions are available on the image list context menu.
+3. Choose the destination tab and confirm. The editor selects the new
+   images in that tab. Save both affected archives after a move.
+
+Transfers also work between open FPG assets in the same project. Images
+are appended in source order with their names, internal filenames and
+control points. Free codes are reserved first. Conflicts receive the
+lowest available codes. Matching formats and palettes preserve packed
+pixels. Other transfers use the destination format and palette, which
+can reduce color or alpha precision. The dialog warns before conversion.
+If the selection exceeds 999 images or 64 MiB in the destination, neither
+archive changes.
+
+Undo a copy in the destination. A move links the two history entries.
+While both tabs and checkpoints remain available, undo or redo in either
+tab updates both. Resolve intervening edits in the other tab first.
+Editing after a linked undo cancels the move's redo in both histories.
+
+### Drag and drop in Qt desktop and WebAssembly
+
+- Drag selected images within the list to the insertion line. The selection
+  keeps its relative order and image codes. The new order is saved in the FPG.
+  Press **Esc** to cancel a drag. For finer adjustments use **Alt+Up** or
+  **Alt+Down** with the list focused, or **Images → Move up / Move down**.
+- Drop the selection on another FPG tab to confirm a copy. To move it,
+  hold **Shift** when releasing the mouse button.
+- Drop local PNG, BMP, JPEG, GIF, ICO or MAP files (including .map.gz) on
+  the editor or directly on a destination FPG tab. With no archive open,
+  the first valid image creates an FPG at the selected depth. Invalid
+  files are skipped. Undo removes the whole batch of imported images.
+- Outside a project, drop .fpg or .fpg.gz files to open them in tabs.
+
 ## Creating archives and previewing animations
 
 - Select the color depth next to **New FPG**. The initial 8-bit palette
@@ -107,11 +160,51 @@ With the WebAssembly build served at port 8175, run
   index and click the preview to move it, or enter X and Y coordinates
   from 0 to 65535 and click **Apply X/Y**. **Delete** removes the selected
   point and renumbers subsequent points. PNG exports omit the markers.
-- **Animate** loops through the list at 1–60 frames per second. Select two
-  or more images with Shift or Ctrl/Cmd to limit the sequence. **Stop**
-  returns to the current image. The sequence and speed affect only the preview.
-- Use **Save** before opening another archive. The alternative Canvas
-  interface supports a smaller set of editing features.
+- **Animate** previews the list at the displayed speed. Select two or
+  more images with Shift or Ctrl/Cmd to limit the sequence. **Stop**
+  returns to the current image.
+- The alternative Canvas interface supports one FPG at a time.
+
+## Animation and spritesheets
+
+Open **Images → Animation editor** or click **…** beside the FPS field.
+With one sprite selected the editor starts with all images in archive
+order. Enter image codes separated by commas to change the order or
+repeat a frame. For example, try `1, 2, 3, 2` with `samples/demo32.fpg`.
+**Reverse** flips the current sequence and **Reset** restores the sequence
+that was active when the dialog opened.
+
+Use **Play**, **Pause**, **Stop**, the slider or **Previous** and **Next**.
+**Loop** wraps at the ends. With looping disabled the editor stops on the
+last frame. Adjust FPS or set an interval of 1–60,000 ms per frame.
+Intervals use whole milliseconds. Actual playback speed depends on rendering
+and browser scheduling. **Apply** uses these settings for quick playback
+with the same selection. Preview settings are local to the editor and
+do not change the order or contents of the FPG.
+
+### Export a PNG
+
+In the animation editor choose the number of columns, outer margin and
+spacing in pixels, then click **Export PNG**. The sheet follows playback
+order from left to right and top to bottom, including repeated frames.
+Cells use the widest and tallest frames. Smaller sprites are centered on
+transparent padding without resizing. The PNG stores the grid, frame count,
+interval and loop setting in its `FPG-Animation` text field. It does not
+store original sprite codes, names, dimensions or control points.
+
+### Import a sheet
+
+Create or open an FPG, then choose **Images → Import spritesheet**.
+PNG, BMP, JPEG and GIF are supported. For GIF the first image is used.
+The editor reads its own PNG grid and playback settings automatically.
+For external images or PNGs with metadata removed, set the cell width,
+height, margin and spacing. Check the grid preview and adjust columns and
+frame count to skip unused trailing cells. **Apply** imports each cell
+as a new sprite with the next free code and selects the imported sequence.
+Undo and redo affect the whole import.
+
+Sheets are limited to 8192 pixels per side, 16,777,216 pixels total and
+999 frames. The destination FPG must also fit its 999-image and 64 MiB limits.
 
 ## Qt interface and undo history
 
@@ -152,6 +245,23 @@ file names and unselected sprites stay unchanged.
 result exceeds 8192 pixels per side, 16,777,216 pixels per image or the
 64 MiB archive limit, the whole operation is rejected.
 
+## Gzip compression
+
+Use **File → Save with gzip** to switch compression on or off for FPG
+saves and MAP exports, including batch exports. The setting follows the
+opened file. A new archive starts uncompressed. The Canvas editor has a
+**gzip** checkbox for FPG files.
+
+The editor detects gzip by its header. As in Lazarus, a compressed file
+keeps its usual extension (`.fpg`, `.map`, `.fnt` or `.fnx`). You can also
+open files with an extra `.gz` suffix. The editor writes one gzip member
+at level 6 without embedding a file name or timestamp. The compressed bytes
+may differ across encoders. Compare the decompressed data for compatibility.
+
+The limit is 64 MiB both on disk and after decompression. Invalid checksums,
+truncated data, nested gzip, extra members and trailing bytes are rejected.
+Project tabs remember the compression mode when saving edits automatically.
+
 ## Palette editor
 
 For an 8-bit FPG, choose **Edit → Edit palette** or click the palette.
@@ -180,7 +290,7 @@ indices. Index 0 remains transparent. **Cancel** discards the changes.
 
 **Edit → Undo** and **Redo** cover transformations, depth conversion, sorting, palette edits, code and name
 changes, control points, image removal and batch imports. Opening or
-creating an FPG clears the history. Editing after undo clears the redo
+creating an FPG starts a separate history. Editing after undo clears the redo
 stack. The editor keeps up to 50 states and drops the oldest states when
 a new edit pushes history above 96 MiB. View changes stay outside the
 undo history.

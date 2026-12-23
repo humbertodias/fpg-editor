@@ -73,10 +73,10 @@ int main(int argc, char **argv) {
         return part.format.foreground().color();
     return QColor();
   };
-  CHECK(color(0, 0) == QColor("#b51f38"));
-  CHECK(color(3, 0) == QColor("#687478") && color(3, 7) == color(0, 0));
-  CHECK(color(4, 3) == QColor("#264fc4") && color(4, 13) == color(3, 0));
-  CHECK(color(5, 0) == QColor("#007264"));
+  CHECK(color(0, 0) == QColor("#c59aff"));
+  CHECK(color(3, 0) == QColor("#76ba9a") && color(3, 7) == color(0, 0));
+  CHECK(color(4, 3) == QColor("#92d8f5") && color(4, 13) == color(3, 0));
+  CHECK(color(5, 0) == QColor("#80bdff"));
   code.setPlainText("    frame;");
   code.moveCursor(QTextCursor::End);
   QTest::keyClick(&code, Qt::Key_Return);

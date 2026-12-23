@@ -4,12 +4,12 @@
 
 See [Compile and run BennuGD64](bennugd.md#compile-and-run-bennugd64) for the compiler and interpreter prerequisites.
 
-Under **Code tools**, choose **Debug / Continue** (F5) to build with
+Under **Debug**, choose **Debug / Continue** (F5) to build with
 `bgdc -g` and pause at the first executable statement. Click a line number
 or use **Toggle breakpoint** (Ctrl+B, Command+B on macOS). Press F5 again
 to run to the next breakpoint. **Step into** (F8) follows the next statement
 executed by the scheduler, including calls and switches between processes.
-**Stop** also works while paused. F9 still uses the regular runtime.
+**Stop** also works while paused. F9 runs the same interpreter with tracing disabled.
 
 **Step over** (F10) runs to the next statement of the current instance
 or a caller. **Step out** (Shift+F8) waits for a caller to resume. Both
@@ -48,7 +48,7 @@ debugger protocol.
 
 ## Live profiler
 
-Choose **Code tools → Profiler** (Alt+Shift+P) and start a debug run
+Choose **Debug → Profiler** (Alt+Shift+P) and start a debug run
 with F5. Continue with F5 and pause with F6 from the profiler. Closing
 the window keeps the counters. Starting a new debug session resets them.
 Normal F9 runs do not send telemetry.
@@ -133,7 +133,7 @@ F9 uses the normal interpreter and does not pause for inspection.
 
 Desktop releases include the instrumented runtime. For source builds,
 follow the runtime instructions below to enable tracing between stops.
-Use **Code tools → Execution history** (Alt+Shift+H) during a pause or
+Use **Debug → Execution history** (Alt+Shift+H) during a pause or
 after a run. The dialog shows the current recording when opened. Search
 for a file, variable or value, or select a process. Double-click an event
 with a source location to visit that line. Reviewing history does not
@@ -178,7 +178,7 @@ without an end event.
 ## Stepping back and replaying sessions
 
 Rebuild the debug runtime for each target before using the live controls.
-Open `samples/reverse.prg`, press F5 and use the following **Code tools**
+Open `samples/reverse.prg`, press F5 and use the following **Debug**
 commands while paused.
 
 - **Step back** (Alt+F8) returns the running interpreter to the previous
@@ -332,7 +332,7 @@ and debugger. The examples come from the BennuGD64 checkout used for the
 runtime. The Linux release job checks out the same pinned revision.
 
 ```sh
-python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-debug/bgdi-debug ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
+python3 tests/debug_games.py build-tools/bennu-macos/bgdc build-tools/bennu-macos/bgdi-debug ../BennuGD64/ports/shared/assets/demos build/check_checkpoints
 ```
 
 The test captures three successive frames in Tower of Hanoi, the Starfield
@@ -366,7 +366,7 @@ Only records with compatible VM images offer live restoration.
 
 ## Managing line breakpoints and logpoints
 
-Open **Code tools → Breakpoints** (Alt+Shift+B) to list line breakpoints,
+Open **Debug → Breakpoints → Breakpoints** (Alt+Shift+B) to list line breakpoints,
 their settings and live hit counts. Use the checkboxes to enable individual
 rows, or enable or disable all rows. Select multiple rows to delete them
 together. Double-click a row to navigate to the line. **At cursor** opens
@@ -443,30 +443,97 @@ For desktop releases see [Building a package with BennuGD64](build.md#building-a
 The editor checks `Contents/Helpers` on macOS and `bin/bennu` on Windows
 and Linux before looking for external tools.
 
-### Relinking an existing macOS or WebAssembly build
+### One debug interpreter for both modes
 
-Use a trusted, already built static BennuGD64 Ninja tree matching the
-compiler. Tested with BennuGD64 revision `fb276d7`, Apple Silicon and
-Emscripten. The helper reads the original compile and link commands and
-rebuilds three runtime objects in `build-tools/bennu-debug`. It leaves the
-original interpreter and sources untouched. Run from the editor repository
-with Python 3.9+, Ninja and Clang available.
+The desktop CMake build uses the pinned BennuGD64 sources directly with
+`BENNUGD_ENABLE_DEBUGGER` and `BENNUGD_ENABLE_EMBEDDED_PLAYER` enabled.
+These options only affect `bgdi-debug`; `bgdi` has no IDE integrations.
+Run starts `bgdi-debug --embedded program.dcb`. Desktop debugging starts
+`bgdi-dap` (which starts `bgdi-debug`) over standard I/O and negotiates the `bennuStudio` profile.
+The adapter owns the interpreter and its internal runtime protocol. The IDE
+uses DAP for execution, source breakpoints, output and stopped events.
+The optional profile streams profiler, visual and replay telemetry and
+attaches the selected context to each stop. The IDE applies watch expressions,
+logpoints, hit counts and process filters locally to preserve project rules.
 
-```sh
-python3 debugger/build.py ../BennuGD64/build-macos-arm64-static
-source build-tools/emsdk/emsdk_env.sh
-python3 debugger/build.py ../BennuGD64/build-wasm-package
-scripts/build-qt-web.sh
-```
+Snapshot verification uses a second adapter and preview buffer. The original
+session remains paused until the candidate matches. Use matching versions
+of all three tools. An adapter without the profile cannot debug in div-ide.
 
-Without bundled tools, desktop searches for `bgdi-debug` on PATH, beside the executable or in
-`../build-tools/bennu-debug` relative to the executable. The Qt web build
-copies `bgdi-debug.js` and `bgdi-debug.wasm` when present. Rebuild after
-changing the hook or upgrading BennuGD64. The helper depends on the
-interpreter source layout and static build flags.
+For WebAssembly, rebuild the BennuGD64 web package before running
+`scripts/build-qt-web.sh`. Run loads `bgdi.js` and `bgdi.wasm`; Debug
+loads `bgdi-debug.js` and `bgdi-debug.wasm` and passes `--debug`. The
+browser embeds the SDL canvas in both. Build the web runtime with
+`BENNUGD_ENABLE_DEBUGGER=ON` (the static web default).
+
+The browser uses the same Qt DAP client and `bennuStudio` profile as the
+desktop. The adapter in `web/bennu/dap.js` runs inside each player iframe.
+Same-origin `postMessage` carries one DAP object per message. Only the adapter
+reads VM records or writes VM commands. No native executable, network
+listener or external debugger connection is needed in the browser.
+F9 skips the adapter. During replay the hidden player has its own DAP
+sequence and receives resources in chunks. A failed comparison discards
+that player and leaves the original game paused.
+
+### Attach an external IDE to the web player
+
+Start the game with F5 in the browser. Use the same sources locally.
+In VS Code with the BennuGD64 extension 0.3.0 or later, open the game root,
+run **BennuGD64: Attach to div-ide in Browser** from the command palette and
+choose **Copy pairing code**. In div-ide select **Debug → External debugger…**
+(Alt+Shift+D), paste the code and accept the browser's localhost permission
+if prompted. Pair only with a trusted IDE. Each code works once for two minutes.
+
+The connection pauses a running game. Continue, pause, step and inspect
+threads, stack frames and variables from the external IDE. Line breakpoints
+are combined with div-ide's own breakpoints. Editing them while running
+requests a pause. Use div-ide for snapshot management, profiling and visual
+inspection. Disconnect from either IDE to keep the browser game open.
+F9 runs without debug hooks. Use F5 to start a debuggable session.
+
+Other DAP clients can launch the Node.js bridge in BennuGD64's
+`tools/vscode/web-attach.js` over stdio after `npm ci --ignore-scripts` in
+that directory. Use an attach configuration with `webRoot` pointing to
+the local game directory and read the pairing code from stderr. The
+browser connects to one loopback WebSocket on the same machine. No
+debugging service runs on the web host. Use HTTPS or a localhost server.
+
+### Remote debugging controls
+
+Use the **Variables** panel to change numeric values, strings, fields or
+array elements. The selected frame determines the scope. VM locals are
+read-only. Use **Watch** or the Debug Console for expressions such as
+`global.items[score % 4] * (score + 2)`. The Qt evaluator supports
+arithmetic, comparisons, logical operators and scope prefixes. It cannot
+call functions or execute assignments. Expressions are limited to 512
+characters.
+
+- Enter `score >= 10 && lives > 0` as a breakpoint condition. Hit counts
+  accept `5`, `==5`, `>=5` and `%5` (every fifth visit).
+- Add a logpoint with `hit {$hit}, score {score}, next {score + 1}`.
+  Literal braces use `{{` and `}}`. A separate matching breakpoint on
+  the same line can still stop the game.
+- In **Variables**, select **Break on Value Change** to watch a write.
+  The VM compares values between statements and supports 32 data points
+  shared with div-ide. Session-specific targets must be reselected after
+  attaching again. Private targets expire with their process.
+- **Step Back** reverses one statement of the active process. Manual edits
+  made at that statement can be undone together with it. **Reverse Continue**
+  searches up to 64 previous statements per request for an external source
+  or data breakpoint. Repeat to search farther when VM history permits.
+  Reverse traversal does not emit logpoints or increment hit counters.
+  Numeric undo and verified VM replay have the same limits as local debugging.
+
+### Integration tests
+
+Run `build-tools/env/bin/python tests/web_attach.py` with a local server on
+port 8175 and the bridge dependencies installed. An optional first argument
+overrides the path to the bridge in the sibling BennuGD64 checkout.
 
 Run CTest after building the desktop runtime. For the browser, serve
 `build-qt-web` on port 8175 and run
+`build-tools/env/bin/python tests/web_dap.py` to check the handshake,
+source and data breakpoints, stepping, variable edits and exit. Run
 `build-tools/env/bin/python tests/debug_context.py` to check context switching,
 data breakpoints, running to the cursor and pausing a loop without FRAME.
 Run `build-tools/env/bin/python tests/debug_fault.py` to test a fatal stop,
@@ -485,7 +552,7 @@ and resumes to inspect the return value at a breakpoint in an include.
 
 ## Visual debugger
 
-Open **Code tools → Visual debugger** (Alt+Shift+V). Press F5 to
+Open **Debug → Visual debugger** (Alt+Shift+V). Press F5 to
 start or continue and F6 to pause. The instrumented desktop and browser
 runtimes capture sprites, contacts and audio on every completed game frame.
 The panel redraws at most about 31 times per second. Map previews refresh

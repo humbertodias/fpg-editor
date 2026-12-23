@@ -1,25 +1,40 @@
 #!/usr/bin/env bash
-# Use the upstream static presets twice in an isolated copy. The second
-# incremental build replaces only the runtime objects used by bgdi-debug.
+# Build the unmodified BennuGD64 static toolchain in an isolated checkout.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 src=${1:?Expected a BennuGD64 checkout}
 platform=${2:?Expected linux, windows or macos}
+commit=${3:-HEAD}
 mkdir -p build-tools
 work=$(mktemp -d "$PWD/build-tools/runtime.XXXXXXXX")
-git -C "$src" archive HEAD | tar -xf - -C "$work"
-python3 debugger/prepare.py "$work" "$work/instrumented"
+git -C "$src" archive "$commit" | tar -xf - -C "$work"
 if [[ -n "${BENNUGD_DEPS_DIR:-}" ]]; then
   mkdir "$work/deps"
   cp -R "$BENNUGD_DEPS_DIR"/{sdl3,sdl3_mixer,zlib,libpng}-src "$work/deps/"
 fi
-revision=$(git -C "$src" rev-parse --short HEAD)
+full_revision=$(git -C "$src" rev-parse "$commit^{commit}")
+revision=$(git -C "$src" rev-parse --short "$commit")
 out="$PWD/build-tools/bennu-$platform"
 mkdir -p "$out"
 case "$platform" in
   windows|linux)
-    docker build -t "editor-$platform" -f "$work/ports/$platform/Dockerfile" "$work/ports"
-    runner=(docker run --rm -i -v "$work:/src" -w /src "editor-$platform" bash)
+    # BennuGD64 pins its tool versions in versions.env and passes them as
+    # build args. Pass each ARG the Dockerfile declares that the file sets.
+    dockerfile="$work/ports/$platform/Dockerfile"
+    build_args=()
+    if [[ -f "$work/versions.env" ]]; then
+      while IFS= read -r name; do
+        value=$(sed -n "s/^$name=//p" "$work/versions.env" | head -n 1)
+        if [[ -n "$value" ]]; then build_args+=(--build-arg "$name=$value"); fi
+      done < <(sed -n 's/^ARG[[:space:]]\{1,\}\([A-Za-z_][A-Za-z0-9_]*\).*/\1/p' "$dockerfile" | sort -u)
+    fi
+    docker build ${build_args[@]+"${build_args[@]}"} -t "editor-$platform" -f "$dockerfile" "$work/ports"
+    mount=$work
+    if [[ "$OSTYPE" == msys* ]]; then
+      mount=$(cygpath -m "$work")
+      export MSYS_NO_PATHCONV=1
+    fi
+    runner=(docker run --rm -i -v "$mount:/src" -w /src "editor-$platform" bash)
     ;;
   macos)
     runner=(bash)
@@ -30,9 +45,8 @@ cd "$work"
 "${runner[@]}" -s -- "$platform" "$revision" <<'BUILD'
 set -euo pipefail
 preset=static
-ext=
-if [[ "$1" == windows ]]; then preset=windows-static; ext=.exe; fi
-options=(-DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+if [[ "$1" == windows ]]; then preset=windows-static; fi
+options=(-DBENNUGD_BUILD_DAP=ON -DBENNUGD_ENABLE_DEBUGGER=ON -DBENNUGD_ENABLE_EMBEDDED_PLAYER=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
 if [[ -d deps ]]; then
   for name in sdl3 sdl3_mixer zlib libpng; do
     upper=$(echo "$name" | tr '[:lower:]' '[:upper:]')
@@ -41,24 +55,16 @@ if [[ -d deps ]]; then
 fi
 cmake --preset "$preset" "${options[@]}" -B build -DBENNUGD_VERSION="$2"
 cmake --build build --parallel 4
-cmake --install build --prefix "$PWD/tools"
-cp instrumented/main.c core/bgdi/src/
-cp instrumented/{interpreter,dcbr,strings}.c instrumented/*.h core/bgdrtm/src/
-cp instrumented/mod_map.c modules/mod_map/
-cp instrumented/mod_flic.c modules/mod_flic/
-cp instrumented/mod_wm.c modules/mod_wm/
-cp instrumented/g_pal.c modules/libgrbase/
-cp instrumented/mod_grproc.c modules/mod_grproc/
-cp instrumented/{mod_sound.c,devices.h} modules/mod_sound/
-cp instrumented/{g_instance.c,g_frame.c,sprites.h} modules/librender/
-cp instrumented/{g_grlib.c,surfaces.h} modules/libgrbase/
-cp instrumented/files.c core/common/
-cmake --build build --target bgdi --parallel 4
-cp "build/core/bgdi/src/bgdi$ext" "tools/bgdi-debug$ext"
+# tools/bgdi-dap is a source directory in BennuGD64. bgdi runs games;
+# bgdi-debug adds --embedded and --debug for Game Preview and bgdi-dap.
+cmake --install build --prefix "$PWD/build/stage"
 BUILD
-cp tools/bgdc* tools/bgdi* tools/BUILD_INFO.txt tools/LICENSE* "$out/"
+ext=
+if [[ "$platform" == windows ]]; then ext=.exe; fi
+stage=build/stage
+cp "$stage/bgdc$ext" "$stage/bgdi$ext" "$stage/bgdi-debug$ext" "$stage/bgdi-dap$ext" "$stage/BUILD_INFO.txt" "$stage"/LICENSE* "$out/"
 cp LICENSE "$out/BennuGD64-LICENSE"
-for dll in tools/*.dll; do
+for dll in "$stage"/*.dll; do
   if [[ -f "$dll" ]]; then cp "$dll" "$out/"; fi
 done
-printf 'bgdi-debug includes FPG Editor debugger modifications.\n' >> "$out/BUILD_INFO.txt"
+printf 'div-ide runtime %s\n' "$full_revision" >> "$out/BUILD_INFO.txt"

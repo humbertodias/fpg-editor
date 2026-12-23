@@ -4,6 +4,7 @@
 #include "prgindex.h"
 
 namespace Bennu { class DebugVisual; class DebugProfiler; }
+class GameView;
 class BennuPanel final : public QWidget {
 public:
   BennuPanel(QTabWidget *tabs, QWidget *parent);
@@ -14,12 +15,26 @@ public:
   void log(QString text);
   void compiled(QByteArray result);
   void finish(int code);
-  void trialLine(QString text);
+#ifdef Q_OS_WASM
+  void externalCommand(const QJsonObject &);
+  void webPause() { pauseProgram(); }
+  void webAdapter(bool replay, const QByteArray &packet);
+#endif
   void jump(QString text);
   void attachCode(PrgPage *);
   QMenu *codeMenu(QWidget *);
-  void initNavigation();
+  void initNavigation(QMenu *code, QMenu *debug);
+  QWidget *playerPane();
+  std::function<PrgPage *()> mainPage;
+  QString projectRoot;
   void cacheSource(QString, QByteArray);
+  bool dirtyProjectPath(QString path) const;
+  void updateProjectTabs(QString from, QString to);
+  void relocatePoints(QString from, QString to);
+#ifndef Q_OS_WASM
+  bool relocateDesktop(const QStringList &paths, const QString &entry,
+                       const QString &from, const QString &to);
+#endif
 
 private:
   bool debugging = false, paused = false;
@@ -55,7 +70,7 @@ private:
   struct Trial {
     QJsonObject target;
     Machine state;
-    QStringList lines;
+    QList<QStringList> lines;
     QString failure;
     QByteArray pending;
     bool seeking = false, backward = false;
@@ -80,7 +95,8 @@ private:
   void runToCursor();
   QPointer<PrgPage> destination;
   int destinationLine = 0;
-  QString currentId, rootId, selectedId, reason;
+  QString currentId, rootId, selectedId, reason, reasonKey, reasonSuffix;
+  void setReason(QString key, QString suffix = {});
   QSet<QString> dataPoints;
   using Point = PrgPage::Breakpoint;
   using PointList = QMap<QString, QMap<int, Point>>;
@@ -125,7 +141,17 @@ private:
   bool hit = false;
   void sendDebug(QByteArray);
   void resume(char mode);
-  bool debugEvent(const QString &);
+  bool debugRecord(const QStringList &);
+  void trialRecord(const QStringList &);
+#ifndef Q_OS_WASM
+  void readAdapter(QProcess *, QByteArray &);
+  void startAdapter(QProcess *, QString, QString);
+#else
+  QObject mainChannel, replayChannel;
+  QObject *process = &mainChannel, *candidate = nullptr;
+#endif
+  QJsonObject dapArguments;
+  void adapterPacket(QObject *, const QJsonObject &);
   QString runtimePath(PrgPage *) const;
   void debugLocation(QString, int);
   Bennu::Index index;
@@ -151,6 +177,8 @@ public:
 #ifdef Q_OS_WASM
   std::function<void(QString, QByteArray)> openSource;
   void projectDialog();
+  void openProjectFolder();
+  void createProject(const QString &name);
   bool importFolder(QString, QStringList, QString, QJsonObject);
   QWidget *explorer();
   void scheduleSave();
@@ -176,7 +204,7 @@ private:
   void openPath(QString);
   void editPath(QString);
   void applyPath(QString, QString);
-  void library();
+  void library(bool folderOnly = false, QString name = {});
   void newItem(QDialog *, QString, bool);
   void detachProject();
   QStringList paths;
@@ -188,6 +216,8 @@ private:
 #endif
   QTabWidget *tabs;
   QPointer<PrgPage> source;
+  GameView *game = nullptr;
+  QToolButton *maximizePreview = nullptr;
   QPlainTextEdit *console;
   QPushButton *compile, *run, *cancel, *save, *tools;
   QByteArray dcb;
