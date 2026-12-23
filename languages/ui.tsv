@@ -356,6 +356,11 @@ Save with gzip	Salvar com gzip	Guardar con gzip	Desa amb gzip	Mit gzip speichern
 64 MiB limit per file.	Limite de 64 MiB por arquivo.	Límite de 64 MiB por archivo.	Límit de 64 MiB per fitxer.	Maximal 64 MiB pro Datei.	64 MiB fitxategiko.	Limite di 64 MiB per file.	Maximaal 64 MiB per bestand.
 Invalid or oversized gzip file.	Arquivo gzip inválido ou muito grande.	Archivo gzip no válido o demasiado grande.	Fitxer gzip no vàlid o massa gran.	Ungültige oder zu große gzip-Datei.	Gzip fitxategi baliogabea edo handiegia.	File gzip non valido o troppo grande.	Ongeldig of te groot gzip-bestand.
 Close tab	Fechar aba	Cerrar pestaña	Tanca la pestanya	Tab schließen	Itxi fitxa	Chiudi scheda	Tabblad sluiten
+Close others	Fechar as outras	Cerrar las demás	Tanca les altres	Andere schließen	Itxi besteak	Chiudi le altre	Andere sluiten
+Close to the right	Fechar à direita	Cerrar a la derecha	Tanca les de la dreta	Rechts schließen	Itxi eskuinekoak	Chiudi a destra	Rechts sluiten
+Close saved	Fechar as salvas	Cerrar las guardadas	Tanca les desades	Gespeicherte schließen	Itxi gordetakoak	Chiudi le salvate	Opgeslagen sluiten
+Close all	Fechar todas	Cerrar todas	Tanca-les totes	Alle schließen	Itxi guztiak	Chiudi tutte	Alles sluiten
+Close all tabs	Fechar todas as abas	Cerrar todas las pestañas	Tanca totes les pestanyes	Alle Tabs schließen	Itxi fitxa guztiak	Chiudi tutte le schede	Alle tabbladen sluiten
 Copy	Copiar	Copiar	Copia	Kopieren	Kopiatu	Copia	Kopiëren
 Copy to FPG	Copiar para FPG	Copiar a FPG	Copia a FPG	In FPG kopieren	Kopiatu FPGra	Copia in FPG	Naar FPG kopiëren
 Move to FPG	Mover para FPG	Mover a FPG	Mou a FPG	In FPG verschieben	Eraman FPGra	Sposta in FPG	Naar FPG verplaatsen

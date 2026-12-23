@@ -27,6 +27,10 @@ from the original Lazarus project.
 - Find and replace operate on literal text in the current tab, with optional
   case and whole-word matching. Previous and Next wrap at the ends. Replace
   all is a single undo step. Escape dismisses the search panel.
+- Right-click a tab to close it, the other tabs, the tabs to its right, every
+  saved tab or all tabs. **File → Close all tabs** closes every document. One
+  confirmation lists all the unsaved documents that would be closed; Cancel
+  keeps every tab open.
 
 | Command | Shortcut |
 | --- | --- |

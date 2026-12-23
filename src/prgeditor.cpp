@@ -225,20 +225,36 @@ class PrgEditor final : public QDialog {
     });
     box->open();
   }
-  void closeTab(int i) {
-    auto widget = tabs->widget(i);
-    auto source = dynamic_cast<PrgPage *>(widget);
-    auto asset = dynamic_cast<AssetTab *>(widget);
-    if (!source && !asset)
+  // Name of an unsaved document tab, empty when saved. Tabs that are not
+  // documents return a null string and are never closed.
+  QString unsavedName(QWidget *widget) const {
+    if (auto source = dynamic_cast<PrgPage *>(widget))
+      return source->document()->isModified() ? source->filename : QString("");
+    if (auto asset = dynamic_cast<AssetTab *>(widget))
+      return asset->dirty ? asset->path : QString("");
+    return {};
+  }
+  // Ask once for every unsaved tab, then close them all together.
+  void closeTabs(const QList<QWidget *> &widgets) {
+    QList<QPointer<QWidget>> closing;
+    QStringList dirty;
+    for (auto widget : widgets) {
+      auto name = unsavedName(widget);
+      if (name.isNull())
+        continue;
+      closing << widget;
+      if (!name.isEmpty())
+        dirty << name;
+    }
+    if (closing.isEmpty())
       return;
-    QString dirty;
-    if (source && source->document()->isModified())
-      dirty = source->filename;
-    if (asset && asset->dirty)
-      dirty = asset->path;
-    confirm(dirty, [this, widget] {
-      tabs->removeTab(tabs->indexOf(widget));
-      widget->deleteLater();
+    confirm(dirty.join("\n"), [this, closing] {
+      for (const auto &widget : closing) {
+        if (!widget || tabs->indexOf(widget) < 0)
+          continue;
+        tabs->removeTab(tabs->indexOf(widget));
+        widget->deleteLater();
+      }
 #ifndef Q_OS_WASM
       refreshTree();
 #else
@@ -246,6 +262,56 @@ class PrgEditor final : public QDialog {
         bennu->scheduleSave();
 #endif
     });
+  }
+  void closeTab(int i) {
+    if (auto widget = tabs->widget(i))
+      closeTabs({widget});
+  }
+  enum class Closing { Others, Right, Saved, All };
+  QList<QWidget *> tabsToClose(int index, Closing which) const {
+    QList<QWidget *> result;
+    for (int i = 0; i < tabs->count(); ++i) {
+      auto widget = tabs->widget(i);
+      auto unsaved = unsavedName(widget);
+      if (unsaved.isNull())
+        continue;
+      bool pick = which == Closing::All ||
+                  (which == Closing::Others && i != index) ||
+                  (which == Closing::Right && i > index) ||
+                  (which == Closing::Saved && unsaved.isEmpty());
+      if (pick)
+        result << widget;
+    }
+    return result;
+  }
+  void tabMenu(QPoint position) {
+    auto bar = tabs->tabBar();
+    int index = bar->tabAt(position);
+    if (index < 0)
+      return;
+    auto menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    // The tabs can change while the menu is open: keep guarded pointers.
+    auto item = [this, menu](QString label, QString name,
+                             const QList<QWidget *> &widgets) {
+      QList<QPointer<QWidget>> guarded(widgets.begin(), widgets.end());
+      auto a = menu->addAction(loc(label), this, [this, guarded] {
+        QList<QWidget *> alive;
+        for (const auto &widget : guarded)
+          if (widget)
+            alive << widget;
+        closeTabs(alive);
+      });
+      a->setObjectName(name);
+      a->setEnabled(!widgets.isEmpty());
+    };
+    item("Close", "closeThisTab", {tabs->widget(index)});
+    item("Close others", "closeOtherTabs", tabsToClose(index, Closing::Others));
+    item("Close to the right", "closeTabsRight", tabsToClose(index, Closing::Right));
+    menu->addSeparator();
+    item("Close saved", "closeSavedTabs", tabsToClose(index, Closing::Saved));
+    item("Close all", "closeAllTabs", tabsToClose(index, Closing::All));
+    menu->popup(bar->mapToGlobal(position));
   }
   void reject() override {
     if (search->isVisible()) {
@@ -350,6 +416,9 @@ public:
     file->addSeparator();
     auto closeAction = action(file, "Close tab", QKeySequence::Close,
                               [this] { closeTab(tabs->currentIndex()); });
+    auto closeAll = action(file, "Close all tabs", {}, [this] {
+      closeTabs(tabsToClose(-1, Closing::All));
+    });
 
     auto edit = menu("Edit");
     action(edit, "Undo", QKeySequence::Undo, [this] { page()->undo(); });
@@ -438,9 +507,13 @@ public:
       Language::onChange(choice, [choice, i] { choice->setChecked(Language::active == i); });
     }
     connect(tabs, &QTabWidget::tabCloseRequested, this, &PrgEditor::closeTab);
+    tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tabs->tabBar(), &QWidget::customContextMenuRequested, this,
+            &PrgEditor::tabMenu);
     connect(tabs, &QTabWidget::currentChanged, this,
-            [this, textActions, saveAs, saveAction, closeAction] {
+            [this, textActions, saveAs, saveAction, closeAction, closeAll] {
               closeAction->setEnabled(tabs->currentWidget() != nullptr);
+              closeAll->setEnabled(tabs->currentWidget() != nullptr);
               saveAction->setEnabled(tabs->currentWidget() != nullptr);
               if (starter)
                 QTimer::singleShot(0, this, [this] { removeStarter(); });

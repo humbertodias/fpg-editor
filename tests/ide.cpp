@@ -323,6 +323,47 @@ int main(int argc, char **argv) {
   CHECK(selectedTabs->count() == 0);
   selected->close();
   QTest::qWait(30);
+  // Tab context menu: one confirmation lists every unsaved tab it closes.
+  auto several = openIde({file.fileName(), dir.filePath("demo32.fpg"),
+                          dir.filePath("letters.fnt")});
+  QTest::qWait(100);
+  auto severalTabs = several->findChild<QTabWidget *>("documents");
+  CHECK(severalTabs && severalTabs->count() == 3);
+  auto edited = dynamic_cast<PrgPage *>(severalTabs->widget(0));
+  CHECK(edited);
+  edited->insertPlainText("// unsaved\n");
+  auto tabCommand = [&](int tab, QString name) {
+    auto bar = severalTabs->tabBar();
+    bar->customContextMenuRequested(bar->tabRect(tab).center());
+    auto popup = qobject_cast<QMenu *>(app.activePopupWidget());
+    auto item = popup ? popup->findChild<QAction *>(name) : nullptr;
+    if (!item || !item->isEnabled())
+      return false;
+    item->trigger();
+    popup->close();
+    QTest::qWait(30);
+    return true;
+  };
+  auto answer = [&](bool accept) {
+    auto box = qobject_cast<QMessageBox *>(app.activeModalWidget());
+    if (!box || !box->text().contains("main.prg"))
+      return false;
+    box->button(accept ? QMessageBox::Yes : QMessageBox::Cancel)->click();
+    QTest::qWait(30);
+    return true;
+  };
+  CHECK(tabCommand(2, "closeOtherTabs") && answer(false));
+  CHECK(severalTabs->count() == 3);
+  CHECK(tabCommand(1, "closeTabsRight") && severalTabs->count() == 2);
+  CHECK(!tabCommand(1, "closeTabsRight"));
+  CHECK(tabCommand(0, "closeSavedTabs") && severalTabs->count() == 1);
+  CHECK(severalTabs->widget(0) == edited);
+  auto closeAllTabs = several->findChild<QAction *>("Close all tabs");
+  CHECK(closeAllTabs && closeAllTabs->isEnabled());
+  closeAllTabs->trigger();
+  CHECK(answer(true) && severalTabs->count() == 0);
+  several->close();
+  QTest::qWait(30);
   auto ide = openIde();
   auto open = ide->findChild<QMenu *>("File");
   CHECK(open);
