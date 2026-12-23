@@ -50,10 +50,14 @@ jobs:
           ./emsdk/emsdk install 5.0.5
           ./emsdk/emsdk activate 5.0.5
 
-      - name: Build BennuGD64 with the unified interpreter
+      # The launcher builds the wasm-package preset in BennuGD64's Emscripten
+      # image, with the versions from its versions.env.
+      - name: Build BennuGD64 bgdi, bgdi-debug and bgdc.wasm
         run: |
-          bash build-tools/BennuGD64/scripts/build.sh wasm static
+          cmake -P build-tools/BennuGD64/scripts/build.cmake wasm
           test -s "$BENNUGD_WEB_DIR/bgdc.wasm"
+          test -s "$BENNUGD_WEB_DIR/bgdi.js"
+          test -s "$BENNUGD_WEB_DIR/bgdi-debug.js"
 
       - name: Build Qt WebAssembly
         run: |
