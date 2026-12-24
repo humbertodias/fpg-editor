@@ -51,22 +51,22 @@ with sync_playwright() as pw:
     assert gzip.decompress(save()) == first_two
     click(325, 47)
     assert gzip.decompress(save()) == header
-    click(166, 744)
+    click(320, 744)
     assert save() == original
     click(180, 11)
     click(242, 338)
     page.keyboard.press("Enter")
     page.wait_for_timeout(400)
     assert gzip.decompress(save()) == first_two
-    click(166, 744)
+    click(320, 744)
     assert save() == last
     click(325, 47)
     assert save() == original
-    click(47, 744)
+    click(110, 744)
     assert gzip.decompress(save()) == header
     click(378, 47)
     assert gzip.decompress(save()) == first_two
-    click(166, 744)
+    click(320, 744)
     assert save() == last
     click(45, 47)
     assert save() == header
@@ -75,14 +75,14 @@ with sync_playwright() as pw:
     click(18, 11)
     click(78, 118)
     click(18, 11)
-    click(78, 145)
+    click(78, 172)
     page.screenshot(path="build-tools/archives-confirm.png")
     page.keyboard.press("Escape")
     page.wait_for_timeout(400)
     assert gzip.decompress(save()) == header
     click(18, 11)
-    click(78, 145)
-    click(166, 744)
+    click(78, 172)
+    click(320, 744)
     assert save() == last
     assert not errors, errors
     browser.close()

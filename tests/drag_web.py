@@ -76,25 +76,25 @@ with sync_playwright() as pw:
     page.keyboard.down("Shift")
     click(75, 186)
     page.keyboard.up("Shift")
-    drag((80, 151), (45, 744))
+    drag((80, 151), (110, 744))
     page.screenshot(path="build-tools/drag-copy.png")
     page.keyboard.press("Enter")
     page.wait_for_timeout(400)
     assert gzip.decompress(save()) == original[:8+2*size]
     click(325, 47)
-    click(166, 744)
-    drag((80, 151), (45, 744), True)
+    click(320, 744)
+    drag((80, 151), (110, 744), True)
     page.screenshot(path="build-tools/drag-move.png")
     page.keyboard.press("Enter")
     page.wait_for_timeout(400)
     assert gzip.decompress(save()) == original[:8+2*size]
-    click(166, 744)
+    click(320, 744)
     assert save() == header + original[8+2*size:]
     click(325, 47)
     assert save() == original
-    drop(44, 744, [("tile.map.gz", gzip.compress(Path("samples/demo32.map").read_bytes())),
+    drop(110, 744, [("tile.map.gz", gzip.compress(Path("samples/demo32.map").read_bytes())),
                     ("invalid.png", b"invalid")])
-    click(44, 744)
+    click(110, 744)
     imported = gzip.decompress(save())
     assert len(imported) == len(header) + size and imported[48:56] == b"tile.map"
     click(325, 47)
