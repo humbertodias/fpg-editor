@@ -1,4 +1,5 @@
 #include "prgeditor.h"
+#include "assetbytes.h"
 #include "language.h"
 #include "projectasset.h"
 #include <QtTest>
@@ -323,6 +324,40 @@ int main(int argc, char **argv) {
   CHECK(selectedTabs->count() == 0);
   selected->close();
   QTest::qWait(30);
+  // A compressed FPG tab says so, and "Save without gzip" rewrites it plain.
+  {
+    QFile raw(dir.filePath("demo32.fpg"));
+    CHECK(raw.open(QIODevice::ReadOnly));
+    const auto plain = raw.readAll();
+    const auto packed = AssetBytes::encode(Bytes(plain.begin(), plain.end()), true);
+    QFile out(dir.filePath("packed.fpg"));
+    CHECK(out.open(QIODevice::WriteOnly) && out.write(packed) == packed.size());
+    out.close();
+    auto ide = openIde({out.fileName(), dir.filePath("demo32.fpg")});
+    QTest::qWait(100);
+    auto tabs = ide->findChild<QTabWidget *>("documents");
+    CHECK(tabs && tabs->count() == 2);
+    auto tagOf = [&](int i) {
+      for (auto side : {QTabBar::LeftSide, QTabBar::RightSide})
+        if (auto tag = qobject_cast<QLabel *>(tabs->tabBar()->tabButton(i, side));
+            tag && tag->objectName() == "compressionTag")
+          return tag->text();
+      return QString();
+    };
+    CHECK(tagOf(0) == "gzip" && tagOf(1) == "no gzip");
+    QAction *strip = nullptr;
+    for (auto action : tabs->widget(0)->findChildren<QAction *>())
+      if (action->text() == "Save without gzip")
+        strip = action;
+    CHECK(strip && strip->isEnabled());
+    strip->trigger();
+    QTest::qWait(30);
+    CHECK(out.open(QIODevice::ReadOnly) && out.readAll() == plain);
+    out.close();
+    CHECK(tagOf(0) == "no gzip");
+    ide->close();
+    QTest::qWait(30);
+  }
   // Tab context menu: one confirmation lists every unsaved tab it closes.
   auto several = openIde({file.fileName(), dir.filePath("demo32.fpg"),
                           dir.filePath("letters.fnt")});

@@ -122,6 +122,8 @@ bool saveAsset(AssetTab *asset, bool as = false) {
   }
   asset->path = path;
   asset->loose = false;
+  asset->storedGzip = AssetBytes::compressed(data);
+  tagCompression(tabs, asset, asset->storedGzip);
   tabs->setTabToolTip(tabs->indexOf(asset), path);
   asset->dirty = false;
   tabs->setTabText(tabs->indexOf(asset), QFileInfo(asset->path).fileName());

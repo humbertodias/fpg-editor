@@ -38,5 +38,6 @@ QDialog#ide {background:#101520;color:#dbe5f6}
 #ide QTabWidget#documents::pane {border:0;background:#0d111b}
 #ide QTabBar#documentBar::tab {background:#171e2c;color:#a9bad2;border-right:1px solid #293245;padding:8px 10px;border-top:2px solid transparent}
 #ide QTabBar#documentBar::tab:selected {background:#0d111b;color:white;border-top-color:#628fff}
+#ide QTabBar#documentBar QLabel#compressionTag {background:transparent;color:#8394b0}
 #ide QPlainTextEdit#console {background:#111824;color:#b8c9df;border:0;padding:5px}
 )";

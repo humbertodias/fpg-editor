@@ -122,10 +122,13 @@ extern "C" EMSCRIPTEN_KEEPALIVE void projectSaved(int id, int result) {
     for (auto item : save.assets)
       if (item.first && item.first->revision == item.second) {
         item.first->dirty = false;
+        item.first->storedGzip = item.first->pendingGzip;
         auto tabs = save.tabs;
-        if (tabs)
+        if (tabs) {
           tabs->setTabText(tabs->indexOf(item.first),
                            QFileInfo(item.first->path).fileName());
+          tagCompression(tabs, item.first, item.first->storedGzip);
+        }
       }
   }
   if (result != 2) {
@@ -198,6 +201,7 @@ bool BennuPanel::saveProject(bool download) {
         log(loc("Project save failed."));
         return false;
       }
+      asset->pendingGzip = AssetBytes::compressed(bytes);
       state.assets.append({asset, asset->revision});
     }
     changeFile(path.toUtf8().constData(), bytes.constData(), bytes.size());
@@ -375,6 +379,7 @@ void BennuPanel::readSource(const char *ptr, int size) {
       }
       int index = tabs->addTab(asset, QFileInfo(path).fileName());
       tabs->setTabToolTip(index, path);
+      tagCompression(tabs, asset, asset->storedGzip);
       tabs->setCurrentIndex(index);
     } else
       delete asset;
