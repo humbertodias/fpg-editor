@@ -7,5 +7,17 @@ endif()
 foreach(tool bgdc bgdi bgdi-debug bgdi-dap)
   list(APPEND files "${src}/${tool}${suffix}")
 endforeach()
+# Remove a changed file before copying it. macOS kills an executable whose
+# signed pages change in place (same inode) after it has run.
+foreach(file IN LISTS files)
+  get_filename_component(name "${file}" NAME)
+  if(EXISTS "${dest}/${name}")
+    file(SHA256 "${file}" new)
+    file(SHA256 "${dest}/${name}" old)
+    if(NOT new STREQUAL old)
+      file(REMOVE "${dest}/${name}")
+    endif()
+  endif()
+endforeach()
 execute_process(COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${files} "${dest}"
                 COMMAND_ERROR_IS_FATAL ANY)

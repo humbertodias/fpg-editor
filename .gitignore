@@ -1,5 +1,4 @@
 /build*/
-
 /web/bennu/node_modules/
-
 __pycache__/
+.DS_Store

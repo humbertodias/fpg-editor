@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-set(revision 934039286d1578166f6e31652e29e2b53bd3e26f)
+set(revision 55ca5c4e91644eaef41468c3e859698062fede37)
 set(cache "${CMAKE_CURRENT_LIST_DIR}/../build-tools")
 file(MAKE_DIRECTORY "${cache}")
 file(LOCK "${cache}/bennu-${platform}.lock" TIMEOUT 1800)

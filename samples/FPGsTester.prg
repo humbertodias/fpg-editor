@@ -16,7 +16,8 @@ Global
 	id16 =0;
 	id32 =0;
 	
-process showimage(file,x,y,graph)
+// size enlarges the small sample graphics (graph 7 is 9x2 pixels).
+process showimage(file,x,y,graph,size)
 begin
     while (!key(_esc))
       frame;
@@ -27,23 +28,22 @@ Begin
   set_title("FPGsTester");
 	set_mode(800,600,depth);
 	set_fps(teoricFPS,0);
-  put_screen(0,load_png("fondo.png"));
-    id1=load_fpg("1bit.fpg");
-    id8=load_fpg("8bits.fpg");
-    id16=load_fpg("16bits.fpg");
-    id32=load_fpg("32bits.fpg");
+    id1=load_fpg("demo-f01.fpg");
+    id8=load_fpg("demo8.fpg");
+    id16=load_fpg("demo-f16.fpg");
+    id32=load_fpg("demo32.fpg");
     
     write(0,150,100,0,"1bit"); 
-    showimage(id1,150,100,2); 
+    showimage(id1,150,150,7,800); 
     
     write(0,450,100,0,"8bits"); 
-    showimage(id8,450,100,2); 
+    showimage(id8,450,150,2,400); 
     
     write(0,150,300,0,"16bits"); 
-    showimage(id16,150,300,2); 
+    showimage(id16,150,350,7,800); 
     
     write(0,450,300,0,"32bits"); 
-    showimage(id32,450,300,5);
+    showimage(id32,450,350,2,400);
     while (!key(_esc)) 
 		if (key(_f))
             if (full_screen==true)
