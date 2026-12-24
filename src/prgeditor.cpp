@@ -1,6 +1,8 @@
 #include "prgeditor.h"
+#include "assetbytes.h"
 #include "bennupanel.h"
 #include "bitmapfont.h"
+#include "compressiontag.h"
 #include "fonteditor.h"
 #include "idestyle.h"
 #include "import.h"

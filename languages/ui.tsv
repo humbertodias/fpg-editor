@@ -353,6 +353,10 @@ Enter valid image codes.	Informe códigos de imagem válidos.	Introduzca código
 Sheet too large. Adjust the grid.	Spritesheet muito grande. Ajuste a grade.	Hoja demasiado grande. Ajuste la cuadrícula.	Full massa gran. Ajusteu la graella.	Bogen zu groß. Raster anpassen.	Orri handiegia. Egokitu sareta.	Foglio troppo grande. Regola la griglia.	Spritesheet te groot. Pas het raster aan.
 Check grid and frame limits.	Verifique a grade e o limite de quadros.	Compruebe la cuadrícula y el límite de fotogramas.	Comproveu la graella i el límit de fotogrames.	Raster und Bildanzahl prüfen.	Egiaztatu sareta eta fotograma kopurua.	Controlla griglia e numero di fotogrammi.	Controleer raster en aantal beelden.
 Save with gzip	Salvar com gzip	Guardar con gzip	Desa amb gzip	Mit gzip speichern	Gorde gzip erabiliz	Salva con gzip	Opslaan met gzip
+Save without gzip	Salvar sem gzip	Guardar sin gzip	Desa sense gzip	Ohne gzip speichern	Gorde gzip gabe	Salva senza gzip	Opslaan zonder gzip
+no gzip	sem gzip	sin gzip	sense gzip	ohne gzip	gzip gabe	senza gzip	zonder gzip
+Compressed with gzip	Comprimido com gzip	Comprimido con gzip	Comprimit amb gzip	Mit gzip komprimiert	gzip bidez konprimitua	Compresso con gzip	Gecomprimeerd met gzip
+Not compressed	Não comprimido	Sin comprimir	Sense comprimir	Nicht komprimiert	Konprimitu gabe	Non compresso	Niet gecomprimeerd
 64 MiB limit per file.	Limite de 64 MiB por arquivo.	Límite de 64 MiB por archivo.	Límit de 64 MiB per fitxer.	Maximal 64 MiB pro Datei.	64 MiB fitxategiko.	Limite di 64 MiB per file.	Maximaal 64 MiB per bestand.
 Invalid or oversized gzip file.	Arquivo gzip inválido ou muito grande.	Archivo gzip no válido o demasiado grande.	Fitxer gzip no vàlid o massa gran.	Ungültige oder zu große gzip-Datei.	Gzip fitxategi baliogabea edo handiegia.	File gzip non valido o troppo grande.	Ongeldig of te groot gzip-bestand.
 Close tab	Fechar aba	Cerrar pestaña	Tanca la pestanya	Tab schließen	Itxi fitxa	Chiudi scheda	Tabblad sluiten

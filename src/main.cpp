@@ -1,4 +1,5 @@
 #include "assetbytes.h"
+#include "compressiontag.h"
 #include "animation.h"
 #include "bitmapfont.h"
 #include "fonteditor.h"
@@ -26,7 +27,7 @@ class Editor : public QWidget {
   AssetTab *projectWriter;
   bool standalone = false;
   QGroupBox *group;
-  QAction *gzipAction;
+  QAction *gzipAction, *plainAction;
   QAction *transformAction, *animationAction, *importSheetAction;
   QPushButton animationButton{"…"};
   QString customCodes, selectionCodes;
@@ -246,6 +247,8 @@ class Editor : public QWidget {
     auto title = filename.isEmpty() ? QString("div-ide") : filename;
     workspace->setTabText(i, title.replace("&", "&&") + (modified() ? " *" : ""));
     workspace->setTabToolTip(i, filename + " • " + depthLabel());
+    if (!doc.data().empty())
+      tagCompression(workspace, this, savedGzip);
     if (workspace->currentWidget() == this)
       workspace->setWindowTitle(
           (filename.isEmpty() ? QString()
@@ -526,6 +529,7 @@ class Editor : public QWidget {
     copyTo->setEnabled(!standalone && list.count() > 0);
     moveTo->setEnabled(copyTo->isEnabled());
     gzipAction->setEnabled(!doc.data().empty());
+    plainAction->setEnabled(gzipAction->isEnabled());
     animationAction->setEnabled(!standalone && list.count() > 0);
     animationButton.setEnabled(animationAction->isEnabled());
     importSheetAction->setEnabled(!standalone && !doc.data().empty() && list.count() < 999);
@@ -753,6 +757,17 @@ class Editor : public QWidget {
       if (projectWriter)
         projectWriter->changed();
       updateTitle();
+    });
+    // Turns compression off for this and later saves of the document.
+    plainAction = file->addAction("Save without gzip");
+    connect(plainAction, &QAction::triggered, this, [this] {
+      if (gzipAction->isChecked()) {
+        gzipAction->setChecked(false);
+        if (projectWriter)
+          projectWriter->changed();
+        updateTitle();
+      }
+      save.click();
     });
     if (workspace) {
       auto close = file->addAction("Close tab");
@@ -1528,7 +1543,7 @@ public:
 bool AssetTab::load(const QByteArray &data) {
   if (data.size() > Archive::maxBytes)
     return false;
-  gzip = AssetBytes::compressed(data);
+  gzip = storedGzip = AssetBytes::compressed(data);
   const auto ext = QFileInfo(AssetBytes::basePath(path)).suffix().toLower();
   Bytes bytes(data.begin(), data.end());
   setObjectName("projectAsset");

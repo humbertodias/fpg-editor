@@ -47,6 +47,8 @@ void saveStandalone(AssetTab *asset, bool as = false) {
     dialog->open();
   } else
     QFileDialog::saveFileContent(data, asset->path, this);
+  asset->storedGzip = AssetBytes::compressed(data);
+  tagCompression(tabs, asset, asset->storedGzip);
   setFeedback("Download requested. Check the saved file.");
 #else
   saveAsset(asset, as);
@@ -70,6 +72,7 @@ void openAsset(QString path, const QByteArray &bytes, bool fresh = false) {
     b->setAutoDefault(false);
   auto i = tabs->addTab(asset, QFileInfo(path).fileName());
   tabs->setTabToolTip(i, path);
+  tagCompression(tabs, asset, asset->storedGzip);
   tabs->setCurrentIndex(i);
   if (fresh)
     asset->changed();

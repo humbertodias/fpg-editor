@@ -1,4 +1,6 @@
 #include "bennupanel.h"
+#include "assetbytes.h"
+#include "compressiontag.h"
 #include "debugprofile.h"
 #include "debugvisual.h"
 #include "gameview.h"

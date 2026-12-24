@@ -249,8 +249,13 @@ result exceeds 8192 pixels per side, 16,777,216 pixels per image or the
 
 Use **File → Save with gzip** to switch compression on or off for FPG
 saves and MAP exports, including batch exports. The setting follows the
-opened file. A new archive starts uncompressed. The Canvas editor has a
-**gzip** checkbox for FPG files.
+opened file. A new archive starts uncompressed. **File → Save without gzip**
+turns compression off and saves in one step; later saves stay uncompressed.
+The Canvas editor has a **gzip** checkbox for FPG files.
+
+Each FPG, MAP and font tab shows **gzip** or **no gzip** next to its name.
+The label describes the file as last opened or saved, not the pending
+setting.
 
 The editor detects gzip by its header. As in Lazarus, a compressed file
 keeps its usual extension (`.fpg`, `.map`, `.fnt` or `.fnx`). You can also
