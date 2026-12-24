@@ -157,11 +157,21 @@ jobs:
         run: |
           vcpkg install zlib:x64-windows-static-md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md" >> $env:GITHUB_ENV
+          $root = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows-static-md"
+          # zlib 1.4 names its static library zs.lib, which CMake's FindZLIB
+          # does not search for. Pass whichever release library vcpkg installed.
+          Get-ChildItem "$root/lib" -Filter *.lib | ForEach-Object { Write-Host "Found $($_.Name)" }
+          $lib = Get-ChildItem "$root/lib" -Filter *.lib |
+            Where-Object { $_.Name -match '^(zs|zlibstatic|zlib|z)\.lib$' } |
+            Sort-Object { @('zs.lib', 'zlibstatic.lib', 'zlib.lib', 'z.lib').IndexOf($_.Name.ToLower()) } |
+            Select-Object -First 1
+          if (!$lib) { throw "No zlib library in $root/lib" }
+          "ZLIB_ROOT=$root" >> $env:GITHUB_ENV
+          "ZLIB_LIBRARY=$($lib.FullName -replace '\\', '/')" >> $env:GITHUB_ENV
 
       - name: Configure and build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=tools -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX=package
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPACKAGE_DESKTOP=ON -DBENNUGD_TOOLS_DIR=tools -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_PREFIX=package ${{ env.ZLIB_LIBRARY && format('"-DZLIB_LIBRARY={0}"', env.ZLIB_LIBRARY) || '' }}
           cmake --build build --parallel 3
 
       - name: Test editor and debugger
