@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: 934039286d1578166f6e31652e29e2b53bd3e26f
+          ref: 55ca5c4e91644eaef41468c3e859698062fede37
           path: build-tools/BennuGD64
           persist-credentials: false
 
@@ -200,7 +200,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: humbertodias/BennuGD64
-          ref: 934039286d1578166f6e31652e29e2b53bd3e26f
+          ref: 55ca5c4e91644eaef41468c3e859698062fede37
           path: build-tools/replay-source
           sparse-checkout: ports/shared/assets/demos
           persist-credentials: false

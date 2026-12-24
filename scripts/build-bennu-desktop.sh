@@ -62,6 +62,9 @@ BUILD
 ext=
 if [[ "$platform" == windows ]]; then ext=.exe; fi
 stage=build/stage
+# Replace the files instead of writing over them. macOS kills an executable
+# whose signed pages change in place (same inode) after it has run.
+for tool in bgdc bgdi bgdi-debug bgdi-dap; do rm -f "$out/$tool$ext"; done
 cp "$stage/bgdc$ext" "$stage/bgdi$ext" "$stage/bgdi-debug$ext" "$stage/bgdi-dap$ext" "$stage/BUILD_INFO.txt" "$stage"/LICENSE* "$out/"
 cp LICENSE "$out/BennuGD64-LICENSE"
 for dll in "$stage"/*.dll; do
